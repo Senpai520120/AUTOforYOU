@@ -37,7 +37,7 @@ def _release(lead: Lead) -> None:
 def _in_app_once(lead: Lead, cfg: LeadNotificationSettings) -> None:
     if not cfg.notify_brokers_in_app or lead.broker_in_app_sent:
         return
-    # Флаг ставится атомарно, чтобы повтор задачи не задвоил уведомления.
+    # The flag is set atomically so that a task retry does not double the notifications.
     if Lead.objects.filter(pk=lead.pk, broker_in_app_sent=False).update(broker_in_app_sent=True):
         lead.broker_in_app_sent = True
         title = f'Повторна заявка {lead.public_id}' if lead.duplicate_of_id else f'Нова заявка {lead.public_id}'
@@ -46,7 +46,10 @@ def _in_app_once(lead: Lead, cfg: LeadNotificationSettings) -> None:
 
 @shared_task(bind=True, name='leads.tasks.notify_broker_new_lead')
 def notify_broker_new_lead(self, lead_id: int, force: bool = False):
-    """Личное уведомление брокеру: Telegram, затем (если Telegram не доставил) резервный email (2.12)."""
+    """
+    Personal notification to the broker: Telegram, then (if Telegram did not deliver) the backup email
+    (2.12).
+"""
     lead = Lead.objects.select_related('duplicate_of').filter(pk=lead_id).first()
     if lead is None:
         logger.warning('lead.notify lead_id=%s not found', lead_id)
@@ -55,14 +58,15 @@ def notify_broker_new_lead(self, lead_id: int, force: bool = False):
     _in_app_once(lead, cfg)
 
     result = _telegram_step(self, lead, cfg, force)
-    # Повтор Telegram (self.retry) сюда не доходит: письмо идёт после окончательного итога.
+    # A Telegram retry (self.retry) does not reach here: the mail goes out after the final result.
     status = result['status']
     if status != 'in_progress':
         telegram_covered = status in ('already_sent', NotifyStatus.SENT) and not force
-        # 9.56: «email завжди» - письмо уходит и при доставленном Telegram; дубль исключает
-        # идемпотентность notify_broker_email по email_status.
+        # 9.56: «email завжди» (email always) - the mail goes out even when Telegram was delivered; the duplicate is
+        # excluded
+        # by the idempotency of notify_broker_email via email_status.
         if cfg.email_always or not telegram_covered:
-            # Аргумент - только id заявки: учёт упавших задач (8.9) хранит аргументы.
+            # The argument is only the lead id: the failed-task record (8.9) stores arguments.
             notify_broker_email.delay(lead_id, force=force)
     return result
 
@@ -77,7 +81,7 @@ def _telegram_step(self, lead: Lead, cfg: LeadNotificationSettings, force: bool)
     chat_id = notify.broker_chat_id()
     backup_id = notify.backup_chat_id()
     if backup_id == chat_id:
-        backup_id = ''  # тот же получатель: второй отправки не будет
+        backup_id = ''  # same recipient: no second send
     if not cfg.telegram_enabled or not (chat_id or backup_id) or not telegram_configured():
         logger.warning('lead.notify lead_id=%s telegram not configured', lead_id)
         _mark(lead, NotifyStatus.SKIPPED)
@@ -89,28 +93,29 @@ def _telegram_step(self, lead: Lead, cfg: LeadNotificationSettings, force: bool)
         logger.warning('lead.notify lead_id=%s message_too_long', lead_id)
         _mark(lead, NotifyStatus.FAILED, 'message_too_long')
         return {'status': NotifyStatus.FAILED}
-    except Exception as exc:  # битый шаблон из админки: {0}, {x.y}
+    except Exception as exc:  # broken template from the admin: {0}, {x.y}
         logger.warning('lead.notify lead_id=%s template_error=%s', lead_id, type(exc).__name__)
         _mark(lead, NotifyStatus.FAILED, 'template_error')
         return {'status': NotifyStatus.FAILED}
 
-    # Telegram отклоняет не-https ссылки в кнопках (dev/localhost), поэтому без https кнопки нет.
+    # Telegram rejects non-https links in buttons (dev/localhost), so without https there is no button.
     url = notify.cabinet_url(lead)
     buttons = [{'text': 'Відкрити заявку', 'url': url}] if url.startswith('https://') else None
-    # Атомарный захват: второй параллельный запуск не шлёт дубль.
+    # Atomic claim: a second parallel run does not send a duplicate.
     claim = Lead.objects.filter(pk=lead.pk).exclude(telegram_status=NotifyStatus.SENDING)
     if not force:
         claim = claim.exclude(telegram_status=NotifyStatus.SENT)
     if not claim.update(telegram_status=NotifyStatus.SENDING):
         return {'status': 'in_progress'}
-    # В eager-режиме (dev без Redis, тесты) self.retry не перезапускает задачу: повторяем в цикле.
+    # In eager mode (dev without Redis, tests) self.retry does not restart the task: we retry in a loop.
     eager = bool(getattr(settings, 'CELERY_TASK_ALWAYS_EAGER', False))
     if chat_id:
         status, error = _send_one(self, lead, chat_id, text, buttons, eager, allow_retry=True)
     else:
         status, error = NotifyStatus.FAILED, 'no_primary'
     if status == NotifyStatus.FAILED and backup_id:
-        # 10.19: основной не принял после всех попыток (или не задан) - запасной получатель. Только код в журнал.
+        # 10.19: the main one did not accept after all attempts (or is not set) — the backup recipient. Only the
+        # code goes into the journal.
         backup_status, _ = _send_one(self, lead, backup_id, text, buttons, eager, allow_retry=False)
         if backup_status == NotifyStatus.SENT:
             logger.warning('lead.notify lead_id=%s delivered via backup (%s)', lead_id, error)
@@ -123,7 +128,10 @@ def _telegram_step(self, lead: Lead, cfg: LeadNotificationSettings, force: bool)
 
 
 def _send_one(self, lead: Lead, chat_id: str, text: str, buttons, eager: bool, allow_retry: bool) -> tuple[str, str]:
-    """Одна доставка в один chat_id: (статус, код ошибки). Повтор Celery (self.retry) - только у основного."""
+    """
+    One delivery to one chat_id: (status, error code). A Celery retry (self.retry) applies only to the
+    main one.
+"""
     from telegram_bot import sender
 
     lead_id = lead.pk
@@ -142,10 +150,10 @@ def _send_one(self, lead: Lead, chat_id: str, text: str, buttons, eager: bool, a
             return NotifyStatus.FAILED, type(exc).__name__
         _release(lead)
         raise self.retry(exc=exc, countdown=30, max_retries=MAX_RETRIES)
-    except Exception as exc:  # в т.ч. TelegramRetryAfter
+    except Exception as exc:  # incl. TelegramRetryAfter
         retry_after = getattr(exc, 'retry_after', None)
         if allow_retry and retry_after is not None and self.request.retries < MAX_RETRIES:
-            # exc не передаём: в TelegramRetryAfter текст сообщения может содержать ПДн.
+            # exc is not passed on: in TelegramRetryAfter the message text may contain personal data.
             _release(lead)
             raise self.retry(countdown=int(retry_after) + 1, max_retries=MAX_RETRIES)
         logger.warning('lead.notify lead_id=%s error=%s', lead_id, type(exc).__name__)
@@ -169,8 +177,9 @@ def _mark_email(lead: Lead, status: str, error: str = '') -> None:
 
 
 def _finish_round(lead: Lead) -> None:
-    """Конец круга доставки: если заявка не доставлена и есть что повторять, считаем попытку.
-    Если оба канала не настроены, попытки не растут (досыл не зацикливается)."""
+    """End of the delivery round: if the lead is not delivered and there is something to retry, we count the
+attempt.
+    If both channels are not configured, the attempts do not grow (the resend does not loop)."""
     lead.refresh_from_db(fields=['telegram_status', 'email_status'])
     if NotifyStatus.SENT in (lead.telegram_status, lead.email_status):
         return
@@ -182,11 +191,11 @@ def _finish_round(lead: Lead) -> None:
 
 @shared_task(bind=True, base=ResilientTask, name='leads.tasks.notify_broker_email')
 def notify_broker_email(self, lead_id: int, force: bool = False):
-    """Резервное письмо брокеру через integrations.email.send_email (единственная точка отправки писем).
+    """Backup mail to the broker via integrations.email.send_email (the single point of sending mail).
 
-    Идемпотентна по email_status == sent. Работает в воркере, поэтому письмо уходит синхронно в
-    рамках задачи (таймаут EMAIL_TIMEOUT), а итог (sent/failed) честно пишется в заявку.
-    Лог и email_error - только lead_id и имя класса ошибки, без адресов, имени и телефона.
+    Idempotent by email_status == sent. It runs in the worker, so the mail goes out synchronously within
+    the task (timeout EMAIL_TIMEOUT), and the result (sent/failed) is honestly written to the lead.
+    The log and email_error hold only lead_id and the error class name, no addresses, name or phone.
     """
     from integrations.email import send_email
 
@@ -209,7 +218,7 @@ def notify_broker_email(self, lead_id: int, force: bool = False):
         else:
             try:
                 subject, body = notify.render_new_lead_email(lead, LeadNotificationSettings.get_solo())
-            except Exception as exc:  # битый шаблон из админки
+            except Exception as exc:  # broken template from the admin
                 error = 'template_error'
                 logger.warning('lead.email lead_id=%s template_error=%s', lead_id, type(exc).__name__)
             else:
@@ -218,7 +227,7 @@ def notify_broker_email(self, lead_id: int, force: bool = False):
         status, error = NotifyStatus.FAILED, type(exc).__name__
         logger.warning('lead.email lead_id=%s error=%s', lead_id, type(exc).__name__)
     finally:
-        # Любой выход, включая исключение: статус не должен остаться «sending».
+        # Any exit, including an exception: the status must not stay «sending».
         if Lead.objects.filter(pk=lead.pk, email_status=NotifyStatus.SENDING).exists():
             _mark_email(lead, status, error)
     if status == NotifyStatus.SKIPPED:
@@ -228,7 +237,10 @@ def notify_broker_email(self, lead_id: int, force: bool = False):
 
 
 def _send_to_all(send_email, recipients, subject, body, lead_id):
-    """Письмо уходит на каждый адрес; итог sent, если принят хотя бы одним. Не настроена почта - skipped."""
+    """
+    The mail goes to each address; the result is sent if at least one accepted it. Mail not configured —
+    skipped.
+"""
     ok, skipped, error = 0, 0, ''
     for address in recipients:
         try:
@@ -243,7 +255,7 @@ def _send_to_all(send_email, recipients, subject, body, lead_id):
         else:
             error = str(res.get('error') or 'send_failed')
     if ok:
-        # Часть адресов не приняла письмо: sent, но код ошибки виден в админке.
+        # Some addresses did not accept the mail: sent, but the error code is visible in the admin.
         return NotifyStatus.SENT, f'partial:{error}' if error else ''
     if skipped == len(recipients):
         return NotifyStatus.SKIPPED, ''
@@ -254,15 +266,15 @@ def _send_to_all(send_email, recipients, subject, body, lead_id):
 RESEND_NOTIFY_BATCH = 50
 
 
-OWNER_ALERT_WINDOW = timedelta(days=1)  # заявки, помеченные админам раньше суток назад, владельцу не шлём
+OWNER_ALERT_WINDOW = timedelta(days=1)  # leads flagged to admins more than a day ago are not sent to the owner
 OWNER_ALERT_KEY = 'leads:owner_undelivered_alerted:{}'
 OWNER_ALERT_KEY_TTL = 7 * 24 * 3600
 
 
 def _alert_owner_pending(undelivered, max_attempts: int, now) -> None:
-    """Один сводный алерт владельцу по заявкам, о которых он ещё не знает (признак - ключ кэша).
+    """One combined alert to the owner about leads he does not know about yet (the sign is a cache key).
 
-    Недоставка в оба канала ключ не ставит: следующий прогон повторит.
+    Non-delivery to both channels does not set the key: the next run will retry.
     """
     recent = undelivered.filter(notify_attempts__gte=max_attempts, undelivered_alerted_at__gte=now - OWNER_ALERT_WINDOW)
     leads = list(recent.order_by('pk'))
@@ -272,13 +284,16 @@ def _alert_owner_pending(undelivered, max_attempts: int, now) -> None:
         cache.set_many({OWNER_ALERT_KEY.format(lead.pk): 1 for lead in pending}, OWNER_ALERT_KEY_TTL)
 
 
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# Batch task: the global limit of 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large volume,
+# so it has its own limit.
 @shared_task(base=ResilientTask, name='leads.tasks.resend_undelivered_leads', soft_time_limit=900, time_limit=960)
 def resend_undelivered_leads():
-    """Периодический досыл личного уведомления брокеру (Telegram + email) и предупреждение админам.
+    """Periodic resend of the personal notification to the broker (Telegram + email) and the warning to admins.
 
-    Недоставлена = ни один канал не sent. Не повторяем, если оба канала не настроены (нечего повторять).
-    Выборка под select_for_update(skip_locked) с отметкой времени попытки: второй воркер те же заявки не берёт.
+    Not delivered = no channel is sent. We do not retry if both channels are not configured (nothing to
+    retry).
+    The selection is under select_for_update(skip_locked) with the attempt timestamp: a second worker does
+    not take the same leads.
     """
     now = timezone.now()
     cutoff = now - timedelta(minutes=int(settings.LEAD_NOTIFY_RETRY_MINUTES))
@@ -293,8 +308,8 @@ def resend_undelivered_leads():
             | Q(last_notify_attempt_at__isnull=True, created_at__lte=cutoff))
         ids = list(due.select_for_update(skip_locked=True).order_by('created_at')
                    .values_list('pk', flat=True)[:RESEND_NOTIFY_BATCH])
-        # Зависший «sending» (воркер упал посреди отправки): считаем попытку и возвращаем в «pending»,
-        # иначе claim видит SENDING, задача отвечает in_progress, а попытки не растут.
+        # A stuck «sending» (the worker died mid-send): we count the attempt and return it to «pending»,
+        # otherwise claim sees SENDING, the task answers in_progress, and the attempts do not grow.
         stuck = Q(telegram_status=NotifyStatus.SENDING) | Q(email_status=NotifyStatus.SENDING)
         stuck_ids = list(Lead.objects.filter(pk__in=ids).filter(stuck).values_list('pk', flat=True))
         Lead.objects.filter(pk__in=stuck_ids).update(notify_attempts=F('notify_attempts') + 1)
@@ -307,30 +322,33 @@ def resend_undelivered_leads():
     alerted = 0
     exhausted = undelivered.filter(notify_attempts__gte=max_attempts, undelivered_alerted_at__isnull=True)
     for lead in exhausted[:RESEND_NOTIFY_BATCH]:
-        # Метка ставится атомарно: второй запуск не пришлёт то же предупреждение.
+        # The mark is set atomically: a second run will not send the same warning.
         if Lead.objects.filter(pk=lead.pk, undelivered_alerted_at__isnull=True).update(undelivered_alerted_at=now):
             try:
                 notify.alert_admins_undelivered(lead)
-            except Exception as exc:  # сбой in-app не должен глушить владельца, остальные заявки и досыл
-                logger.warning('lead.undelivered lead_id=%s: in-app алерт не створено (%s)', lead.pk, type(exc).__name__)
+            except Exception as exc:  # an in-app failure must not silence the owner, the other leads, or the resend
+                logger.warning('lead.undelivered lead_id=%s: in-app alert not created (%s)', lead.pk, type(exc).__name__)
             logger.warning('lead.undelivered lead_id=%s attempts=%s', lead.pk, lead.notify_attempts)
             alerted += 1
     try:
         _alert_owner_pending(undelivered, max_attempts, now)
     except Exception as exc:
-        logger.warning('lead.undelivered: алерт владельцу упал (%s)', type(exc).__name__)
+        logger.warning('lead.undelivered: owner alert failed (%s)', type(exc).__name__)
 
     for lead_id in ids:
-        notify_broker_new_lead.delay(lead_id)  # повторяет Telegram и, если он не доставил, email
+        notify_broker_new_lead.delay(lead_id)  # retries Telegram and, if it did not deliver, the email
     return {'resent': len(ids), 'alerted': alerted}
 
 
 @shared_task(base=ResilientTask, name='leads.tasks.alert_unanswered_leads', ignore_result=True)
 def alert_unanswered_leads():
-    """Раз в час: алерт владельцу о заявках без ответа брокера дольше порогов (10.6).
+    """Once an hour: an alert to the owner about leads without a broker answer for longer than the thresholds
+(10.6).
 
-    Определение «без ответа» - metrics.reports.unanswered_leads. Тот же набор не шлётся чаще, чем раз в
-    LEAD_UNANSWERED_ALERT_COOLDOWN_MINUTES (кэш); рост набора даёт новый алерт; при недоставке ключ откатывается.
+    The definition of "without an answer" is metrics.reports.unanswered_leads. The same set is not sent
+    more often than once in
+    LEAD_UNANSWERED_ALERT_COOLDOWN_MINUTES (cache); a growing set gives a new alert; on non-delivery the
+    key is rolled back.
     """
     from metrics.reports import unanswered_leads
 
@@ -338,8 +356,8 @@ def alert_unanswered_leads():
     if not warn_ids:
         return
     if not notify.owner_channel_configured():
-        # До cache.add: иначе пауза включилась бы без отправки.
-        logger.warning('lead.unanswered: заявок без ответа %s, но канал алерта владельцу не настроен', len(warn_ids))
+        # Before cache.add: otherwise the pause would be on without a send.
+        logger.warning('lead.unanswered: %s leads without an answer, but the owner alert channel is not configured', len(warn_ids))
         return
     digest = hashlib.sha256(f'{warn_ids}|{critical_ids}'.encode()).hexdigest()[:16]
     cache_key = f'leads:unanswered_alert:{digest}'
@@ -347,25 +365,28 @@ def alert_unanswered_leads():
     try:
         if not cache.add(cache_key, 1, timeout=cooldown):
             return
-    except Exception:  # Redis недоступен: лучше повторить алерт, чем промолчать
-        logger.warning('lead.unanswered: кэш недоступен, дедупликации нет')
+    except Exception:  # Redis unavailable: better to repeat the alert than to stay silent
+        logger.warning('lead.unanswered: cache unavailable, no deduplication')
     from core.tasks import _send_failed_task_alert
     text = notify.build_owner_unanswered_text(len(warn_ids), len(critical_ids))
     if not _send_failed_task_alert(text, notify.OWNER_UNANSWERED_SUBJECT, sync=True):
         try:
             cache.delete(cache_key)
         except Exception:
-            logger.warning('lead.unanswered: кэш недоступен')
+            logger.warning('lead.unanswered: cache unavailable')
 
 
 @shared_task(bind=True, name='leads.tasks.send_journal')
 def send_journal_task(self, lead_id: int):
-    """Запись в журнал-группу; независима от личного уведомления брокеру. Повтор без объекта исключения."""
+    """
+    Entry to the journal group; independent of the personal notification to the broker. A retry without
+    the exception object.
+"""
     from .services import send_journal_message
     result = send_journal_message(lead_id)
     eager = bool(getattr(settings, 'CELERY_TASK_ALWAYS_EAGER', False))
     if result == 'failed' and not eager and self.request.retries < MAX_RETRIES:
-        # Следующий шанс - периодическая задача resend_journal.
+        # The next chance is the periodic task resend_journal.
         raise self.retry(countdown=60 * (self.request.retries + 1), max_retries=MAX_RETRIES)
     return {'status': result}
 
@@ -374,10 +395,14 @@ RESEND_BATCH = 50
 RESEND_MAX_AGE = timedelta(days=7)
 
 
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# Batch task: the global limit of 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large volume,
+# so it has its own limit.
 @shared_task(name='leads.tasks.resend_journal', soft_time_limit=900, time_limit=960)
 def resend_journal():
-    """Периодический досыл журнала для заявок без journal_message_id (старше N минут из админки)."""
+    """
+    Periodic resend of the journal for leads without journal_message_id (older than N minutes, from the
+    admin).
+"""
     from .models import LeadJournalSettings
     from .services import send_journal_message
 

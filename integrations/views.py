@@ -31,9 +31,9 @@ logger = logging.getLogger(__name__)
 
 
 class VinReportsFlagMixin:
-    """Платные VIN-отчёты и реестры заморожены (VIN_REPORTS_ENABLED=false): 404 всем, включая staff.
+    """Paid VIN reports and registries are frozen (VIN_REPORTS_ENABLED=false): 404 for everyone, including staff.
 
-    Проверка в initial() идёт до аутентификации, поэтому аноним получает 404, а не 401.
+    The check in initial() runs before authentication, so an anonymous user gets 404, not 401.
     """
 
     def initial(self, request, *args, **kwargs):
@@ -46,20 +46,19 @@ class VinReportsFlagMixin:
     tags=['vehicles'],
     summary='VIN-отчёт',
     description=(
-        'Возвращает агрегированный отчёт по VIN: история аварий, торги, реестры UA.\n\n'
-        '**Важно**: данные кэшируются в БД. При отсутствии ключей провайдера '
-        'возвращаются демо-данные с полем `demo: true` и меткой «Демо-данные» в UI.'
+        'Returns an aggregated report by VIN: accident history, auctions, UA registries.\n\n'
+        '**Important**: data is cached in the DB. If provider keys are missing, '
+        'demo data is returned with the field `demo: true` and the label «Демо-данные» in the UI.'
     ),
     responses={
-        200: OpenApiResponse(description='Отчёт (реальный или демо)'),
-        400: OpenApiResponse(description='Некорректный VIN'),
+        200: OpenApiResponse(description='Report (real or demo)'),
+        400: OpenApiResponse(description='Invalid VIN'),
     },
 )
 class VinReportView(VinReportsFlagMixin, APIView):
-    # Тот же уровень защиты, что и у RegistryReportView: внутри дергается
-    # Opendatabot — платный внешний API. Раньше вью была без permission_classes
-    # (то есть AllowAny из настроек) и без «дорогого» throttle: аноним мог
-    # жечь квоту на дефолтном лимите и плодить строки в VinReport.
+    # Same protection level as RegistryReportView: Opendatabot, a paid external API, is called inside.
+    # Previously the view had no permission_classes (i.e. AllowAny from settings) and no "expensive"
+    # throttle: an anonymous user could burn the quota at the default limit and create rows in VinReport.
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'expensive'
@@ -72,15 +71,15 @@ class VinReportView(VinReportsFlagMixin, APIView):
 
         provider = get_vin_provider()
         if isinstance(provider, UnconfiguredVinProvider):
-            # Прод без провайдера отчётов: ни фейковых полей, ни обращений к другим провайдерам.
+            # Production without a report provider: no fake fields and no calls to other providers.
             return Response({**provider.get_report(vin), 'cached': False})
 
-        # Проверяем кэш
+        # Check the cache
         cached = VinReport.objects.filter(vin=vin, provider='stub').first()
         if cached:
             return Response({**cached.report_data, 'cached': True, 'cache_id': cached.pk})
 
-        # Получаем от провайдеров
+        # Get from the providers
         vin_data = provider.get_report(vin)
         auction_data = get_auction_history_provider().get_history(vin)
         ua_data = get_opendatabot_provider().get_vehicle_info(vin)
@@ -104,18 +103,18 @@ class VinReportView(VinReportsFlagMixin, APIView):
 
 @extend_schema(
     tags=['vehicles'],
-    summary='VIN-декод через NHTSA vPIC',
+    summary='VIN decode via NHTSA vPIC',
     description=(
-        'Декодирует VIN через бесплатный API NHTSA vPIC (федеральная база США).\n\n'
-        'Возвращает технические характеристики: марку, модель, год, объём двигателя, '
-        'тип топлива, тип кузова. Результат кэшируется — повторный запрос не обращается к NHTSA.\n\n'
-        'История ДТП и торги — отдельный эндпоинт `/report/` (заглушка, требует Carfax/BidFax).\n\n'
-        '`demo: false` — данные реальные из NHTSA.'
+        'Decodes a VIN via the free NHTSA vPIC API (US federal database).\n\n'
+        'Returns technical specs: make, model, year, engine volume, '
+        'fuel type, body type. The result is cached — a repeat request does not call NHTSA.\n\n'
+        'Accident history and auctions — a separate endpoint `/report/` (stub, requires Carfax/BidFax).\n\n'
+        '`demo: false` — the data is real, from NHTSA.'
     ),
     responses={
-        200: OpenApiResponse(description='Технические данные из NHTSA vPIC'),
+        200: OpenApiResponse(description='Technical data from NHTSA vPIC'),
         400: OpenApiResponse(description='Некорректный VIN'),
-        503: OpenApiResponse(description='NHTSA недоступен или VIN_DECODE_MODE=off'),
+        503: OpenApiResponse(description='NHTSA unavailable or VIN_DECODE_MODE=off'),
     },
 )
 class VinDecodeView(APIView):
@@ -219,7 +218,7 @@ class SafetyRatingView(APIView):
         OpenApiParameter('vin', OpenApiTypes.STR, location=OpenApiParameter.PATH,
                          description='VIN (17 символів) або `_` при пошуку за номером'),
         OpenApiParameter('plate', OpenApiTypes.STR, location=OpenApiParameter.QUERY,
-                         description='Держномер (наприклад AA1234BB). Якщо вказано — пошук за номером.'),
+                         description='Plate number (for example AA1234BB). If given, the search is by plate number.'),
     ],
     responses={
         200: OpenApiResponse(description='Звіт реєстру (реальний або демо)'),
@@ -268,7 +267,7 @@ class RegistryReportView(VinReportsFlagMixin, APIView):
             )
 
         if data.get('error'):
-            # Ошибку не кэшируем и не раздаём из кэша.
+            # Errors are not cached and not served from the cache.
             return Response(
                 {'error': data['error'], 'message': data.get('message', REGISTRY_ERROR_MESSAGE)},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,

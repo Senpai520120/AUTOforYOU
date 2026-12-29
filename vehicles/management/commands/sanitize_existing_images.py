@@ -53,8 +53,8 @@ class Command(BaseCommand):
             self._process_model(model, field_name, apply, delete_invalid, totals)
 
         self.stdout.write(self.style.SUCCESS(
-            f"Total processed:{totals['done']}, already clean{totals['clean']}, "
-            f"no file{totals['missing']}, broken{totals['invalid']} (deleted{totals['deleted']})."
+            f"Total processed: {totals['done']}, already clean {totals['clean']}, "
+            f"no file {totals['missing']}, broken {totals['invalid']} (deleted {totals['deleted']})."
         ))
 
     def _process_model(self, model, field_name, apply, delete_invalid, totals):
@@ -68,7 +68,7 @@ class Command(BaseCommand):
             source = self._locate(name, target)
             if source is None:
                 totals['missing'] += 1
-                self.stdout.write(self.style.WARNING(f'  [no file]{label} #{obj.pk}: {name}'))
+                self.stdout.write(self.style.WARNING(f'  [no file] {label} #{obj.pk}: {name}'))
                 continue
             basename = name.rsplit('/', 1)[-1]
             if source is target and SANITIZED_NAME_RE.match(basename):
@@ -79,7 +79,7 @@ class Command(BaseCommand):
                     content = sanitize_image(fh, enforce_size=False)
             except ImageUploadError as exc:
                 totals['invalid'] += 1
-                self.stdout.write(self.style.WARNING(f'  [broken]{label} #{obj.pk}: {name} — {exc}'))
+                self.stdout.write(self.style.WARNING(f'  [broken] {label} #{obj.pk}: {name} — {exc}'))
                 if delete_invalid:
                     source.delete(name)
                     model.objects.filter(pk=obj.pk).update(**{field_name: ''})
@@ -88,7 +88,7 @@ class Command(BaseCommand):
 
             if not apply:
                 totals['done'] += 1
-                self.stdout.write(f'  [plan]{label} #{obj.pk}: {name} → EXIF cleanup, uuid name')
+                self.stdout.write(f'  [plan] {label} #{obj.pk}: {name} → EXIF cleanup, uuid name')
                 continue
 
             new_name = target.save(field.generate_filename(obj, content.name), content)

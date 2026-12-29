@@ -1,7 +1,7 @@
-"""SECRET_KEY и защита от DEBUG на публичном хосте (задача 7.2, 01-S10, 01-C8).
+"""SECRET_KEY and DEBUG protection on a public host (task 7.2, 01-S10, 01-C8).
 
-Чистые функции без Django-настроек: settings.py вызывает их при импорте, тесты - напрямую
-и через subprocess. Фиксированного ключа в репозитории нет.
+Pure functions without Django settings: settings.py calls them on import, tests call them directly
+and via subprocess. There is no fixed key in the repository.
 """
 import logging
 import secrets
@@ -14,7 +14,7 @@ from django.core.exceptions import ImproperlyConfigured
 logger = logging.getLogger(__name__)
 
 MIN_PROD_KEY_LENGTH = 50
-# Маркеры ключей-заглушек из шаблонов .env (та же логика, что в deploy.sh).
+# Markers of placeholder keys from .env templates (same logic as in deploy.sh).
 PLACEHOLDER_MARKERS = ('REPLACE', 'local-docker-dev', 'django-insecure', 'not-for-production', 'e2e-only', 'your-')
 SAFE_DEBUG_HOSTS = {'localhost', '127.0.0.1', '0.0.0.0', 'backend', 'testserver'}
 GENERATE_HINT = (
@@ -33,7 +33,7 @@ def _random_key() -> str:
 
 
 def _dev_key(env: Mapping, base_dir) -> str:
-    """Ключ разработчика: создаётся один раз в .dev_secret_key, чтобы сессии переживали перезапуск."""
+    """Developer key: created once in .dev_secret_key so that sessions survive a restart."""
     path = Path(env.get('DEV_SECRET_KEY_FILE', '') or Path(base_dir) / '.dev_secret_key')
     try:
         key = path.read_text(encoding='utf-8').strip()
@@ -46,15 +46,15 @@ def _dev_key(env: Mapping, base_dir) -> str:
         path.write_text(key, encoding='utf-8')
         path.chmod(0o600)
     except OSError:
-        # Директория только для чтения (контейнер): ключ живёт до перезапуска процесса.
-        logger.warning('Не удалось сохранить %s: SECRET_KEY сгенерирован только в памяти', path.name)
+        # Read-only directory (container): the key lives until the process restarts.
+        logger.warning('Could not save %s: SECRET_KEY was generated in memory only', path.name)
     return key
 
 
 def resolve_secret_key(env: Mapping, *, debug: bool, testing: bool, base_dir) -> str:
     key = env.get('SECRET_KEY', '')
     if testing and not key:
-        return _random_key()  # случайный на прогон
+        return _random_key()  # random per run
     if not key:
         if debug:
             return _dev_key(env, base_dir)
@@ -77,10 +77,10 @@ def _url_hosts(value: str):
 
 
 def check_debug_hosts(env: Mapping, *, debug: bool, allowed_hosts) -> None:
-    """DEBUG=true с внешним хостом - ошибка старта (отключились бы все SECURE_*, видны трассировки).
+    """DEBUG=true with an external host is a startup error (all SECURE_* would be disabled, tracebacks visible).
 
-    Кроме ALLOWED_HOSTS смотрим адреса сайта (SITE_URL, CSRF_TRUSTED_ORIGINS, CORS_ALLOWED_ORIGINS):
-    с пустым ALLOWED_HOSTS дефолтные localhost-хосты иначе пропускали бы сервер с Host: localhost.
+    Besides ALLOWED_HOSTS we check the site addresses (SITE_URL, CSRF_TRUSTED_ORIGINS, CORS_ALLOWED_ORIGINS):
+    with an empty ALLOWED_HOSTS the default localhost hosts would let a server with Host: localhost through.
     """
     if not debug or _truthy(env.get('ALLOW_DEBUG_ON_PUBLIC_HOST')):
         return

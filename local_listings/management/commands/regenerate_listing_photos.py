@@ -1,12 +1,12 @@
-"""Миниатюры (и по желанию уменьшенные оригиналы) для уже загруженных фото объявлений (задача 8.4).
+"""Thumbnails (and, optionally, reduced originals) for already uploaded listing photos (task 8.4).
 
     python manage.py regenerate_listing_photos [--dry-run] [--batch N] [--resize-originals] [--hashes]
 
-- без флагов: миниатюра создаётся только там, где её нет (повторный запуск ничего не делает);
-- ``--resize-originals``: оригинал больше LOCAL_LISTING_PHOTO_MAX_SIDE пересохраняется уменьшенным,
-  старый файл удаляется только после успешной записи нового;
-- ``--hashes`` (9.3): посчитать хеш фото, загруженным до появления подсказок модератору;
-- битые файлы попадают в отчёт и не удаляется; ``--dry-run`` - только подсчёт.
+- without flags: a thumbnail is created only where there is none (a repeated run does nothing);
+- ``--resize-originals``: an original larger than LOCAL_LISTING_PHOTO_MAX_SIDE is re-saved reduced,
+  the old file is deleted only after the new one is successfully written;
+- ``--hashes`` (9.3): compute the hash of photos uploaded before the moderator hints appeared;
+- broken files go into the report and are not deleted; ``--dry-run`` - counting only.
 """
 import io
 
@@ -40,7 +40,7 @@ class Command(BaseCommand):
         broken = []
         for img in qs.iterator(chunk_size=max(1, opts['batch'])):
             try:
-                data = self._read(img.image)  # файл закрыт до записи: на Windows открытый не удалить
+                data = self._read(img.image)  # the file is closed before writing: on Windows an open file cannot be deleted
                 if opts['resize_originals'] and self._too_big(data, max_side):
                     if not opts['dry_run']:
                         self._resize_original(img, data, max_side)
@@ -61,10 +61,10 @@ class Command(BaseCommand):
         prefix = 'План' if opts['dry_run'] else 'Готово'
         self.stdout.write(self.style.SUCCESS(
             f'{prefix}: мініатюр {stats["thumbs"]}, зменшено оригіналів {stats["resized"]}, '
-            f'вже з мініатюрою {stats["skipped"]}, пошкоджених {len(broken)}.'
+            f'вже з мініатюрою {stats["skipped"]}, damaged {len(broken)}.'
         ))
         for line in broken:
-            self.stdout.write(f'  Пошкоджене (не видалено): {line}')
+            self.stdout.write(f'  Damaged (not deleted): {line}')
 
     @staticmethod
     def _read(fieldfile):
@@ -83,4 +83,4 @@ class Command(BaseCommand):
         img.image.save('photo', new, save=False)
         img.save(update_fields=['image'])
         if old_name and old_name != img.image.name:
-            storage.delete(old_name)  # только после успешной записи нового
+            storage.delete(old_name)  # only after the new one is successfully written

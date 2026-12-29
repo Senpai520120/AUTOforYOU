@@ -51,10 +51,10 @@ class Command(BaseCommand):
             if options['add_models']:
                 found = catalogue({name: bodies.total() for name, bodies in counts.items()})
                 makes, models = add_catalogue(found, MAKE_ALIASES)
-                self.stdout.write(f'Нових марок: {makes}, моделей: {models}')
+                self.stdout.write(f'New makes: {makes}, models: {models}')
             updated = save_usual_bodies(counts)
         except (DownloadRejected, httpx.HTTPError, MvsImportError) as exc:
-            raise CommandError(f'Кузови не оновлено: {exc}') from exc
+            raise CommandError(f'Bodies not updated: {exc}') from exc
         finally:
             if path:
                 os.remove(path)

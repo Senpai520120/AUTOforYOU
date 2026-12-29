@@ -1,4 +1,7 @@
-"""Singleton настроек журнала (3 из 4, 8000 USD, 12 мес.), окно атрибуции старых заявок, права групп."""
+"""
+    Singleton of the journal settings (3 of 4, 8000 USD, 12 months), attribution window for old leads,
+    group rights.
+"""
 import calendar
 
 from django.db import migrations

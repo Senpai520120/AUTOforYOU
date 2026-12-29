@@ -115,7 +115,7 @@ class DeliveryTests(NotifyBase):
             self.assertEqual(send.call_count, 2)
 
     def test_real_sender_is_awaited(self):
-        # Мутация: без реального вызова bot.send_message тест красный.
+        # Mutation: without the real call of bot.send_message the test fails.
         with mock.patch('aiogram.Bot.send_message', new_callable=mock.AsyncMock) as bot_send:
             bot_send.return_value = mock.Mock(message_id=11)
             lead = self.create_via_api()

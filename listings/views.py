@@ -19,7 +19,7 @@ def _base_queryset():
 
 
 def _apply_filters(qs, params):
-    """Фильтры каталога проверяет DRF-сериализатор: неверное значение - 400 с ошибкой поля, а не 500."""
+    """The DRF serializer checks the catalog filters: an invalid value gives 400 with the field error, not 500."""
     filters_ser = ListingFilterSerializer(data=params)
     filters_ser.is_valid(raise_exception=True)
     return apply_listing_filters(qs, filters_ser.validated_data)
@@ -28,22 +28,22 @@ def _apply_filters(qs, params):
 @extend_schema_view(
     get=extend_schema(
         tags=['listings'],
-        summary='Каталог объявлений (розница)',
-        description='Возвращает только retail-листинги. Wholesale скрыт.',
+        summary='Listing catalog (retail)',
+        description='Returns only retail listings. Wholesale is hidden.',
         parameters=[
             OpenApiParameter('status', OpenApiTypes.STR, description='in_transit | in_stock | sold'),
             OpenApiParameter('channel', OpenApiTypes.STR, description='retail | wholesale'),
             OpenApiParameter('fuel_type', OpenApiTypes.STR, description='petrol | diesel | electric | hybrid'),
             OpenApiParameter('currency', OpenApiTypes.STR, description='USD | UAH | EUR'),
-            OpenApiParameter('max_price', OpenApiTypes.NUMBER, description='Максимальная цена'),
-            OpenApiParameter('min_price', OpenApiTypes.NUMBER, description='Минимальная цена'),
-            OpenApiParameter('make', OpenApiTypes.STR, description='Марка (без учёта регистра)'),
-            OpenApiParameter('model', OpenApiTypes.STR, description='Модель (часть названия)'),
-            OpenApiParameter('year_min', OpenApiTypes.INT, description='Год выпуска от'),
-            OpenApiParameter('year_max', OpenApiTypes.INT, description='Год выпуска до'),
+            OpenApiParameter('max_price', OpenApiTypes.NUMBER, description='Maximum price'),
+            OpenApiParameter('min_price', OpenApiTypes.NUMBER, description='Minimum price'),
+            OpenApiParameter('make', OpenApiTypes.STR, description='Make (case-insensitive)'),
+            OpenApiParameter('model', OpenApiTypes.STR, description='Model (part of the name)'),
+            OpenApiParameter('year_min', OpenApiTypes.INT, description='Year from'),
+            OpenApiParameter('year_max', OpenApiTypes.INT, description='Year to'),
             OpenApiParameter('source_auction', OpenApiTypes.STR, description='copart | iaai | other'),
-            OpenApiParameter('damage', OpenApiTypes.STR, description='Повреждение (часть текста)'),
-            OpenApiParameter('search', OpenApiTypes.STR, description='Поиск по марке, модели, VIN'),
+            OpenApiParameter('damage', OpenApiTypes.STR, description='Damage (part of the text)'),
+            OpenApiParameter('search', OpenApiTypes.STR, description='Search by make, model, VIN'),
         ],
     ),
 )
@@ -64,7 +64,7 @@ class ListingListView(generics.ListAPIView):
 
 
 @extend_schema_view(
-    get=extend_schema(tags=['listings'], summary='Детали объявления'),
+    get=extend_schema(tags=['listings'], summary='Listing details'),
 )
 class ListingDetailView(generics.RetrieveAPIView):
     permission_classes = [permissions.AllowAny]
@@ -73,14 +73,14 @@ class ListingDetailView(generics.RetrieveAPIView):
     def get_queryset(self):
         qs = _base_queryset()
         user = self.request.user
-        # Wholesale только для дилеров/админов
+        # Wholesale only for dealers/admins
         if not can_see_wholesale(user):
             qs = qs.filter(channel=Listing.Channel.RETAIL)
         return qs
 
 
 @extend_schema_view(
-    post=extend_schema(tags=['listings'], summary='Создать объявление', description='Только брокер и администратор.'),
+    post=extend_schema(tags=['listings'], summary='Create a listing', description='Only broker and administrator.'),
 )
 class ListingCreateView(generics.CreateAPIView):
     serializer_class = ListingCreateSerializer
@@ -90,9 +90,9 @@ class ListingCreateView(generics.CreateAPIView):
 @extend_schema_view(
     get=extend_schema(
         tags=['b2b'],
-        summary='B2B-доска опта',
-        description='Только для верифицированных перекупщиков (is_verified_dealer=true). '
-                    'Возвращает wholesale-листинги, срочные выкупы вверху.',
+        summary='B2B wholesale board',
+        description='Only for verified dealers (is_verified_dealer=true). '
+                    'Returns wholesale listings, urgent buyouts on top.',
     ),
 )
 class B2BBoardView(generics.ListAPIView):

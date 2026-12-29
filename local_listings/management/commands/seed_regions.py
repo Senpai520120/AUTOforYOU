@@ -1,6 +1,6 @@
 """
-Засів довідника регіонів України (КАТОТТГ).
-# розширений перелік ~300+ міст — неповний КАТОТТГ, для повного потрібен офіційний CSV
+Seeding of the Ukrainian regions directory (KATOTTG).
+# extended list of ~300+ cities — an incomplete KATOTTG; the full one needs the official CSV
 """
 from django.core.management.base import BaseCommand
 
@@ -9,7 +9,8 @@ from local_listings.models import City, Region
 from local_listings.places import normalize_place_name, slugify_uk
 
 # (oblast_name, [cities...])
-# розширений перелік ~300+ міст — неповний КАТОТТГ, для повного потрібен офіційний CSV Мінцифри
+# extended list of ~300+ cities — an incomplete KATOTTG; the full one needs the official CSV from the
+# Ministry of Digital Transformation
 _REGIONS = [
     ('Вінницька область', [
         'Вінниця', 'Жмеринка', 'Козятин', 'Могилів-Подільський', 'Бар', 'Гайсин',
@@ -135,9 +136,10 @@ class Command(BaseCommand):
         if options['clear']:
             City.objects.all().delete()
             Region.objects.all().delete()
-            self.stdout.write('Очищено.')
+            self.stdout.write('Cleared.')
 
-        # 1.18 (E2): на старті контейнера довідник засівається лише порожній; видалене адміном не повертається.
+        # 1.18 (E2): at container start the reference data is seeded only when empty; what the admin deleted does
+        # not come back.
         if not options['force'] and Region.objects.exists():
             self.stdout.write('Регіони: пропущено, довідник не порожній (--force щоб досіяти).')
             return
@@ -145,8 +147,8 @@ class Command(BaseCommand):
         regions_created = 0
         cities_created = 0
 
-        # 8.2: после import_katottg не плодим дублей - сопоставление по (область, нормализованное имя);
-        # найденные и созданные города из этого списка - крупные (быстрый список без ввода).
+        # 8.2: after import_katottg we do not create duplicates — matching by (region, normalized name);
+        # the cities found and created from this list are major ones (a quick list without typing).
         regions_by_name = {normalize_place_name(r.name): r for r in Region.objects.all()}
         for region_name, cities in _REGIONS:
             region = regions_by_name.get(normalize_place_name(region_name))
@@ -174,8 +176,8 @@ class Command(BaseCommand):
         fill_coordinates(City)
         self.stdout.write(
             self.style.SUCCESS(
-                f'Готово: {regions_created} нових областей, {cities_created} нових міст. '
-                f'Всього: {Region.objects.count()} областей, {City.objects.count()} міст.\n'
+                f'Done: {regions_created} new regions, {cities_created} нових міст. '
+                f'Всього: {Region.objects.count()} regions, {City.objects.count()} міст.\n'
                 f'# розширений перелік ~300+ міст — неповний КАТОТТГ, для повного потрібен офіційний CSV Мінцифри'
             )
         )

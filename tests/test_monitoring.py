@@ -229,7 +229,7 @@ class MonitoringTestCommandTests(MonitoringStateMixin, CleanCacheTestCase):
         out = StringIO()
         with mock.patch.dict('os.environ', {'SENTRY_DSN': ''}):
             call_command('monitoring_test', stdout=out)
-        self.assertIn('выключен', out.getvalue())
+        self.assertIn('is disabled', out.getvalue())
 
     @override_settings(IS_TESTING=False)
     def test_enabled_sends_event(self):
@@ -239,7 +239,7 @@ class MonitoringTestCommandTests(MonitoringStateMixin, CleanCacheTestCase):
                 mock.patch('sentry_sdk.flush'):
             call_command('monitoring_test', stdout=out)
         cap.assert_called_once()
-        self.assertIn('отправлено', out.getvalue())
+        self.assertIn('Test event sent', out.getvalue())
 
 
 class TestingGuardTests(MonitoringStateMixin, CleanCacheTestCase):

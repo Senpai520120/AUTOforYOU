@@ -81,7 +81,7 @@ class HowItWorksApiTests(CleanCacheTestCase):
 
 
 class MarkerLeakTests(CleanCacheTestCase):
-    """Запис, увімкнений в обхід clean() (update/save), з позначкою не потрапляє в API."""
+    """A record enabled bypassing clean() (update/save) with the marker does not get into the API."""
 
     def test_activated_via_update_does_not_leak(self):
         ImportStep.objects.update(is_active=True)
@@ -140,7 +140,7 @@ class AdminTests(CleanCacheTestCase):
         self.assertFalse(step.is_active)
 
     def test_activate_after_marker_removed_updates_api(self):
-        self.assertFalse(APIClient().get(HOW).json()['published'])  # прогрів кешу
+        self.assertFalse(APIClient().get(HOW).json()['published'])  # cache warm-up
         step = ImportStep.objects.first()
         r = self._post_step(step, duration='2 тижні', description='Опис без позначки')
         self.assertEqual(r.status_code, 302)
@@ -185,7 +185,7 @@ class AdminTests(CleanCacheTestCase):
         self.assertEqual(self.client.get(reverse('admin:content_importstep_changelist')).status_code, 302)
 
     def test_staff_with_model_permissions_but_no_admin_role_is_denied(self):
-        user = make_staff()  # is_staff, role=buyer, не superuser
+        user = make_staff()  # is_staff, role=buyer, not superuser
         user.user_permissions.set(Permission.objects.filter(content_type__app_label='content'))
         self.client.force_login(user)
         for name in ('content_importstep_changelist', 'content_faqitem_changelist'):

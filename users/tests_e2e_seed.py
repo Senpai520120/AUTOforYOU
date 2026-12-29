@@ -172,7 +172,7 @@ class E2ESeedTests(CleanCacheTestCase):  # reads tariffs via the cache (CLAUDE.m
         self.assertEqual(User.objects.count(), 15)  # 14 seeded and the real one
 
         out = _run('e2e_cleanup', ENV_OK)
-        self.assertIn('удалено', out)
+        self.assertIn('deleted', out)
         self.assertEqual(list(User.objects.values_list('email', flat=True)), ['real@example.com'])
         self.assertTrue(LocalListing.objects.filter(pk=real_listing.pk).exists())
         self.assertEqual(LocalListing.objects.count(), 1)

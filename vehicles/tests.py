@@ -111,7 +111,7 @@ class TestSanitizeExistingImages(TestCase):
     def test_dry_run_by_default_changes_nothing(self):
         img = self._legacy_vehicle_image(image_bytes(gps=True))
         out = self._run()
-        self.assertIn('[план]', out)
+        self.assertIn('[plan]', out)
         img.refresh_from_db()
         self.assertEqual(img.image.name, 'vehicle_photos/old_lot_1.jpg')
         self.assertIn(GPS_IFD, _exif(default_storage, img.image.name))
@@ -135,13 +135,13 @@ class TestSanitizeExistingImages(TestCase):
         self._run('--apply')
         name = VehicleImage.objects.get().image.name
         out = self._run('--apply')
-        self.assertIn('уже чистых 1', out)
+        self.assertIn('already clean 1', out)
         self.assertEqual(VehicleImage.objects.get().image.name, name)
 
     def test_invalid_reported_not_deleted_without_flag(self):
         img = self._legacy_vehicle_image(b'<html></html>', 'vehicle_photos/evil.jpg')
         out = self._run('--apply')
-        self.assertIn('[битый]', out)
+        self.assertIn('[broken]', out)
         img.refresh_from_db()
         self.assertEqual(img.image.name, 'vehicle_photos/evil.jpg')
         self.assertTrue(default_storage.exists('vehicle_photos/evil.jpg'))
@@ -156,7 +156,7 @@ class TestSanitizeExistingImages(TestCase):
     def test_missing_file_reported_without_crash(self):
         VehicleImage.objects.create(vehicle=self.vehicle, image='vehicle_photos/gone.jpg')
         out = self._run('--apply')
-        self.assertIn('[нет файла]', out)
+        self.assertIn('[no file]', out)
 
     def test_tracking_photo_moved_from_public_media_to_private(self):
         shipment = Shipment.objects.create(container_no='MSCU7654321')

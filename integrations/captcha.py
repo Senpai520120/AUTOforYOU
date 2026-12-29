@@ -1,32 +1,33 @@
-"""Антибот-адаптер (задача 1.6, решение Q2).
+"""Anti-bot adapter (task 1.6, decision Q2).
 
-Интерфейс ``CaptchaVerifier.verify(token, ip) -> bool``. Провайдер - ``settings.CAPTCHA_PROVIDER``:
+Interface ``CaptchaVerifier.verify(token, ip) -> bool``. The provider - ``settings.CAPTCHA_PROVIDER``:
 
-- ``turnstile`` - Cloudflare Turnstile (нужен TURNSTILE_SECRET_KEY, иначе остаётся только honeypot
-  и предупреждение в логе: честный статус «не настроено», сайт не падает);
-- ``honeypot`` - без внешнего сервиса: скрытое поле ``website`` пустое + подписанная метка времени
-  выдачи формы (``/auth/config/`` -> captcha.form_token) не моложе CAPTCHA_MIN_FILL_SECONDS;
-- ``off`` - ничего не проверяет (только DEBUG и тесты, см. system check).
+- ``turnstile`` - Cloudflare Turnstile (needs TURNSTILE_SECRET_KEY, otherwise only the honeypot remains
+  and a warning in the log: an honest "not configured" status, the site does not crash);
+- ``honeypot`` - without an external service: the hidden field ``website`` is empty + a signed timestamp of
+  the form issue (``/auth/config/`` -> captcha.form_token) not younger than CAPTCHA_MIN_FILL_SECONDS;
+- ``off`` - checks nothing (only DEBUG and tests, see the system check).
 
-Honeypot-поле ``website`` проверяется ВСЕГДА (кроме ``off``), Turnstile добавляется поверх.
+The honeypot field ``website`` is ALWAYS checked (except ``off``); Turnstile is added on top.
 
-Все точки используют только ``require_captcha(request, data, *, point)``. Тело отказа:
-``{"code": "captcha_failed", "captcha_token": ["..."]}`` (для входа ещё ``captcha_required: true``).
-В лог пишутся ``point`` и причина (missing | invalid | network | honeypot | reuse), но не токен и не секрет.
+All points use only ``require_captcha(request, data, *, point)``. The refusal body:
+``{"code": "captcha_failed", "captcha_token": ["..."]}`` (for login also ``captcha_required: true``).
+The log gets ``point`` and the reason (missing | invalid | network | honeypot | reuse), but not the token or
+the secret.
 
-Реестр точек Q2 (источник правды для 1.5, 1.7, 2.1, 2.3, 4.5):
+The Q2 register of points (the source of truth for 1.5, 1.7, 2.1, 2.3, 4.5):
 
-| Точка          | Когда нужна капча                                      | Сервер | UI  | Throttle       |
+| Point | When captcha is needed | Server | UI | Throttle |
 |----------------|--------------------------------------------------------|--------|-----|----------------|
-| register       | всегда                                                 | 1.6    | 1.6 | register (1.5) |
-| login          | после CAPTCHA_LOGIN_AFTER_FAILURES неудач или ON_LOGIN | 1.6    | 1.6 | login (1.5)    |
-| dealer_apply   | всегда                                                 | 1.6    | 1.6 | существующий   |
-| password_reset | запрос сброса (ссылка из письма - без капчи)           | 1.7    | 1.7 | password_reset |
-| broker_lead    | всегда, гость и вошедший (заполненный honeypot -       | 2.1    | 2.3 | lead (2.1)     |
-|                | тихо 201 без записи)                                   |        |     |                |
-| guest_phone    | гость, POST /contact/                                  | 4.5    | 4.5 | contact_guest  |
-| feedback       | всегда (форма /contacts; honeypot - тихо 204)          | 9.37   | 9.37| feedback       |
-| жалоба         | капчи нет                                              | -      | -   | reports (4.5)  |
+| register | always | 1.6 | 1.6 | register (1.5) |
+| login | after CAPTCHA_LOGIN_AFTER_FAILURES failures or ON_LOGIN | 1.6 | 1.6 | login (1.5) |
+| dealer_apply | always | 1.6 | 1.6 | existing |
+| password_reset | reset request (the link from the email - without captcha) | 1.7 | 1.7 | password_reset |
+| broker_lead | always, guest and logged-in (a filled honeypot - | 2.1 | 2.3 | lead (2.1) |
+|                | silently 201 without a record) | | | |
+| guest_phone | guest, POST /contact/ | 4.5 | 4.5 | contact_guest |
+| feedback | always (the /contacts form; honeypot - silently 204) | 9.37 | 9.37 | feedback |
+| complaint | no captcha | - | - | reports (4.5) |
 """
 import logging
 import secrets
@@ -56,7 +57,7 @@ class CaptchaResult(NamedTuple):
 
 
 def issue_form_token(ip=''):
-    """Подписанный одноразовый токен формы для honeypot-режима: время, nonce, IP выдачи."""
+    """Signed one-time form token for honeypot mode: time, nonce, issue IP."""
     payload = {'t': int(time.time()), 'n': secrets.token_hex(8), 'ip': ip or ''}
     return signing.dumps(payload, salt=FORM_TOKEN_SALT)
 
@@ -75,8 +76,8 @@ class DisabledVerifier(CaptchaVerifier):
 
 
 class HoneypotVerifier(CaptchaVerifier):
-    """Проверяет форм-токен: подпись, возраст (мин. CAPTCHA_MIN_FILL_SECONDS, макс.
-    CAPTCHA_FORM_TOKEN_MAX_AGE), привязку к IP и одноразовость (nonce гасится после успеха)."""
+    """Checks the form token: signature, age (min CAPTCHA_MIN_FILL_SECONDS, max
+    CAPTCHA_FORM_TOKEN_MAX_AGE), binding to the IP and one-time use (the nonce is burned after success)."""
 
     def check(self, token, ip):
         if not token or not isinstance(token, str):
@@ -93,7 +94,7 @@ class HoneypotVerifier(CaptchaVerifier):
         age = time.time() - issued
         if age < settings.CAPTCHA_MIN_FILL_SECONDS or age > settings.CAPTCHA_FORM_TOKEN_MAX_AGE:
             return CaptchaResult(False, 'invalid')
-        # Гасим токен только после успешной проверки; add атомарен - гонка двух запросов отсекается.
+        # Burn the token only after a successful check; add is atomic - a race of two requests is cut off.
         if not cache.add(NONCE_CACHE_PREFIX + nonce, 1, settings.CAPTCHA_FORM_TOKEN_MAX_AGE):
             return CaptchaResult(False, 'reuse')
         return CaptchaResult(True)
@@ -112,8 +113,8 @@ class TurnstileVerifier(CaptchaVerifier):
         try:
             response = httpx.post(TURNSTILE_VERIFY_URL, data=payload, timeout=TURNSTILE_TIMEOUT)
             body = response.json()
-        except Exception as exc:  # сеть, таймаут, не-JSON; текст ошибки не логируем
-            logger.warning('turnstile siteverify недоступен: %s', type(exc).__name__)
+        except Exception as exc:  # network, timeout, non-JSON; the error text is not logged
+            logger.warning('turnstile siteverify unavailable: %s', type(exc).__name__)
             return CaptchaResult(False, 'network')
         if isinstance(body, dict) and body.get('success') is True:
             return CaptchaResult(True)
@@ -127,12 +128,12 @@ def get_captcha_verifier() -> CaptchaVerifier:
     if provider == 'turnstile':
         if settings.TURNSTILE_SECRET_KEY:
             return TurnstileVerifier(settings.TURNSTILE_SECRET_KEY)
-        logger.warning('CAPTCHA_PROVIDER=turnstile, но TURNSTILE_SECRET_KEY не задан: только honeypot')
+        logger.warning('CAPTCHA_PROVIDER=turnstile, but TURNSTILE_SECRET_KEY is not set: honeypot only')
     return HoneypotVerifier()
 
 
 def captcha_public_config(request=None):
-    """Публичная часть конфигурации для /auth/config/ (без секретов)."""
+    """Public part of the configuration for /auth/config/ (without secrets)."""
     verifier = get_captcha_verifier()
     if isinstance(verifier, TurnstileVerifier):
         effective = 'turnstile'
@@ -154,15 +155,15 @@ def captcha_public_config(request=None):
 class CaptchaFailed(ValidationError):
     def __init__(self, extra=None):
         super().__init__()
-        # Плоский dict: bool в ValidationError превращается в строку, поэтому задаём detail напрямую.
+        # A flat dict: a bool in ValidationError turns into a string, so detail is set directly.
         self.detail = {'code': 'captcha_failed', 'captcha_token': [FAILURE_MESSAGE], **(extra or {})}
 
 
 def require_captcha(request, data, *, point, extra=None):
-    """Проверить капчу или бросить CaptchaFailed (400, code=captcha_failed).
+    """Check the captcha or raise CaptchaFailed (400, code=captcha_failed).
 
-    ``data`` - тело запроса (dict-подобное): ``captcha_token`` и honeypot-поле ``website``.
-    ``extra`` - дополнительные ключи тела отказа (вход: ``{'captcha_required': True}``).
+    ``data`` - the request body (dict-like): ``captcha_token`` and the honeypot field ``website``.
+    ``extra`` - additional keys of the refusal body (login: ``{'captcha_required': True}``).
     """
     verifier = get_captcha_verifier()
     if isinstance(verifier, DisabledVerifier):

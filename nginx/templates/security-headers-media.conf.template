@@ -1,4 +1,4 @@
-# /media/: те же заголовки, но жёсткий CSP вместо общего - HTML/SVG из загрузок не выполняется.
+# /media/: the same headers with a strict CSP - HTML/SVG from uploads is not executed.
 add_header X-Content-Type-Options "nosniff" always;
 add_header X-Frame-Options "DENY" always;
 add_header Referrer-Policy $referrer_policy_value always;

@@ -43,14 +43,14 @@ class RegistryReportAdmin(admin.ModelAdmin):
     readonly_fields = ('vin', 'plate', 'provider', 'payload', 'demo', 'created_at')
 
 
-# ─── Статус интеграций (задача 3.1) ──────────────────────────────────────────
+# ─── Integration status (task 3.1) ───────────────────────────────────────────
 
 STATUS_PERM = 'integrations.view_integrationhealth'
 
 
 @admin.register(IntegrationHealth)
 class IntegrationHealthAdmin(admin.ModelAdmin):
-    """Журнал здоровья провайдеров: только чтение."""
+    """Health log of providers: read only."""
     list_display = ('provider_key', 'last_success_at', 'last_error_at', 'error_count', 'skipped_count')
     readonly_fields = ('provider_key', 'last_success_at', 'last_error_at', 'last_error', 'error_count',
                        'skipped_count')
@@ -67,13 +67,13 @@ class IntegrationHealthAdmin(admin.ModelAdmin):
 
 @admin.register(OutboxMessage)
 class OutboxMessageAdmin(admin.ModelAdmin):
-    """Демо-отправки (письма, Telegram): только чтение."""
+    """Demo sends (emails, Telegram): read only."""
     list_display = ('created_at', 'provider', 'recipient', 'subject')
     list_filter = ('provider',)
     readonly_fields = ('provider', 'recipient', 'subject', 'body', 'created_at')
 
     def has_view_permission(self, request, obj=None):
-        # В теле писем бывают ссылки сброса пароля и подтверждения: только суперпользователь.
+        # The body of emails contains password reset and confirmation links: superuser only.
         return request.user.is_superuser
 
     def has_add_permission(self, request):
@@ -87,7 +87,7 @@ class OutboxMessageAdmin(admin.ModelAdmin):
 
 
 def status_view(request):
-    """/admin/integrations/status/: таблица провайдеров. Значения ключей не выводятся."""
+    """/admin/integrations/status/: a table of providers. The key values are not shown."""
     if not request.user.has_perm(STATUS_PERM):
         raise PermissionDenied
     context = {
@@ -99,14 +99,14 @@ def status_view(request):
 
 
 def _check_status_perm(request):
-    """Кнопки запускают внешние вызовы и пишут письма: только суперпользователь (и с правом на страницу)."""
+    """Buttons start external calls and write emails: superuser only (and with the right to the page)."""
     if not (request.user.is_superuser and request.user.has_perm(STATUS_PERM)):
         raise PermissionDenied
 
 
 @require_POST
 def refresh_nbu_view(request):
-    """Кнопка «Оновити курс НБУ»: загрузка курса сейчас. Результат - сообщением админки."""
+    """Button «Оновити курс НБУ»: load the rate now. The result - an admin message."""
     _check_status_perm(request)
     from pricing.nbu import refresh_rates
     from pricing.rates_provider import NbuRateProvider
@@ -114,7 +114,7 @@ def refresh_nbu_view(request):
     mode = NbuRateProvider().resolution().mode
     try:
         updated = refresh_rates()
-    except Exception as exc:  # noqa: BLE001 - любая причина показывается админу, секреты маскируются
+    except Exception as exc:  # noqa: BLE001 - any reason is shown to the admin, secrets are masked
         messages.error(request, f'Не вдалося оновити курс НБУ: {type(exc).__name__}: {mask_secrets(exc)[:200]}')
     else:
         if not updated and mode == MODE_OFF:
@@ -129,7 +129,7 @@ def refresh_nbu_view(request):
 
 @require_POST
 def test_email_view(request):
-    """Кнопка «Надіслати тестовий лист»: лист на email текущего админа, доставка сразу."""
+    """Button «Надіслати тестовий лист»: a letter to the current admin's email, delivered at once."""
     _check_status_perm(request)
     from .email import send_email
 
@@ -154,7 +154,7 @@ def test_email_view(request):
 
 @require_POST
 def check_liqpay_view(request):
-    """Кнопка «Перевірити конфігурацію LiqPay»: только настройки, без запросов к API LiqPay."""
+    """Button «Перевірити конфігурацію LiqPay»: only the settings, no requests to the LiqPay API."""
     _check_status_perm(request)
     from payments.providers import LiqPayProvider
 
@@ -170,7 +170,7 @@ def check_liqpay_view(request):
 
 @require_POST
 def check_bot_view(request):
-    """Кнопка «Перевірити бота»: getMe и getWebhookInfo. Токен в сообщение не попадает."""
+    """Button «Перевірити бота»: getMe and getWebhookInfo. The token does not get into the message."""
     _check_status_perm(request)
     from telegram_bot.provider import RealTelegramProvider, TelegramProvider
 
@@ -182,7 +182,7 @@ def check_bot_view(request):
     else:
         try:
             info = RealTelegramProvider().check()
-        except Exception as exc:  # noqa: BLE001 - причина показывается админу, токен маскируется
+        except Exception as exc:  # noqa: BLE001 - the reason is shown to the admin, the token is masked
             messages.error(request, f'Не вдалося перевірити бота: {mask_secrets(exc)[:200]}')
         else:
             webhook = info['webhook_url'] or 'не встановлено (polling)'
@@ -190,7 +190,7 @@ def check_bot_view(request):
     return redirect('admin:integrations_status')
 
 
-# ─── Джерела лотів (11.2) ────────────────────────────────────────────────────
+# ─── Lot sources (11.2) ──────────────────────────────────────────────────────
 
 CSV_MAX_BYTES = 1024 * 1024
 REPORT_MAX_ROWS = 50
@@ -293,7 +293,7 @@ class LotSyncRunAdmin(admin.ModelAdmin):
         return False
 
 
-# ─── Імпорт лоту (3.3) ───────────────────────────────────────────────────────
+# ─── Lot import (3.3) ────────────────────────────────────────────────────────
 
 
 class LotImportForm(forms.Form):

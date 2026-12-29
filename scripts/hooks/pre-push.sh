@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# pre-push: быстрые проверки CI (lint, check, migrations, LF, tsc, стражи фронта). Полные тесты и сборка - нет (долго).
-# Python-шаги - если в пушимых коммитах есть *.py/requirements*, frontend-шаги - если есть frontend/.
+# pre-push: quick CI checks (lint, check, migrations, LF, tsc, frontend guards). Full tests and build - no.
+# Python steps - if the pushed commits contain *.py/requirements*, frontend steps - if there is frontend/.
 set -uo pipefail
 ROOT=$(git rev-parse --show-toplevel)
 cd "$ROOT" || exit 1
 
 if changed=$(git diff --name-only '@{push}..HEAD' 2>/dev/null); then :
 elif changed=$(git diff --name-only origin/main...HEAD 2>/dev/null); then :
-else changed=""; echo "[pre-push] не удалось определить изменения - запускаю всё"; ALL=1; fi
-ALL=${ALL:-${PRE_PUSH_ALL:-0}}   # PRE_PUSH_ALL=1 - прогнать всё независимо от диффа
+else changed=""; echo "[pre-push] could not determine the changes - running everything"; ALL=1; fi
+ALL=${ALL:-${PRE_PUSH_ALL:-0}}   # PRE_PUSH_ALL=1 - run everything regardless of the diff
 
 want_py=$ALL; want_fe=$ALL
 printf '%s\n' "$changed" | grep -Eq '\.py$|^requirements.*\.txt$|^ruff\.toml$' && want_py=1
 printf '%s\n' "$changed" | grep -q '^frontend/' && want_fe=1
 
-# Интерпретатор: $VIRTUAL_ENV, ./.venv, .venv основного репо, иначе python из PATH.
+# Interpreter: $VIRTUAL_ENV, ./.venv, the .venv of the main repo, otherwise python from PATH.
 find_python() {
     local cand common
     common=$(cd "$ROOT" && cd "$(git rev-parse --git-common-dir)/.." 2>/dev/null && pwd)
@@ -28,24 +28,24 @@ find_python() {
 }
 
 fail=0
-step() { # step <имя> <команда...>
+step() { # step <name> <command...>
     local name=$1; shift
     echo "[pre-push] $name..."
-    if "$@"; then echo "[pre-push] $name ok"; else echo "[pre-push] $name ОШИБКА" >&2; fail=1; fi
+    if "$@"; then echo "[pre-push] $name ok"; else echo "[pre-push] $name ERROR" >&2; fail=1; fi
 }
 
 PY=$(find_python)
-# Окружение как в CI: без .env (его нет в worktree) и без БД/Redis/внешних токенов.
+# Environment as in CI: without .env (not in the worktree) and without DB/Redis/external tokens.
 DJ_ENV=(DATABASE_URL= REDIS_URL= SECRET_KEY=pre-push-not-used DEBUG=true LIQPAY_PUBLIC_KEY=dummy LIQPAY_PRIVATE_KEY=dummy TELEGRAM_BOT_TOKEN=)
 if [ "$want_py" = 1 ]; then
-    [ -n "$PY" ] || { echo "[pre-push] python не найден" >&2; exit 1; }
+    [ -n "$PY" ] || { echo "[pre-push] python not found" >&2; exit 1; }
     step ruff "$PY" -m ruff check .
     step "manage.py check" env "${DJ_ENV[@]}" "$PY" manage.py check
     step "makemigrations --check" env "${DJ_ENV[@]}" "$PY" manage.py makemigrations --check --dry-run
 else
-    echo "[pre-push] python: изменений нет, пропуск"
+    echo "[pre-push] python: no changes, skipped"
 fi
-step "LF в *.sh" scripts/check-infra.sh lf
+step "LF in *.sh" scripts/check-infra.sh lf
 if [ "$want_fe" = 1 ]; then
     step "eslint" bash -c 'cd frontend && npm run lint'
     step "tsc" bash -c 'cd frontend && npx tsc --noEmit'
@@ -58,8 +58,8 @@ if [ "$want_fe" = 1 ]; then
             'cd frontend && npx playwright test e2e/orphans.spec.ts --project=chromium --no-deps --reporter=line'
     fi
 else
-    echo "[pre-push] frontend: изменений нет, пропуск"
+    echo "[pre-push] frontend: no changes, skipped"
 fi
 
-echo "[pre-push] НЕ проверено здесь: тесты (scripts/test-backend.ps1), openapi.yaml, build, e2e - их гоняет CI."
+echo "[pre-push] NOT checked here: tests (scripts/test-backend.ps1), openapi.yaml, build, e2e - CI runs them."
 exit "$fail"

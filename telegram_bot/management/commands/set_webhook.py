@@ -26,7 +26,7 @@ class Command(BaseCommand):
         except WebhookConfigError as exc:
             raise CommandError(str(exc)) from None
         installed = asyncio.run(self._run(url, secret))
-        self.stdout.write(self.style.SUCCESS(f'Webhook installed:{installed}'))
+        self.stdout.write(self.style.SUCCESS(f'Webhook installed: {installed}'))
 
     @staticmethod
     async def _run(url: str, secret: str) -> str:

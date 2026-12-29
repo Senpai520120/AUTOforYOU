@@ -1,4 +1,4 @@
-"""10.24: публичный список и деталь отдают price_usd (только чтение)."""
+"""10.24: the public list and the detail return price_usd (read only)."""
 from decimal import Decimal
 
 from rest_framework.test import APIClient, APITestCase

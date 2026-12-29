@@ -1,9 +1,9 @@
 """
-Сервісний шар мессенджера (non-realtime).
+Messenger service layer (non-realtime).
 
-Місцеві оголошення  → покупець ↔ автор оголошення.
-Імпортні оголошення → покупець ↔ брокер (перший broker, інакше перший admin).
-                      Ці діалоги бачать лише broker і admin (не просто is_staff).
+Local listings → buyer ↔ listing author.
+Imported listings → buyer ↔ broker (the first broker, otherwise the first admin).
+                      Only broker and admin see these dialogs (not just is_staff).
 """
 import logging
 
@@ -57,7 +57,7 @@ User = get_user_model()
 
 
 def handles_imports(user) -> bool:
-    """Імпортні діалоги бачать лише broker і admin (06-S9), is_staff без ролі - ні."""
+    """Imported dialogs are seen only by broker and admin (06-S9); is_staff without a role — no."""
     return bool(
         getattr(user, 'is_authenticated', False)
         and (user.is_broker or user.is_admin_role)
@@ -133,7 +133,7 @@ def set_blocked(user, conversation: Conversation, blocked: bool) -> None:
 
 
 def import_dialog_recipient():
-    """Отримувач імпортного діалогу: перший брокер, за його відсутності - перший admin."""
+    """Recipient of an imported dialog: the first broker, otherwise the first admin."""
     return (
         User.objects.filter(role=User.Role.BROKER).order_by('pk').first()
         or User.objects.filter(
@@ -190,9 +190,9 @@ def _open_lot_dialog(initiator, listing_id: int):
 @transaction.atomic
 def get_or_create_conversation(initiator, listing_type: str, listing_id: int, first_text: str):
     """
-    Повертає (conversation, created, message).
-    Якщо діалог вже є — відкриває його і надсилає перше повідомлення.
-    Raises ConversationRefused: оголошення не знайдено / initiator == власник.
+    Returns (conversation, created, message).
+    If the dialog already exists, it opens it and sends the first message.
+    Raises ConversationRefused: the listing is not found / initiator == owner.
     """
     if listing_type == 'local':
         conv, created = _open_local_ad_dialog(initiator, listing_id)
@@ -239,7 +239,7 @@ def start_direct_conversation(initiator, text: str, *, master_id: int | None = N
 
 
 def _get_or_create(initiator, **listing):
-    """(conversation, created). Двойной клик «Написати» - существующий диалог, а не 500 (06-Q9, E6)."""
+    """(conversation, created). A double click on «Написати» gives the existing dialog, not a 500 (06-Q9, E6)."""
     conv = Conversation.objects.filter(initiator=initiator, **listing).first()
     if conv:
         return conv, False
@@ -249,15 +249,16 @@ def _get_or_create(initiator, **listing):
     except IntegrityError:
         conv = Conversation.objects.filter(initiator=initiator, **listing).first()
         if conv is None:
-            raise  # другое ограничение - не гонка двойного клика
+            raise  # a different limit - not a double-click race
         return conv, False
 
 
 def incoming_q(user, prefix=''):
-    """Какие сообщения «входящие» для user (E3).
+    """Which messages are «incoming» for the user (E3).
 
-    Инициатор (покупатель) читает всё, что пишут ему. Остальные (продавец, брокеры, админ) - только
-    сообщения инициатора: ответы коллеги-брокера покупателю не считаются и не помечаются ими.
+    The initiator (buyer) reads everything written to them. Others (seller, brokers, admin) — only
+    the initiator's messages: replies of a colleague-broker to the buyer are not counted and not marked by
+    them.
     """
     initiator = f'{prefix}conversation__initiator'
     return (
@@ -281,8 +282,8 @@ def _counterpart_if_open(sender, conversation: Conversation) -> int | None:
         if not conversation.participants.exclude(pk=sender.pk).filter(deleted_at__isnull=True).exists():
             raise RecipientDeleted(RECIPIENT_DELETED)
         return private_counterpart_id(sender, conversation)
-    # E5: писать можно, пока объявление active или на модерации (pending); проданное, снятое, отклонённое,
-    # истёкшее или удалённое (local_listing стал NULL) - диалог закрыт. Статусы 4.3 добавятся сюда же.
+    # E5: writing is allowed while the listing is active or pending moderation; sold, removed, rejected,
+    # expired or deleted (local_listing became NULL) — the dialog is closed. The 4.3 statuses are added here too.
     ll = conversation.local_listing
     if conversation.imported_listing_id is None and (
         ll is None or ll.status not in (LocalListing.Status.ACTIVE, LocalListing.Status.PENDING)
@@ -306,10 +307,11 @@ def ensure_can_send(sender, conversation: Conversation, text: str, *, has_photos
 
 @transaction.atomic
 def send_message_to_conversation(sender, conversation: Conversation, text: str, photos=()):
-    """Returns (message, detected_contacts_list). `photos` are pairs made by local_listings.submission.prepare_photo.
+    """Returns (message, detected_contacts_list). `photos` are pairs made by
+local_listings.submission.prepare_photo.
 
-    Raises NotParticipant (не участник), ConversationClosed (объявление продано/снято, E5),
-    RecipientDeleted (собеседник удалил аккаунт, Q3), ContactsInTextError (антиспам hard).
+    Raises NotParticipant (not a participant), ConversationClosed (listing sold/removed, E5),
+    RecipientDeleted (the interlocutor deleted the account, Q3), ContactsInTextError (anti-spam hard).
     """
     other_id = _counterpart_if_open(sender, conversation)
     if other_id is not None:
@@ -318,10 +320,11 @@ def send_message_to_conversation(sender, conversation: Conversation, text: str, 
 
 
 def mark_as_read(user, conversation: Conversation) -> int:
-    """Позначити вхідні як прочитані. Повертає кількість оновлених.
+    """Mark incoming as read. Returns the number of updated ones.
 
-    E3, 06-Q11: «вхідні» - за incoming_q; брокер (учасник чи ні) позначає лише повідомлення покупця,
-    відповіді колег покупцю лишаються непрочитаними для покупця.
+    E3, 06-Q11: «вхідні» (incoming) — by incoming_q; a broker (a participant or not) marks only the
+    buyer's messages,
+    the colleagues' replies to the buyer stay unread for the buyer.
     """
     return Message.objects.filter(
         incoming_q(user), conversation=conversation, read_at__isnull=True,
@@ -329,7 +332,7 @@ def mark_as_read(user, conversation: Conversation) -> int:
 
 
 def unread_count_for_user(user) -> int:
-    """Загальна кількість непрочитаних повідомлень для користувача."""
+    """Total number of unread messages for the user."""
     qs = Message.objects.filter(incoming_q(user), read_at__isnull=True)
     if not ads_messaging_open():
         qs = qs.filter(conversation__direct_key__isnull=False, conversation__participants=user)
@@ -374,7 +377,10 @@ def _add_message(sender, conversation: Conversation, text: str, photos=()):
 
 
 def _notify_recipients(sender, conversation: Conversation, message: Message) -> None:
-    """Уведомления через notifications.notify: текст - шаблон new_message, Telegram после коммита (4.7)."""
+    """
+    Notifications via notifications.notify: the text is the new_message template, Telegram after the
+    commit (4.7).
+"""
     from notifications.services import notify
 
     if conversation.local_listing_id and conversation.local_listing:
@@ -398,7 +404,7 @@ def _notify_recipients(sender, conversation: Conversation, message: Message) -> 
     context = {'sender': sender_name, 'listing': listing_label, 'preview': message.text[:80] or PHOTO_PREVIEW}
 
     recipient_ids = set(conversation.participants.exclude(pk=sender.pk).values_list('pk', flat=True))
-    # Для імпортних — додатково брокери й адміни, які не є учасниками
+    # For imported listings — additionally brokers and admins who are not participants
     if conversation.imported_listing_id:
         recipient_ids |= set(
             User.objects.brokers_and_admins().exclude(pk=sender.pk).values_list('pk', flat=True)

@@ -1,13 +1,13 @@
 """
 Management command: import_lot
 
-Ручной/скриптовой импорт лота в Vehicle + Listing.
+Manual / script import of a lot into Vehicle + Listing.
 
-Примеры:
+Examples:
   python manage.py import_lot --seller-email broker@example.com --json '{"vin":"...","make":"Honda",...}'
   python manage.py import_lot --file /path/to/lot.json
 
-Без --seller-email продавец берётся из LOTS_IMPORT_SELLER_EMAIL.
+Without --seller-email the seller is taken from LOTS_IMPORT_SELLER_EMAIL.
 """
 import json
 import sys
@@ -28,11 +28,11 @@ class Command(BaseCommand):
     help = 'Импортирует лот аукциона в Vehicle + Listing.'
 
     def add_arguments(self, parser):
-        parser.add_argument('--json', dest='json_str', help='JSON-строка с данными лота')
-        parser.add_argument('--file', dest='json_file', help='Путь к JSON-файлу с данными лота')
+        parser.add_argument('--json', dest='json_str', help='JSON string with the lot data')
+        parser.add_argument('--file', dest='json_file', help='Path to the JSON file with the lot data')
         parser.add_argument(
             '--seller-email', default=None,
-            help='Email продавца (должен существовать в БД). По умолчанию LOTS_IMPORT_SELLER_EMAIL.',
+            help='Seller email (must exist in the DB). Defaults to LOTS_IMPORT_SELLER_EMAIL.',
         )
 
     def handle(self, *args, **options):
@@ -62,23 +62,23 @@ class Command(BaseCommand):
             try:
                 return json.loads(json_str)
             except json.JSONDecodeError as exc:
-                raise CommandError(f'Неверный JSON: {exc}')
+                raise CommandError(f'Invalid JSON: {exc}')
 
         if json_file:
             try:
                 with open(json_file) as f:
                     return json.load(f)
             except (OSError, json.JSONDecodeError) as exc:
-                raise CommandError(f'Ошибка чтения файла: {exc}')
+                raise CommandError(f'File read error: {exc}')
 
-        # Читаем из stdin если есть
+        # Read from stdin if there is any
         if not sys.stdin.isatty():
             try:
                 return json.load(sys.stdin)
             except json.JSONDecodeError as exc:
-                raise CommandError(f'Неверный JSON из stdin: {exc}')
+                raise CommandError(f'Invalid JSON from stdin: {exc}')
 
-        raise CommandError('Укажите --json, --file или передайте JSON через stdin')
+        raise CommandError('Specify --json, --file or pass JSON via stdin')
 
     def _resolve_seller(self, email: str | None):
         email = email or settings.LOTS_IMPORT_SELLER_EMAIL
@@ -87,4 +87,4 @@ class Command(BaseCommand):
         try:
             return User.objects.get(email=email)
         except User.DoesNotExist:
-            raise CommandError(f'Пользователь {email} не найден')
+            raise CommandError(f'User {email} not found')

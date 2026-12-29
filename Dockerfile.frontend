@@ -12,8 +12,8 @@ COPY . .
 
 # Baked at build time into client-side JS bundles.
 # For SSR, INTERNAL_API_URL (runtime) is used instead — see docker-compose.yml.
-# Значень за замовчуванням НЕМАЄ: з порожнім значенням lib/config.ts валить збірку з поясненням (задача 6.4).
-# Адреси задаються в .env / .env.e2e / CI (docker-compose.yml бере їх звідти через `args:`).
+# There are NO default values: with an empty value lib/config.ts fails the build with an explanation (task 6.4).
+# Addresses are set in .env / .env.e2e / CI (docker-compose.yml takes them from there via `args:`).
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
@@ -24,8 +24,8 @@ ENV NEXT_PUBLIC_IMAGE_HOSTS=$NEXT_PUBLIC_IMAGE_HOSTS
 
 RUN npm run build
 
-# ─── Stage 3: production runtime (output: 'standalone', задача 7.3) ───────────
-# Без dev-залежностей і повного node_modules: у standalone лише потрібні пакети.
+# ─── Stage 3: production runtime (output: 'standalone', task 7.3) ───────────
+# No dev dependencies and no full node_modules: standalone has only the needed packages.
 FROM node:26.15-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -36,12 +36,12 @@ ENV NODE_ENV=production \
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
-# Шрифти для opengraph-image (читаються через process.cwd() в рантайме, задача 6.3b).
+# Fonts for opengraph-image (read via process.cwd() at runtime, task 6.3b).
 COPY --from=builder /app/assets ./assets
-# Код і статика належать root (лише читання для node); писати node може тільки в .next/cache (кеш fetch/ISR).
+# Code and static files belong to root (read-only for node); node may write only to .next/cache (fetch/ISR cache).
 RUN mkdir -p /app/.next/cache && chown node:node /app/.next/cache
 
 USER node
 EXPOSE 3000
-# PID 1 = node (сигнали доходять без npm); у compose додатково init: true.
+# PID 1 = node (signals arrive without npm); compose also sets init: true.
 CMD ["node", "server.js"]

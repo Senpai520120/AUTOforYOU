@@ -10,14 +10,14 @@ class Command(BaseCommand):
     )
 
     def add_arguments(self, parser):
-        parser.add_argument('--dry-run', action='store_true', help='Только посчитать (по умолчанию).')
-        parser.add_argument('--confirm', action='store_true', help='Действительно удалить записи.')
+        parser.add_argument('--dry-run', action='store_true', help='Only count (default).')
+        parser.add_argument('--confirm', action='store_true', help='Really delete the records.')
 
     def handle(self, *args, **options):
         qs = RegistryReport.objects.filter(payload__has_key='error')
         count = qs.count()
         if options['confirm'] and not options['dry_run']:
             qs.delete()
-            self.stdout.write(f'Удалено записей: {count}')
+            self.stdout.write(f'Deleted records: {count}')
         else:
-            self.stdout.write(f'dry-run: записей с error: {count}. Для удаления добавьте --confirm.')
+            self.stdout.write(f'dry-run: records with error: {count}. To delete, add --confirm.')

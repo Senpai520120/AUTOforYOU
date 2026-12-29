@@ -1,12 +1,16 @@
-"""Полнота шаблонов .env и чек-листа (задача 7.7a, 12-C1, 12-C8, 12-C9).
+"""Completeness of the .env templates and the checklist (task 7.7a, 12-C1, 12-C8, 12-C9).
 
-Сканер читает исходники и собирает имена переменных окружения, которые читает код:
-- Python (`os.environ.get`, `env.get`, `os.getenv`, `os.environ[...]`, `_positive_int_env`, `env_state`, `_flag(env, ...)`);
-- `${VAR}` в docker-compose.yml и шаблонах nginx; `${VAR:-...}` в shell (deploy.sh, docker/, scripts/, entrypoint nginx);
-- `process.env.X` во frontend/.
-Каждое имя должно быть описано в шаблоне (в том числе закомментированной строкой `# KEY=`), иначе тест красный.
-Исключения - только явные, с причиной; устаревшее исключение (имя в коде больше не встречается) тоже ошибка.
-`cars/` и каталоги окружений не сканируются (решение владельца: cars только читать).
+The scanner reads the sources and collects the names of the environment variables the code reads:
+- Python (`os.environ.get`, `env.get`, `os.getenv`, `os.environ[...]`, `_positive_int_env`, `env_state`,
+  `_flag(env, ...)`);
+- `${VAR}` in docker-compose.yml and nginx templates; `${VAR:-...}` in shell (deploy.sh, docker/, scripts/,
+  nginx entrypoint);
+- `process.env.X` in frontend/.
+Each name must be described in the template (including as a commented line `# KEY=`), otherwise the test is
+red.
+Exceptions are only explicit ones, with a reason; a stale exception (the name no longer occurs in the code) is
+also an error.
+`cars/` and environment directories are not scanned (owner's decision: cars is read-only).
 """
 import re
 from pathlib import Path
@@ -32,9 +36,9 @@ NODE_ENV_RE = re.compile(r'process\.env\.([A-Z][A-Z0-9_]*[A-Z0-9])\b')
 TEMPLATE_KEY_RE = re.compile(r'^#? ?([A-Z][A-Z0-9_]*)=\S*(?:[ \t]+#.*)?[ \t\r]*$', re.MULTILINE)
 TEMPLATE_LINE_RE = re.compile(r'^(#? ?)([A-Z][A-Z0-9_]*)=(.*)$', re.MULTILINE)
 
-# ─── Исключения: имя -> причина ──────────────────────────────────────────────
+# ─── Exceptions: name -> reason ──────────────────────────────────────────────
 
-# Shell: это не переменные `.env`. Группы по причине; каждая группа - явный список.
+# Shell: these are not `.env` variables. Groups by reason; each group is an explicit list.
 _SHELL_LOCALS = 'локальная переменная shell-скрипта (не окружение)'
 _SHELL_ARGS = 'параметр вызова скрипта из командной строки/CI, описан в DEPLOY_NOTES.md (не ключ .env)'
 _CONTAINER_INTERNAL = 'путь/имя внутри контейнера, задаётся Dockerfile или docker-compose.yml, менять не нужно'
@@ -61,14 +65,15 @@ for _names, _reason in (
     for _name in _names:
         SHELL_EXCLUDED[_name] = _reason
 
-# Frontend: не настройки сайта.
+# Frontend: not site settings.
 FRONTEND_EXCLUDED = {
     'NODE_ENV': 'выставляет сам Node/Next (development/production/test)',
     'CI': 'выставляет CI-система (GitHub Actions)',
     'NEXT_PHASE': 'выставляет сам Next во время сборки',
 }
 
-# Не нужны в dev-шаблоне (.env.docker.example): только прод-значения. Пока пусто - все переменные есть в обоих.
+# Not needed in the dev template (.env.docker.example): production values only.
+# While empty, all variables are in both.
 DOCKER_TEMPLATE_EXCLUDED = {}
 
 
@@ -120,12 +125,12 @@ def scan_frontend_names():
 
 
 def template_keys(path):
-    """Имена переменных, определённых строкой `KEY=значение` или закомментированной `# KEY=значение`."""
+    """Names of variables defined by a line `KEY=value` or a commented `# KEY=value`."""
     return set(TEMPLATE_KEY_RE.findall(_read(path)))
 
 
 def template_values(path):
-    """Живые (не закомментированные) строки: имя -> значение."""
+    """Live (not commented) lines: name -> value."""
     return {m.group(2): m.group(3).strip() for m in TEMPLATE_LINE_RE.finditer(_read(path)) if not m.group(1).startswith('#')}
 
 
@@ -136,15 +141,15 @@ CHECKLIST = ROOT / 'docs' / 'LAUNCH_CHECKLIST.md'
 
 
 class ScannerSanityTests(SimpleTestCase):
-    """Сканер не должен молча находить «ничего»: проверяем на известных именах."""
+    """The scanner must not silently find "nothing": we check it on known names."""
 
     def test_backend_scanner_finds_known_names_from_each_source(self):
         names = scan_backend_names()
         self.assertEqual(names['ANTISPAM_MODE'], {'core/settings.py'})
-        self.assertIn('S3_BUCKET_NAME', names)  # env.get в core/storage_settings.py
-        self.assertIn('HSTS_MAX_AGE', names)  # _flag/env.get в core/security_settings.py
-        self.assertIn('MEM_LIMIT_BACKEND', names)  # ${VAR} в docker-compose.yml
-        self.assertIn('GUNICORN_WORKERS', names)  # ${VAR:-} в docker/entrypoint.sh
+        self.assertIn('S3_BUCKET_NAME', names)  # env.get in core/storage_settings.py
+        self.assertIn('HSTS_MAX_AGE', names)  # _flag/env.get in core/security_settings.py
+        self.assertIn('MEM_LIMIT_BACKEND', names)  # ${VAR} in docker-compose.yml
+        self.assertIn('GUNICORN_WORKERS', names)  # ${VAR:-} in docker/entrypoint.sh
         self.assertIn('CSP_REPORT_ONLY', names)  # nginx entrypoint
         self.assertGreater(len(names), 150)
 
@@ -153,7 +158,7 @@ class ScannerSanityTests(SimpleTestCase):
         self.assertIn('NEXT_PUBLIC_API_URL', names)
         self.assertIn('INTERNAL_API_URL', names)
         self.assertIn('E2E_BASE_URL', names)
-        self.assertNotIn('NEXT_PUBLIC_', names)  # префикс из комментария - не переменная
+        self.assertNotIn('NEXT_PUBLIC_', names)  # a prefix from a comment - not a variable
 
     def test_scanner_skips_legacy_cars_and_virtualenv(self):
         for names in (scan_backend_names(), scan_frontend_names()):
@@ -193,18 +198,19 @@ class BackendTemplatesTests(SimpleTestCase):
             self.assertGreater(len(reason), 10, name)
 
     def test_excluded_names_are_not_documented_as_env_keys(self):
-        # Исключённое - не ключ .env; если оно попало в шаблон, исключение лишнее.
+        # The excluded item is not a key of .env; if it got into the template, the exception is unnecessary.
         for name in SHELL_EXCLUDED:
             self.assertNotIn(name, template_keys(ENV_EXAMPLE), name)
 
     def test_removing_a_line_from_template_is_detected(self):
-        # Самопроверка механизма: без строки ANTISPAM_MODE шаблон не проходит сравнение.
+        # Self-check of the mechanism: without the ANTISPAM_MODE line the template fails the comparison.
         text = '\n'.join(line for line in _read(ENV_EXAMPLE).splitlines() if not line.lstrip('# ').startswith('ANTISPAM_MODE='))
         self.assertNotIn('ANTISPAM_MODE', set(TEMPLATE_KEY_RE.findall(text)))
         self.assertIn('ANTISPAM_MODE', template_keys(ENV_EXAMPLE))
 
     def test_demo_mode_variable_is_gone(self):
-        # 12-C2: NEXT_PUBLIC_DEMO_MODE закрыт задачей 2.6 (демо-пометка идёт «по данным»), переменной нет нигде.
+        # 12-C2: NEXT_PUBLIC_DEMO_MODE is closed by task 2.6 (the demo mark goes "by data"); the variable exists
+        # nowhere.
         self.assertNotIn('NEXT_PUBLIC_DEMO_MODE', self.names)
         self.assertNotIn('NEXT_PUBLIC_DEMO_MODE', scan_frontend_names())
         for path in (ENV_EXAMPLE, ENV_DOCKER, FRONTEND_ENV):
@@ -220,7 +226,7 @@ class BackendTemplatesTests(SimpleTestCase):
         self.assertEqual(missing, [], f'Обязательные переменные без описания в LAUNCH_CHECKLIST: {missing}')
 
     def test_all_template_variables_are_in_checklist_or_documented_by_group(self):
-        # Каждая переменная прод-шаблона должна упоминаться в чек-листе (таблицы раздела 2).
+        # Each variable of the production template must be mentioned in the checklist (tables of section 2).
         text = _read(CHECKLIST)
         missing = sorted(n for n in template_keys(ENV_EXAMPLE) if n not in text)
         self.assertEqual(missing, [], f'Переменные из .env.example, которых нет в docs/LAUNCH_CHECKLIST.md: {missing}')
@@ -247,7 +253,7 @@ class TemplateValuesTests(SimpleTestCase):
         ('private key', re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----')),
         ('long token', re.compile(r'(?<![A-Za-z0-9_\-+=])[A-Za-z0-9_\-+=]{32,}(?![A-Za-z0-9_\-+=])')),
     )
-    # Публичные тестовые ключи Cloudflare Turnstile (документация Cloudflare): всегда пропускают, не секреты.
+    # Public test keys of Cloudflare Turnstile (Cloudflare documentation): always pass, they are not secrets.
     PUBLIC_TEST_VALUE = re.compile(r'^[123]x0+[A-Z]*$')
 
     def assertNoSecrets(self, path):
@@ -264,7 +270,7 @@ class TemplateValuesTests(SimpleTestCase):
                 self.assertNoSecrets(path)
 
     def test_secret_detector_catches_known_bad_values(self):
-        # Мутационная самопроверка регулярок: плохие значения распознаются.
+        # Mutation self-check of the regexes: bad values are recognised.
         bad = ['123456789:' + 'A' * 35, 'sk_' + 'live_abcdef123456', '-----BEGIN RSA PRIVATE KEY-----', 'a' * 40]
         for value in bad:
             hits = [label for label, p in self.SECRET_LIKE if p.search(value)]
@@ -289,19 +295,19 @@ class TemplateValuesTests(SimpleTestCase):
                 self.assertEqual(values.get(name), expected)
 
     def test_dev_template_marks_dev_values(self):
-        # 12-C8: в dev-шаблоне сказано, что значения только для разработки.
+        # 12-C8: the dev template says the values are for development only.
         head = '\n'.join(_read(ENV_DOCKER).splitlines()[:14])
-        self.assertIn('ЛОКАЛЬНИЙ (dev)', head)
+        self.assertIn('LOCAL (dev)', head)
 
 
 class ChecklistDocumentTests(SimpleTestCase):
-    # Путь в обратных кавычках вида `dir/file.ext`.
+    # A path in backticks of the form `dir/file.ext`.
     PATH_RE = re.compile(r'`([A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)+\.[A-Za-z0-9]{1,6})`')
-    # Не файлы репозитория: пути внутри контейнера/на сервере и адреса.
+    # Not repository files: paths inside the container / on the server, and addresses.
     NOT_REPO_PATHS = ('etc/', 'var/', 'usr/', 'opt/', 'tmp/', 'app/', 'root/', 'home/')
-    # Файлы, которых нет в репозитории по замыслу: создаются на сервере; скрипт-создатель обязан существовать.
+    # Files that are not in the repository by design: created on the server; the creator script must exist.
     GENERATED = {'nginx/cloudflare-ips.conf': 'scripts/update-cloudflare-ips.sh'}
-    # Локальные файлы вне git (личные настройки и неотслеживаемый аудит владельца): в CI их нет.
+    # Local files outside git (personal settings and untracked owner audit): they are absent in CI.
     LOCAL_ONLY = {'.claude/settings.local.json', 'docs/audit/SECURITY_AUDIT_2026-10-25.md'}
 
     def paths(self):
@@ -314,7 +320,7 @@ class ChecklistDocumentTests(SimpleTestCase):
 
     def test_every_path_in_checklist_exists(self):
         paths = self.paths()
-        self.assertGreater(len(paths), 10)  # регулярка действительно что-то находит
+        self.assertGreater(len(paths), 10)  # the regex really finds something
         missing = [p for p in paths if p not in self.LOCAL_ONLY and not (ROOT / p).exists() and not (
             p in self.GENERATED and (ROOT / self.GENERATED[p]).exists())]
         self.assertEqual(missing, [], f'В docs/LAUNCH_CHECKLIST.md пути к несуществующим файлам: {missing}')

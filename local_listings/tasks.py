@@ -15,7 +15,8 @@ logger = logging.getLogger(__name__)
 PRICE_USD_BATCH_SIZE = 500
 
 
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# Batch task: the global limit of 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large volume,
+# so it has its own limit.
 @shared_task
 def notify_dealer_plan_ends():
     """9.19: tells a dealer that a package ends soon and that it has ended, once each."""
@@ -50,14 +51,19 @@ def run_dealer_feed(feed_id, trigger='daily'):
 
 @shared_task(soft_time_limit=900, time_limit=960)
 def warn_expiring_listings():
-    """Напоминания о сроке (Q9, G2.4): за N дней и в день окончания, по одному разу (idempotent).
+    """Reminders about the term (Q9, G2.4): N days before and on the day of expiry, once each (idempotent).
 
-    N и «напоминать в день окончания» - настройки сайта (админка), значения по умолчанию из .env. Каналы: in-app и
-    Telegram через ``notify`` (тексты - ``NotificationTemplate``), плюс письмо через ``send_user_email`` (4.9, вид
-    ``listing_expiring``, подчиняется отписке). Флаг ставится после in-app/Telegram и до письма: сбой почты не
-    вызывает повторных уведомлений. Сбой на одном объявлении логируется без ПДн и не останавливает остальных.
+    N and «напоминать в день окончания» (remind on the expiry day) are site settings (admin), defaults
+    from .env.
+    Channels: in-app and Telegram via ``notify`` (texts — ``NotificationTemplate``), plus the mail via
+    ``send_user_email``
+    (4.9, kind ``listing_expiring``, subject to unsubscription). The flag is set after in-app/Telegram and
+    before the mail:
+    a mail failure does not cause repeated notifications. A failure on one listing is logged without
+    personal data
+    and does not stop the others.
     """
-    if not c2c_enabled():  # 6.7: раздел выключен - ни БД, ни писем
+    if not c2c_enabled():  # 6.7: section is off — no DB access, no mail
         return {'skipped': 'c2c_disabled'}
 
     from notifications.email import send_user_email
@@ -99,7 +105,7 @@ def warn_expiring_listings():
 
     if remind_on_expiry_day():
         for listing in active.filter(expires_at__lt=today_end, expiry_final_warned=False):
-            # день окончания закрывает и обычное предупреждение: двух сообщений в один день не шлём
+            # the end-of-term day is covered by the regular warning too: we do not send two messages on one day
             if _send(listing, 'listing_expires_today', ('expiry_final_warned', 'expiry_warned')):
                 counts['final'] += 1
 
@@ -111,10 +117,11 @@ def warn_expiring_listings():
     return f"final={counts['final']} warned={counts['warned']} errors={counts['errors']}"
 
 
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# Batch task: the global limit of 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large volume,
+# so it has its own limit.
 @shared_task(soft_time_limit=900, time_limit=960)
 def expire_listings():
-    """Переводить прострочені active-оголошення в expired (idempotent). blocked, hidden, pending не трогает."""
+    """Move overdue active listings to expired (idempotent). Does not touch blocked, hidden, pending."""
     if not c2c_enabled():  # 6.7
         return {'skipped': 'c2c_disabled'}
     from notifications.services import notify
@@ -129,9 +136,11 @@ def expire_listings():
     )
     count = 0
     for listing in qs:
-        # Условный UPDATE вместо save(): если владелец продлил объявление между выборкой и записью,
-        # expires_at уже в будущем, строка не совпадёт и статус не затрётся (гонка с продлением).
-        # update() не шлёт сигналы: пост в канале снимается явно ниже (5.3b).
+        # A conditional UPDATE instead of save(): if the owner renewed the listing between the selection and the
+        # write,
+        # expires_at is already in the future, so the row will not match and the status is not overwritten (race
+        # with renewal).
+        # update() sends no signals: the channel post is removed explicitly below (5.3b).
         still_due = LocalListing.objects.filter(
             pk=listing.pk,
             status=LocalListing.Status.ACTIVE,
@@ -155,10 +164,11 @@ def expire_listings():
     return f'expired={count}'
 
 
-# Пакетная задача: глобальный лимит 120/180 с (CELERY_TASK_SOFT_TIME_LIMIT) мал для большого объёма, поэтому свой лимит.
+# Batch task: the global limit of 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large volume,
+# so it has its own limit.
 @shared_task(soft_time_limit=900, time_limit=960)
 def cleanup_contact_views():
-    """4.5a (05-S6): журнал показов телефона старше CONTACT_VIEW_RETENTION_DAYS удаляется (раз в сутки)."""
+    """4.5a (05-S6): the phone view log older than CONTACT_VIEW_RETENTION_DAYS is deleted (once a day)."""
     from django.conf import settings
 
     from .models import ContactView, DealerContactView
@@ -169,7 +179,8 @@ def cleanup_contact_views():
     return {'deleted': deleted}
 
 
-# 10.30: ежедневная чистка фото rejected/sold старше LOCAL_LISTING_PHOTO_PURGE_DAYS (idempotent).
+# 10.30: daily cleanup of photos of rejected/sold listings older than LOCAL_LISTING_PHOTO_PURGE_DAYS
+# (idempotent).
 @shared_task(base=ResilientTask, soft_time_limit=900, time_limit=960)
 def purge_closed_listing_photos():
     from .services import listings_due_for_photo_purge, purge_listing_photos

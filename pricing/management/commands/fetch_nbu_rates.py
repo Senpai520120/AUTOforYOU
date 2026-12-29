@@ -33,18 +33,18 @@ class Command(BaseCommand):
             try:
                 rate_date = date(int(raw_date[:4]), int(raw_date[4:6]), int(raw_date[6:8]))
             except (ValueError, IndexError):
-                raise CommandError(f'Invalid date format:{raw_date!r}. Expected YYYYMMDD.')
+                raise CommandError(f'Invalid date format: {raw_date!r}. Expected YYYYMMDD.')
         else:
             rate_date = timezone.localdate()
 
         try:
             updated = refresh_rates(rate_date)
         except NBU_RETRYABLE as exc:
-            raise CommandError(f'NBU request error:{type(exc).__name__}')
+            raise CommandError(f'NBU request error: {type(exc).__name__}')
 
         if updated:
             for item in updated:
-                self.stdout.write(self.style.SUCCESS(f'Updated:{item} on{rate_date}'))
-            self.stdout.write(f'Done. Updated:{", ".join(updated)}')
+                self.stdout.write(self.style.SUCCESS(f'Updated: {item} on {rate_date}'))
+            self.stdout.write(f'Done. Updated: {", ".join(updated)}')
         else:
             self.stdout.write(self.style.WARNING('No rate was updated.'))

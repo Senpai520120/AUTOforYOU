@@ -1,7 +1,7 @@
-"""Валидаторы заявки: управляющие символы и тихая нормализация атрибуции."""
+"""Lead validators: control characters and silent normalization of attribution."""
 import re
 
-# Очистка источника визита - общая для заявки, регистрации и объявления (2.14): core/attribution.py.
+# Cleaning the visit source is shared by the lead, registration and the listing (2.14): core/attribution.py.
 from core.attribution import URL_MAX_LEN, UTM_KEYS, UTM_MAX_LEN, clean_attribution  # noqa: F401
 
 # Shared with the contact form (feedback): text typed by a guest.

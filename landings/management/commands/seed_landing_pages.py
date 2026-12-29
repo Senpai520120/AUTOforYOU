@@ -1,7 +1,8 @@
-"""Створює чернетки сторінок моделей зі списку landings/fixtures/landing_models.json (задача 2.16).
+"""Creates draft model pages from the list landings/fixtures/landing_models.json (task 2.16).
 
-Ідемпотентна: існуючі slug не чіпає (правки власника не перезаписуються). Усе створюється з is_published=False,
-тексти-заготовки містять позначку «[ПЕРЕВІРИТИ ...]» і без цифр. Ціни не вигадуються.
+Idempotent: existing slugs are not touched (the owner's edits are not overwritten). Everything is created
+with is_published=False,
+placeholder texts contain the mark "[ПЕРЕВІРИТИ ...]" and no digits. Prices are not made up.
 """
 import json
 from pathlib import Path
@@ -13,7 +14,7 @@ from django.db import transaction
 from landings.models import ModelLandingPage
 
 DEFAULT_FILE = Path(__file__).resolve().parents[2] / 'fixtures' / 'landing_models.json'
-# Только эти ключи берутся из файла: цены, публикация и тексты задаются не им.
+# Only these keys are read from the file: prices, publication and texts are not set by it.
 ALLOWED_KEYS = ('make', 'model', 'year_from', 'year_to', 'calc_year', 'sort_order')
 MARK = '[ПЕРЕВІРИТИ ЗІ ВЛАСНИКОМ'
 
@@ -38,7 +39,7 @@ class Command(BaseCommand):
         try:
             items = json.loads(Path(options['file']).read_text(encoding='utf-8'))['models']
         except (OSError, ValueError, KeyError) as exc:
-            raise CommandError(f'Не вдалося прочитати список моделей: {exc}')
+            raise CommandError(f'Could not read the model list: {exc}')
         dry = options['dry_run']
         created = skipped = 0
         try:
@@ -49,7 +50,7 @@ class Command(BaseCommand):
                         skipped += 1
                         continue
                     title = f'{item["make"]} {item["model"]}'
-                    self.stdout.write(f'{"[dry-run] " if dry else ""}створити: {slug} ({title}), чекає на ціну')
+                    self.stdout.write(f'{"[dry-run] " if dry else ""}create: {slug} ({title}), чекає на ціну')
                     fields = {k: item[k] for k in ALLOWED_KEYS if k in item}
                     fields.setdefault('sort_order', order * 10)
                     page = ModelLandingPage(slug=slug, is_published=False, **fields, **draft_texts(title))
@@ -62,4 +63,4 @@ class Command(BaseCommand):
                     created += 1
         except KeyError as exc:
             raise CommandError(f'У записі списку немає ключа {exc}')
-        self.stdout.write(f'Створено: {created}, вже було: {skipped}. Усі чернетки чекають на ціни та публікацію.')
+        self.stdout.write(f'Created: {created}, already existed: {skipped}. Усі чернетки чекають на ціни та публікацію.')

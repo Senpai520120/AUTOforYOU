@@ -42,11 +42,11 @@ from .services import (
 )
 
 DIRECT = 'пряме'
-RESEND_ACTION_LIMIT = 20  # защита от случайного «выбрать все»: каждая заявка - Telegram и письмо
+RESEND_ACTION_LIMIT = 20  # protection from an accidental "select all": each lead is a Telegram message and an email
 
 
 class _ExportScope:
-    throttle_scope = 'lead_export'  # общий счётчик с API-экспортом
+    throttle_scope = 'lead_export'  # shared counter with the API export
 
 
 class UtmSourceFilter(admin.SimpleListFilter):
@@ -136,7 +136,7 @@ class LeadAdminForm(forms.ModelForm):
         required=False, label='Перевідкрити (обійти порядок статусів)',
         help_text='Лише адміністратор. Без галочки діє звичайний порядок переходів.',
     )
-    request_user = None  # выставляет LeadAdmin.get_form
+    request_user = None  # set by LeadAdmin.get_form
 
     class Meta:
         model = Lead
@@ -177,7 +177,7 @@ class LeadAdmin(admin.ModelAdmin):
     date_hierarchy = 'created_at'
     inlines = [LeadStatusChangeInline, LeadPartnerStatusChangeInline]
     form = LeadAdminForm
-    # Редактируются только status, partner_status, assigned_to, internal-поля брокера.
+    # Only status, partner_status, assigned_to and the broker's internal fields are editable.
     readonly_fields = (
         'public_id', 'duplicate_of', 'idempotency_key', 'user', 'name', 'phone', 'email', 'contact_method', 'contact_handle', 'comment',
         'source', 'landing_slug', 'budget_usd', 'needed_when', 'city', 'vehicle_label',
@@ -210,7 +210,7 @@ class LeadAdmin(admin.ModelAdmin):
 
     @admin.action(description='Надіслати брокеру повторно', permissions=['change'])
     def resend_to_broker(self, request, queryset):
-        # force=True повторяє Telegram, а затем резервный email (оба канала).
+        # force=True repeats Telegram, then the backup email (both channels).
         from .tasks import notify_broker_new_lead
         ids = list(queryset.values_list('pk', flat=True)[:RESEND_ACTION_LIMIT + 1])
         if len(ids) > RESEND_ACTION_LIMIT:
@@ -231,7 +231,7 @@ class LeadAdmin(admin.ModelAdmin):
             return None
         ids = list(queryset.values_list('pk', flat=True))
         qs = Lead.objects.filter(pk__in=ids).order_by('created_at', 'pk')
-        # Пошуковий запит q не пишемо: це може бути імʼя або телефон.
+        # The search query q is not stored: it may be a name or a phone number.
         filters = {k: v for k, v in request.GET.dict().items() if k != 'q'}
         filters['selected'] = len(ids)
         return exports.csv_response(qs, user=request.user, channel='admin', filters=filters)
@@ -355,7 +355,7 @@ class LeadAdmin(admin.ModelAdmin):
 
 @admin.register(LeadNotificationSettings)
 class LeadNotificationSettingsAdmin(admin.ModelAdmin):
-    # Сюда задаются получатели ПДн заявок (chat_id, email): только superuser.
+    # The lead recipients (chat_id, email) are set here: superuser only.
     def has_add_permission(self, request):
         return request.user.is_superuser and not LeadNotificationSettings.objects.exists()
 
@@ -368,7 +368,7 @@ class LeadNotificationSettingsAdmin(admin.ModelAdmin):
 
 @admin.register(LeadJournalSettings)
 class LeadJournalSettingsAdmin(admin.ModelAdmin):
-    # Пороги влияют на квалификацию и сверку с партнёром: только superuser.
+    # The thresholds affect qualification and the partner reconciliation: superuser only.
     def has_add_permission(self, request):
         return request.user.is_superuser and not LeadJournalSettings.objects.exists()
 

@@ -58,7 +58,7 @@ class LeadApiBase(CleanCacheTestCase):
         super().setUp()
         set_partner()
         self.client = APIClient()
-        # Лимит заявок не должен мешать тестам, которые шлют много запросов.
+        # The lead limit must not get in the way of tests that send many requests.
         patcher = mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'lead': '1000/hour'})
         patcher.start()
         self.addCleanup(patcher.stop)

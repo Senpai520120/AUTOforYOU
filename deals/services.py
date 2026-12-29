@@ -24,7 +24,7 @@ def _ensure_not_blocked(actor_id: int, other_id: int):
 
 
 def _notify(user_id: int, ntype: str, context: dict):
-    # Тексты - в NotificationTemplate (4.7, 06-C5); Telegram после коммита, ошибки в лог (06-Q5, 06-Q7).
+    # Texts - in NotificationTemplate (4.7, 06-C5); Telegram after commit, errors into the log (06-Q5, 06-Q7).
     from notifications.services import notify
     notify(user_id, ntype, context, '/me/deals')
 

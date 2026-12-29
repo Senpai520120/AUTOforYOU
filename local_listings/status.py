@@ -46,7 +46,7 @@ STATUS_CHANGED_TEXT = 'Статус оголошення щойно змінив
 
 
 class ListingActionError(Exception):
-    """Действие над объявлением недопустимо: ``detail`` - текст для пользователя, ``status_code`` - 400/403.
+    """The action on the listing is not allowed: ``detail`` — text for the user, ``status_code`` — 400/403.
 
     ``field`` - the request field the text belongs to (used by the edit serializer).
     """

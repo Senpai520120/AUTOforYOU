@@ -1,4 +1,7 @@
-"""Журнал заявок и атрибуция (2.15): журнал в группу, квалификация, partner_status, окно атрибуции, CSV, воронка."""
+"""
+    Lead journal and attribution (2.15): group journal, qualification, partner_status, attribution window,
+    CSV, funnel.
+"""
 import csv
 import io
 from datetime import UTC, datetime, timedelta
@@ -144,7 +147,7 @@ class JournalMessageTests(Base):
         with mock.patch(SEND) as send:
             self.assertEqual(send_journal_message(lead.pk), 'in_progress')
         send.assert_not_called()
-        # Застрявшая метка (сбой воркера) снимается через несколько минут.
+        # A stuck mark (worker failure) is cleared after a few minutes.
         Lead.objects.filter(pk=lead.pk).update(journal_sending_at=timezone.now() - timedelta(minutes=6))
         with mock.patch(SEND, return_value=SendResult(ok=True, message_id=5)):
             self.assertEqual(send_journal_message(lead.pk), 'sent')
@@ -584,7 +587,7 @@ class AdminSecurityTests(Base):
         c.force_login(self.broker)
         post = {'action': 'export_csv', '_selected_action': [lead.pk]}
         with mock.patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'lead_export': '2/hour'}):
-            self.bc.get(EXPORT)  # API-запрос занимает общий счётчик
+            self.bc.get(EXPORT)  # the API request takes the shared counter
             codes = [c.post(url, post).status_code for _ in range(2)]
         self.assertEqual(codes, [200, 302])
         log = LeadExportLog.objects.get(channel='admin')
@@ -600,7 +603,7 @@ class AdminSecurityTests(Base):
             req.user = user
             self.assertEqual(ma.has_change_permission(req), expected)
             self.assertFalse(ma.has_delete_permission(req))
-            self.assertFalse(ma.has_add_permission(req))  # singleton уже создан
+            self.assertFalse(ma.has_add_permission(req))  # singleton already created
 
     def test_export_log_is_append_only(self):
         log = LeadExportLog.objects.create(channel='api', row_count=1)

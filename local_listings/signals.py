@@ -1,6 +1,7 @@
-"""8.4: файлы фото объявления удаляются вместе с записью (и при каскадном удалении объявления).
+"""8.4: the listing's photo files are deleted together with the record (and on cascade deletion of the
+listing).
 
-Отсутствующий файл - не ошибка (обезличивание по Q3 и ручная чистка могли убрать его раньше).
+A missing file is not an error (anonymization per Q3 and manual cleanup could have removed it earlier).
 """
 import logging
 
@@ -17,7 +18,7 @@ def _delete_files(names_and_storages):
     for storage, name in names_and_storages:
         try:
             storage.delete(name)
-        except Exception:  # файл уже удалён или хранилище недоступно: запись удалена, сайт не падает
+        except Exception:  # the file is already deleted or the storage is unavailable: the record is deleted, the site does not fail
             logger.warning('listing photo file not deleted: %s', name)
 
 
@@ -32,7 +33,7 @@ def delete_photo_files(sender, instance, **kwargs):
 
 
 def delete_files_after_commit(*fieldfiles) -> None:
-    # после коммита: при откате транзакции запись вернётся - файлы должны остаться
+    # after the commit: if the transaction is rolled back the record comes back — the files must stay
     files = [(f.storage, f.name) for f in fieldfiles if f and f.name]  # names now: the fields may be reassigned
     if files:
         transaction.on_commit(lambda: _delete_files(files))

@@ -197,7 +197,7 @@ class Command(BaseCommand):
         try:
             return path.read_bytes()
         except OSError:
-            self.stderr.write(f'Photo{path} not found, the listing is created without a photo.')
+            self.stderr.write(f'Photo {path} not found, the listing is created without a photo.')
             return None
 
     def _local_listings(self, seller, dealer):

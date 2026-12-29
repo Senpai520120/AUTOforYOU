@@ -24,6 +24,6 @@ class Command(BaseCommand):
             self.stdout.write('Нових файлів немає.')
         for batch in batches:
             self.stdout.write(
-                f'{batch.source_year}: прочитано {batch.rows_read}, збережено {batch.rows_stored}, '
-                f'пропущено {batch.rows_skipped}, зіпсованих {batch.rows_bad}, дані по {batch.slice_date}'
+                f'{batch.source_year}: read {batch.rows_read}, saved {batch.rows_stored}, '
+                f'skipped {batch.rows_skipped}, зіпсованих {batch.rows_bad}, дані по {batch.slice_date}'
             )

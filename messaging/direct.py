@@ -103,9 +103,9 @@ def find_recipient(*, master_id: int | None = None, seller_id: int | None = None
 
 
 def identity(conversation, person) -> tuple[str, str]:
-    """(name, role) of a participant as the other side sees them; the role is empty in a dialog about an ad.
+    """(name, role) of a participant as the other side sees them; the role is empty in a dialog about a listing.
 
-    Whoever takes part as a master is named by the profile only, never by the account: an unpublished
+    Whoever takes part as a master is named only by the profile, never by the account: an unpublished
     profile gives just «Майстер».
     """
     if person.deleted_at is not None or not conversation.direct_key:

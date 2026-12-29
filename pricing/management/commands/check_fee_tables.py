@@ -29,14 +29,14 @@ class Command(BaseCommand):
 
         oldest = min(r['checked_at'] for r in (*tier_rows, *fixed_rows))
         age = (on_date - oldest).days
-        self.stdout.write(f'CSV: tiers{len(tier_rows)}, fixed fees{len(fixed_rows)}; '
-                          f'oldest check against the source:{oldest} ({age} days).')
+        self.stdout.write(f'CSV: tiers {len(tier_rows)}, fixed fees {len(fixed_rows)}; '
+                          f'oldest check against the source: {oldest} ({age} days).')
         if age > FEES_STALE_DAYS:
             self.stdout.write(self.style.WARNING(
-                f'The CSV was checked against the auction sites more than{FEES_STALE_DAYS} days ago: time to re-read the pages.'))
+                f'The CSV was checked against the auction sites more than {FEES_STALE_DAYS} days ago: time to re-read the pages.'))
         if not found:
             self.stdout.write(self.style.SUCCESS('DB matches the CSV.'))
             return
         for d in found:
             self.stdout.write(self.style.ERROR(str(d)))
-        raise CommandError(f'Mismatches:{len(found)}. Apply the CSV: python manage.py seed_auction_fees --update')
+        raise CommandError(f'Mismatches: {len(found)}. Apply the CSV: python manage.py seed_auction_fees --update')

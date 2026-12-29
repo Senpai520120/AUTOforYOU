@@ -56,12 +56,12 @@ from .validators import (
 
 def _confirmed_deals(obj) -> int:
     """
-    Кількість підтверджених угод продавця.
+    The number of the seller's confirmed deals.
 
-    Спершу — з анотації queryset (див. _seller_stats_annotations у views):
-    інакше на кожне оголошення йшов би окремий COUNT. Запит лишається
-    запасним варіантом для одиночних об'єктів поза анотованим queryset —
-    наприклад, у відповіді на створення оголошення.
+    First from the queryset annotation (see _seller_stats_annotations in views):
+    otherwise each listing would make a separate COUNT. The query remains
+    the fallback for single objects outside the annotated queryset —
+    for example, in the response to creating a listing.
     """
     annotated = getattr(obj, 'seller_deals_count', None)
     if annotated is not None:
@@ -72,7 +72,7 @@ def _confirmed_deals(obj) -> int:
 
 
 def _avg_rating(obj):
-    """Середня оцінка продавця. Логіка та сама, що й у _confirmed_deals."""
+    """The seller's average rating. The logic is the same as in _confirmed_deals."""
     if hasattr(obj, 'seller_avg_rating_agg'):
         value = obj.seller_avg_rating_agg
         return round(value, 1) if value else None
@@ -132,7 +132,7 @@ class CitySerializer(serializers.ModelSerializer):
 
 
 class CitySearchSerializer(serializers.ModelSerializer):
-    """Подсказка автодополнения (8.2): без кодов КАТОТТГ и служебных полей."""
+    """Autocomplete hint (8.2): without KATOTTG codes and service fields."""
     region_name = serializers.CharField(source='region.name', read_only=True)
     label = serializers.CharField(read_only=True)
 
@@ -161,7 +161,7 @@ def _check_model_of_make(make, model):
 
 
 class LocalListingImageSerializer(serializers.ModelSerializer):
-    # 8.4: thumbnail - миниатюра для карточек (null у фото до 8.4)
+    # 8.4: thumbnail — the miniature for cards (null for photos before 8.4)
     class Meta:
         model = LocalListingImage
         fields = ['id', 'image', 'thumbnail', 'source_url', 'is_primary']
@@ -180,14 +180,14 @@ class ListingPriceHistorySerializer(serializers.ModelSerializer):
 
 
 def public_seller_type(listing) -> str:
-    """8.6: «dealer» отдаётся, только пока владелец верифицирован."""
+    """8.6: «dealer» is returned only while the owner is verified."""
     if listing.seller_type == LocalListing.SellerType.DEALER and listing.owner.is_verified_dealer:
         return LocalListing.SellerType.DEALER
     return LocalListing.SellerType.PRIVATE
 
 
 def member_since(user) -> str | None:
-    """Месяц регистрации «YYYY-MM» (фронт пишет «на сайті з березня 2026»)."""
+    """Registration month «YYYY-MM» (the front end writes «на сайті з березня 2026»)."""
     joined = getattr(user, 'created_at', None) or getattr(user, 'date_joined', None)
     return joined.strftime('%Y-%m') if joined else None
 
@@ -292,7 +292,7 @@ class ListingStatsSerializer(serializers.Serializer):
 
 
 class LocalListingListSerializer(serializers.ModelSerializer):
-    """Публічний список — тільки active, без телефону та причини відхилення."""
+    """The public list — only active, without the phone and the rejection reason."""
     images = LocalListingImageSerializer(many=True, read_only=True)
     region_name = serializers.CharField(source='region.name', read_only=True)
     city_name = serializers.CharField(source='city.name', read_only=True)
@@ -300,7 +300,8 @@ class LocalListingListSerializer(serializers.ModelSerializer):
     seller_has_badge = serializers.SerializerMethodField()
     # 9.19: «Партнер AUTOforYOU», a mark of cooperation
     seller_is_partner = serializers.BooleanField(source='owner.is_partner', read_only=True)
-    # 8.6 (D1.1): «дилер» - только пока владелец верифицирован (отзыв роли сразу убирает метку везде).
+    # 8.6 (D1.1): «дилер» (dealer) — only while the owner is verified (revoking the role removes the mark
+    # everywhere at once).
     seller_type = serializers.SerializerMethodField()
     make_id = serializers.IntegerField(source='make_ref_id', read_only=True, allow_null=True)
     model_id = serializers.IntegerField(source='model_ref_id', read_only=True, allow_null=True)
@@ -329,7 +330,7 @@ class LocalListingListSerializer(serializers.ModelSerializer):
             'created_at', 'updated_at', 'published_at',
             'seller_has_badge', 'seller_is_partner', 'source_channel',
         ]
-        read_only_fields = ['source_channel', 'price_usd']  # 9.57: ставит только staff в админке
+        read_only_fields = ['source_channel', 'price_usd']  # 9.57: only staff sets it in the admin
         # contact_phone intentionally excluded from public list
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
@@ -384,20 +385,21 @@ class LocalListingListSerializer(serializers.ModelSerializer):
 
 class LocalListingDetailSerializer(LocalListingListSerializer):
     """
-    Деталь: телефон і причина відхилення повертаються авторизованим/власнику.
-    Повна реалізація захисту контактів — C2C-промт 6.
+    Detail: the phone and the rejection reason are returned to authenticated users/the owner.
+    The full implementation of contact protection — C2C prompt 6.
     """
     # 9.9: address of the make page; none for an ad outside the catalogue of makes
     make_slug = serializers.CharField(source='make_ref.slug', read_only=True, allow_null=True, default=None)
     seller_avg_rating = serializers.SerializerMethodField()
     seller_deal_count = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
-    # 8.6 (D3.1): блок продавца - без email, телефона и фамилии целиком
+    # 8.6 (D3.1): the seller block — without email, phone, or the full surname
     seller_id = serializers.IntegerField(source='owner_id', read_only=True)
     seller_member_since = serializers.SerializerMethodField()
     seller_active_listings_count = serializers.SerializerMethodField()
     dealer_page_slug = serializers.SerializerMethodField()
-    # 4.3a (F6): страница «Продано» остаётся в индексе, noindex - через LOCAL_LISTING_SOLD_NOINDEX_DAYS после sold_at.
+    # 4.3a (F6): the «Продано» page stays in the index; noindex — after LOCAL_LISTING_SOLD_NOINDEX_DAYS from
+    # sold_at.
     sold_noindex = serializers.SerializerMethodField()
     price_history = serializers.SerializerMethodField()  # 9.7: newest first
 
@@ -465,17 +467,17 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
         # Phone is always None in detail — use /contact/ endpoint instead
         data['contact_phone'] = None
 
-        # Причину відхилення бачить тільки власник або адмін
-        # has_perm - только если не владелец: права не должны давать лишних запросов в кабинете
+        # Only the owner or an admin sees the rejection reason
+        # has_perm — only if not the owner: the rights must not cause extra queries in the cabinet
         if not (is_owner or is_moderator):
             data['rejection_reason'] = None
-            data['blocked_reason'] = None  # 4.3a: причину блокировки видит только владелец и модератор
+            data['blocked_reason'] = None  # 4.3a: only the owner and a moderator see the block reason
 
         return data
 
 
 class LocalListingOwnerSerializer(LocalListingDetailSerializer):
-    """Серіалізатор для кабінету власника — бачить всі статуси та причину відхилення."""
+    """Serializer for the owner's cabinet — sees all statuses and the rejection reason."""
     can_renew = serializers.SerializerMethodField()
 
     class Meta(LocalListingDetailSerializer.Meta):
@@ -491,12 +493,12 @@ class LocalListingOwnerSerializer(LocalListingDetailSerializer):
         return can_renew(obj, self.context.get('warn_days'))
 
     def to_representation(self, instance):
-        # 10-Q1: владельцу (и модератору) - его телефон; публичный detail по-прежнему отдаёт null.
+        # 10-Q1: the owner (and a moderator) get the phone; the public detail still returns null.
         data = super().to_representation(instance)
         # The owner serializer only serves the owner and moderators.
         data.update(_private_values(instance))
         data['contact_phone'] = effective_contact_phone(instance) or None  # 10.23
-        data['photos_count'] = len(data.get('images') or [])  # 8.4: для плашки «додайте фото»
+        data['photos_count'] = len(data.get('images') or [])  # 8.4: for the «додайте фото» badge
         return data
 
 
@@ -623,7 +625,10 @@ def _check_mileage(value):
 
 
 def _check_description_length(value):
-    """8.5 (B5.1): длина описания не больше LOCAL_LISTING_DESCRIPTION_MAX (и при создании, и при правке)."""
+    """
+    8.5 (B5.1): the description length is not more than LOCAL_LISTING_DESCRIPTION_MAX (both on creation
+    and on editing).
+"""
     limit = int(settings.LOCAL_LISTING_DESCRIPTION_MAX)
     if value and len(value) > limit:
         raise serializers.ValidationError(f'Опис не довше {limit} символів (зараз {len(value)}).')
@@ -633,9 +638,9 @@ def _check_description_length(value):
 class LocalListingCreateSerializer(serializers.ModelSerializer):
     images = LocalListingImageSerializer(many=True, read_only=True)
     agreed_to_rules = serializers.BooleanField(write_only=True)
-    # 8.5 (N6.1): отдельная отметка «не в розшуку, не в заставі, документи є»; без неё - 400.
+    # 8.5 (N6.1): a separate mark «не в розшуку, не в заставі, документи є»; without it — 400.
     legal_confirmed = serializers.BooleanField(write_only=True, required=False, default=False)
-    # Источник визита на момент подачи (2.14): только запись, мусор тихо отбрасывается.
+    # Visit source at the time of submission (2.14): only recorded; junk is silently dropped.
     attribution = serializers.JSONField(write_only=True, required=False, allow_null=True)
     # 8.1: make and model come from the catalogue; their text is filled by the model.
     make_id = _catalog_field('make_ref', VehicleMake.objects, MAKE_NEEDED)
@@ -698,7 +703,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
         if city and region and city.region_id != region.id:
             raise serializers.ValidationError({'city': 'Місто не належить до вказаної області.'})
         self.check_active_limit()
-        # 10.23 (F1): телефон объявления - подтверждённый номер владельца, присланный клиентом игнорируется
+        # 10.23 (F1): the listing phone is the owner's confirmed number; a number sent by the client is ignored
         owner = self.context['request'].user
         confirmed = verified_phone(owner)
         if confirmed:
@@ -721,7 +726,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
 
         agreed = validated_data.pop('agreed_to_rules')
         validated_data.pop('legal_confirmed', None)
-        validated_data['legal_confirmed'] = True  # validate() не пропускает без отметки
+        validated_data['legal_confirmed'] = True  # validate() does not let it through without the mark
         validated_data['legal_confirmed_at'] = timezone.now()
         validated_data.update(_listing_source(validated_data.pop('attribution', None)))
         owner = self.context['request'].user
@@ -729,7 +734,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
         validated_data['owner'] = owner
         as_draft = self.context.get('as_draft', False)  # 9.22: imported ads are submitted later
         validated_data['status'] = LocalListing.Status.DRAFT if as_draft else LocalListing.Status.PENDING
-        # 8.6 (D1.1): тип продавца определяет сервер; присланный клиентом seller_type игнорируется
+        # 8.6 (D1.1): the server determines the seller type; a seller_type sent by the client is ignored
         validated_data['seller_type'] = (
             LocalListing.SellerType.DEALER if owner.is_verified_dealer else LocalListing.SellerType.PRIVATE
         )
@@ -751,7 +756,7 @@ class LocalListingCreateSerializer(serializers.ModelSerializer):
                 claim_own_vin(owner, validated_data.get('vin', ''))  # the lock is held until the ad is saved
             listing = super().create(validated_data)
             journal_created(listing, StatusTrigger.SUBMIT, actor=owner)
-        record_price_change(listing)  # 8.6: первая запись истории цены
+        record_price_change(listing)  # 8.6: the first price history record
         if not as_draft:
             notify_pending(listing)  # 4.5b (05-Q9)
         return listing
@@ -769,7 +774,7 @@ def _api_errors():
 
 
 class LocalListingUpdateSerializer(serializers.ModelSerializer):
-    # 4.3a (G4.3): опрос «Де продали?» - только вместе с status=sold; принимаются лишь активные варианты.
+    # 4.3a (G4.3): the «Де продали?» poll — only together with status=sold; only active options are accepted.
     sold_where = serializers.PrimaryKeyRelatedField(
         queryset=SoldWhereOption.objects.filter(is_active=True), required=False, allow_null=True,
     )
@@ -828,28 +833,29 @@ class LocalListingUpdateSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'model_id': MODEL_NEEDED})
             _check_model_of_make(make, model)
         city = attrs.get('city', getattr(self.instance, 'city', None))
-        # 8.2: новый выбор - только активный пункт; старое объявление с отключённым пунктом правится как раньше.
+        # 8.2: a new choice — only an active locality; an old listing with a disabled locality is edited as before.
         if 'city' in attrs and attrs['city'] is not None and not attrs['city'].is_active \
                 and attrs['city'].pk != getattr(self.instance, 'city_id', None):
             raise serializers.ValidationError({'city': CITY_INACTIVE})
         region = attrs.get('region', getattr(self.instance, 'region', None))
         if city and region and city.region_id != region.id:
             raise serializers.ValidationError({'city': 'Місто не належить до вказаної області.'})
-        # 10.23 (F1): правит владелец или модератор; номер берётся у владельца объявления, не у request.user
+        # 10.23 (F1): the owner or a moderator edits; the number is taken from the listing's owner, not from
+        # request.user
         owner = getattr(self.instance, 'owner', None)
         confirmed = verified_phone(owner)
         if confirmed:
             attrs['contact_phone'] = confirmed
         with _api_errors():
             check_owner_edit(self.instance, attrs, by_moderator=self._is_moderator())
-        # G4.3: опрос и канал продажи принимаются только вместе с status=sold
+        # G4.3: the poll and the sales channel are accepted only together with status=sold
         if ('sold_where' in attrs or 'sold_channel' in attrs) and attrs.get('status') != LocalListing.Status.SOLD:
             raise serializers.ValidationError({'sold_where': 'Опитування «Де продали?» доступне лише разом зі статусом sold.'})
         return attrs
 
     def validate_contact_phone(self, value):
-        # 10-Q1: телефон не затирается пустой строкой; отсутствие поля в PATCH его не меняет.
-        # 10.23: у владельца с подтверждённым номером присланное значение игнорируется (подставит validate()).
+        # 10-Q1: the phone is not wiped by an empty string; a missing field in PATCH does not change it.
+        # 10.23: for an owner with a confirmed number, the value sent is ignored (validate() substitutes it).
         confirmed = verified_phone(getattr(self.instance, 'owner', None))
         if confirmed:
             return confirmed

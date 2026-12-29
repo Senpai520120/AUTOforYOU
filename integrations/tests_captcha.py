@@ -1,4 +1,4 @@
-"""Антибот-адаптер и точки капчи (задача 1.6, Q2). Сеть мокается через patch('httpx.post')."""
+"""Anti-bot adapter and captcha points (task 1.6, Q2). The network is mocked via patch('httpx.post')."""
 import time
 import uuid
 from unittest import mock

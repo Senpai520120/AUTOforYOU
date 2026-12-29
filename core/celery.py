@@ -13,7 +13,7 @@ app.autodiscover_tasks()
 app.autodiscover_tasks(['telegram_bot'], related_name='ad_tasks')
 
 
-# Мониторинг ошибок (7.6): в каждом процессе воркера и в beat. Пустой SENTRY_DSN - выключен.
+# Error monitoring (7.6): in every worker process and in beat. Empty SENTRY_DSN - disabled.
 @worker_process_init.connect
 def _init_monitoring_worker(**kwargs):
     from core.monitoring import init_monitoring

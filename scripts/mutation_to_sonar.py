@@ -75,12 +75,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     missing = [str(p) for p in args.sessions if not p.is_file()]
     if missing:
-        print(f'No session files:{", ".join(missing)}', file=sys.stderr)
+        print(f'No session files: {", ".join(missing)}', file=sys.stderr)
         return 2
     report = build_report(args.sessions)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
-    print(f'{len(report["issues"])} surviving mutants ->{args.output}')
+    print(f'{len(report["issues"])} surviving mutants -> {args.output}')
     return 0
 
 

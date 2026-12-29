@@ -19,7 +19,7 @@ from metrics.admin import dashboard_view, section_switch_view
 from users.urls import dealer_urlpatterns
 
 urlpatterns = [
-    # Живость для healthcheck и uptime-монитора (задача 7.3): без /api, аутентификации и троттлинга.
+    # Liveness for the healthcheck and the uptime monitor (task 7.3): without /api, authentication and throttling.
     path('healthz', healthz, name='healthz'),
     path('admin/dashboard/', admin.site.admin_view(dashboard_view), name='owner_dashboard'),
     path('admin/dashboard/sections/<str:flag>/', admin.site.admin_view(section_switch_view), name='section_switch'),
@@ -63,7 +63,8 @@ urlpatterns = [
 ]
 
 if settings.LEGACY_CARS_API_ENABLED:
-    # Legacy cars/ не правим (Q7): публичность задаём здесь. Пути и name те же, что в cars/urls.py.
+    # Legacy cars/ is not edited (Q7): the publicity is set here. The paths and names are the same as in
+    # cars/urls.py.
     from cars.views import CarListView, CustomsCalculatorView
 
     urlpatterns += [

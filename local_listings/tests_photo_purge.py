@@ -1,4 +1,4 @@
-"""Задача 10.30: удаление фото rejected/sold объявлений."""
+"""Task 10.30: deleting photos of rejected/sold listings."""
 from datetime import timedelta
 from io import StringIO
 
@@ -86,16 +86,16 @@ class PurgeCommandTests(PurgeBase):
     def test_default_is_dry_run(self):
         self.listing_with_photo(S.REJECTED)
         out = self.run_cmd()
-        self.assertIn('оголошень 1, фото 1', out)
+        self.assertIn('listings 1, photos 1', out)
         self.assertEqual(LocalListingImage.objects.count(), 1)
         self.assertEqual(len(self.files()), 2)
 
     def test_apply_deletes_and_repeat_finds_nothing(self):
         self.listing_with_photo(S.SOLD)
-        self.assertIn('Видалено: оголошень 1, фото 1', self.run_cmd('--apply'))
+        self.assertIn('Deleted: listings 1, photos 1', self.run_cmd('--apply'))
         self.assertEqual(LocalListingImage.objects.count(), 0)
         self.assertEqual(self.files(), [])
-        self.assertIn('оголошень 0, фото 0', self.run_cmd('--apply'))
+        self.assertIn('listings 0, photos 0', self.run_cmd('--apply'))
 
     def test_apply_skips_active(self):
         self.listing_with_photo(S.ACTIVE)

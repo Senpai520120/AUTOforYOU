@@ -566,7 +566,7 @@ class RunBotCommandTest(TestCase):
         with self.settings(TELEGRAM_BOT_TOKEN=''), patch('asyncio.run') as run:
             call_command('run_bot', stderr=err)
         run.assert_not_called()
-        self.assertIn('TELEGRAM_BOT_TOKEN не задан', err.getvalue())
+        self.assertIn('TELEGRAM_BOT_TOKEN is not set', err.getvalue())
 
     @override_settings(C2C_ENABLED=False, LOTS_ENABLED=False)
     def test_polling_uses_shared_dispatcher(self):
@@ -907,7 +907,7 @@ class RunBotModesTest(TestCase):
         delete_webhook.assert_not_called()
         start_polling.assert_not_called()
         set_my_commands.assert_awaited_once()
-        self.assertIn(f'Webhook установлен: {self.URL_OK}', out.getvalue())
+        self.assertIn(f'Webhook installed: {self.URL_OK}', out.getvalue())
 
     def test_webhook_mode_without_secret_fails_and_does_not_touch_webhook(self):
         with self._cfg(TELEGRAM_WEBHOOK_SECRET=''), patch.object(Bot, 'set_webhook') as set_webhook:

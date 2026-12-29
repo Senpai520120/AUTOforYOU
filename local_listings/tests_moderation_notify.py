@@ -85,7 +85,7 @@ class TestPendingNotifications(APITestCase):
 
 
 class TestModerationQueueAccess(CleanCacheTestCase):
-    """Отложено из 1.2: the proxy lives in models.py and the moderator opens «Черга модерації»."""
+    """Postponed from 1.2: the proxy lives in models.py and the moderator opens «Черга модерації»."""
 
     def test_proxy_is_declared_in_models_module(self):
         self.assertEqual(PendingLocalListingProxy.__module__, 'local_listings.models')

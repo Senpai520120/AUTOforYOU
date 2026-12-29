@@ -1,4 +1,7 @@
-"""Задача 9.56: флаг «email завжди» и письмо брокеру без ПДн. Telegram и SMTP замоканы (locmem), сети нет."""
+"""
+    Task 9.56: the «email завжди» flag and the broker mail without personal data. Telegram and SMTP are
+    mocked (locmem), no network.
+"""
 from unittest import mock
 
 from django.core import mail
@@ -21,7 +24,7 @@ CLIENT = dict(
 )
 PAGE_URL = 'https://autoforyou.ua/prigon/camry?email=zenovii.unique@client-mail.test'
 REFERRER = 'https://news.example.test/private/path?token=SECRET-REF'
-# Узнаваемые значения клиента: ни одно не должно попасть в письмо.
+# Recognizable client values: none of them may get into the mail.
 PII = ('Зеновій', 'Унікальний', '0509998877', '509998877', 'zenovii.unique', 'client-mail.test',
        'zenovii_unique_tg', 'секретний коментар', 'зарплату', 'SECRET-REF', '/private/path', 'token=')
 OK = SendResult(ok=True, message_id=7)
@@ -94,7 +97,7 @@ class FlagTests(AlwaysBase):
             notify_broker_new_lead(lead.pk)
         lead.refresh_from_db()
         self.assertEqual((lead.telegram_status, lead.email_status), (NotifyStatus.SENT, NotifyStatus.FAILED))
-        # Дошёл один канал: заявка не недоставлена, досыл её не берёт, попытки не растут.
+        # One channel got through: the lead is not undelivered, the resend does not take it, the attempts do not grow.
         self.assertEqual(lead.notify_attempts, 0)
         age(lead)
         with mock.patch('leads.tasks.notify_broker_new_lead.delay') as delay:
@@ -183,7 +186,7 @@ class PiiFreeEmailTests(AlwaysBase):
         self.assertEqual(notify.email_context(lead)['source_details'], 'tg_chan / partner')
 
     def test_telegram_text_still_has_contacts(self):
-        # Личный чат брокера: контакты остаются там, где их и ждут (решение 2.12 не менялось).
+        # The broker's personal chat: contacts stay where they are expected (the decision of 2.12 did not change).
         lead = self.make_lead()
         text = notify.render_new_lead_text(lead, '{name} {phone}')
         self.assertIn('Унікальний', text)

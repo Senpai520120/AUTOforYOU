@@ -209,7 +209,7 @@ class CheckFeeTablesTests(SeededCase):
     def test_fresh_seed_matches_csv(self):
         code, out = self.run_cmd()
         self.assertEqual(code, 0, out)
-        self.assertIn('БД совпадает с CSV', out)
+        self.assertIn('DB matches the CSV', out)
 
     def test_changed_amount_is_a_difference(self):
         tier = AuctionFeeTier.objects.get(auction='copart', member_type='public', payment_type='secured',
@@ -242,7 +242,7 @@ class CheckFeeTablesTests(SeededCase):
     def test_old_csv_check_date_warns(self):
         code, out = self.run_cmd('--date', (date.today() + timedelta(days=120)).isoformat())
         self.assertEqual(code, 0, out)
-        self.assertIn('пора перечитать страницы', out)
+        self.assertIn('time to re-read the pages', out)
 
     def test_command_reads_nothing_from_network(self):
         # The core/test_runner.py safeguard fails a test on an external connection; here there is simply no write to

@@ -1,10 +1,10 @@
-"""Проверка трассировки (промт 01, шаг 14, пункт 4).
+"""Traceability check (prompt 01, step 14, item 4).
 
-1. Каждая критичная/важная находка отчётов 01–13 есть в основной таблице 24_TRACEABILITY.md.
-2. У каждой строки основной таблицы колонка «Задача» ссылается на существующие задачи.
-3. Каждый пункт эталона с приоритетом «Запуск» из 31–39_PARITY_*.md есть в разделе
-   «Пункты эталона уровня «Запуск»» и привязан к существующей задаче (или помечен «—есть»).
-Существующие задачи: файлы docs/tasks/*.md + строки этапа 9 в ROADMAP.md.
+1. Each critical/important finding of reports 01–13 is in the main table 24_TRACEABILITY.md.
+2. Each row of the main table, column "Task", refers to existing tasks.
+3. Each reference item with priority "Launch" from 31–39_PARITY_*.md is in the section
+   "Reference items of level «Launch»" and is linked to an existing task (or marked "—exists").
+Existing tasks: files docs/tasks/*.md + stage 9 rows in ROADMAP.md.
 """
 import re
 import sys
@@ -28,7 +28,7 @@ def check_refs(cell):
     return refs, [r for r in refs if r not in tasks]
 
 
-# --- 1. находки отчётов 01–13
+# --- 1. findings of reports 01–13
 expected = set()
 for rep in sorted(AUDIT.glob('[01][0-9]_*.md')):
     if not re.match(r'(0[1-9]|1[0-3])_', rep.name):
@@ -58,7 +58,7 @@ for fid, cell in main_rows.items():
     for b in bad:
         errors.append(f'{fid}: задачи {b} не существует')
 
-# --- 3. пункты эталона «Запуск»
+# --- 3. items of the "Launch" reference
 launch = {}
 for rep in sorted(AUDIT.glob('3[1-9]_PARITY_*.md')):
     for line in rep.read_text(encoding='utf-8').splitlines():
@@ -86,12 +86,12 @@ for code, cell in par_rows.items():
     for b in bad:
         errors.append(f'{code}: задачи {b} не существует')
 
-print(f'Задач (файлы 0–8 + этап 9 в ROADMAP): {len(tasks)}')
-print(f'Критичных/важных находок в отчётах 01–13: {len(expected)}; строк в основной таблице: {len(main_rows)}')
-print(f'Пунктов эталона «Запуск» в 31–39: {len(launch)}; строк в разделе трассировки: {len(par_rows)}')
+print(f'Tasks (files 0–8 + stage 9 in ROADMAP): {len(tasks)}')
+print(f'Critical/important findings in reports 01–13: {len(expected)}; rows in the main table: {len(main_rows)}')
+print(f'Reference "Launch" items in 31–39: {len(launch)}; rows in the traceability section: {len(par_rows)}')
 if extra:
-    print('В трассировке сверх распознанных в отчётах (проверить вручную):', ', '.join(extra))
-print(f'Ошибок: {len(errors)}')
+    print('In the traceability beyond those recognised in the reports (check manually):', ', '.join(extra))
+print(f'Errors: {len(errors)}')
 for e in errors:
     print('  -', e)
 sys.exit(1 if errors else 0)

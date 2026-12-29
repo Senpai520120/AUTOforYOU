@@ -5,10 +5,10 @@ from pricing.models import Calculation
 from vehicles.models import Vehicle
 
 
-# Вынесены на уровень модуля, чтобы их было видно из тела Meta: вложенные
-# классы оттуда недоступны — тело Meta не видит область имён внешнего класса.
-# Внутри Listing оставлены псевдонимы, поэтому Listing.Channel.RETAIL и
-# прочие обращения по всему коду продолжают работать.
+# Moved to module level so that Meta's body can see them: nested
+# classes are not reachable from there — the Meta body does not see the outer class namespace.
+# Aliases are kept inside Listing, so Listing.Channel.RETAIL and
+# other references across the code keep working.
 class ListingCurrency(models.TextChoices):
     USD = 'USD', 'USD'
     UAH = 'UAH', 'UAH'
@@ -80,7 +80,7 @@ class Listing(models.Model):
     channel = models.CharField(max_length=10, choices=Channel.choices, default=Channel.RETAIL, verbose_name='Канал')
     status = models.CharField(max_length=15, choices=ListingStatus.choices, default=ListingStatus.IN_TRANSIT, verbose_name='Статус')
     repair_description = models.TextField(blank=True, verbose_name='Опис ремонту')
-    # B2B поля
+    # B2B fields
     is_express_buyout = models.BooleanField(default=False, verbose_name='Терміновий викуп')
     express_buyout_until = models.DateTimeField(null=True, blank=True, verbose_name='Терміновий викуп до')
     # Lifecycle of an imported lot (11.3). Empty source fields: the listing was entered by hand.
@@ -118,10 +118,10 @@ class Listing(models.Model):
             # 04-Q7: default catalog query is `channel = retail ORDER BY created_at DESC`
             models.Index(fields=['channel', '-created_at'], name='listing_channel_created_idx'),
         ]
-        # Django проверяет choices только при full_clean(), а .save() и
-        # .update() пишут что угодно. В БД уже лежал status='active', которого
-        # нет среди вариантов: карточка в каталоге показывала сырое значение
-        # вместо перевода. Ограничение на уровне БД закрывает все пути записи.
+        # Django checks choices only in full_clean(), while .save() and
+        # .update() write anything. The DB already held status='active', which
+        # is not among the choices: the catalog card showed the raw value
+        # instead of the translation. A DB-level constraint closes every write path.
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(status__in=[c[0] for c in ListingStatus.choices]),

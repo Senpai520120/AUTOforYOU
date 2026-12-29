@@ -1,10 +1,10 @@
-"""Удаление фото у уже закрытых объявлений (задача 10.30).
+"""Delete photos of already closed listings (task 10.30).
 
-    python manage.py purge_listing_photos            # dry-run: только подсчёт
-    python manage.py purge_listing_photos --apply    # удалить
+    python manage.py purge_listing_photos            # dry-run: counting only
+    python manage.py purge_listing_photos --apply    # delete
 
-Берутся объявления rejected/sold, закрытые больше LOCAL_LISTING_PHOTO_PURGE_DAYS дней назад.
-Выводит только числа, без данных пользователей. Повторный запуск ничего не находит.
+Takes listings rejected/sold that were closed more than LOCAL_LISTING_PHOTO_PURGE_DAYS days ago.
+Prints only numbers, no user data. A repeated run finds nothing.
 """
 from django.core.management.base import BaseCommand
 
@@ -29,5 +29,5 @@ class Command(BaseCommand):
                 photos += listing.images.count()
         prefix = 'Видалено' if apply else 'План (dry-run, додайте --apply)'
         self.stdout.write(self.style.SUCCESS(
-            f'{prefix}: оголошень {listings}, фото {photos} (старше {photo_purge_days()} дн.).'
+            f'{prefix}: listings {listings}, photos {photos} (older than {photo_purge_days()} days).'
         ))

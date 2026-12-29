@@ -1,4 +1,4 @@
-# Мутационное тестирование (cosmic-ray), запуск: scripts/mutation.sh liqpay
+# Mutation testing (cosmic-ray), run: scripts/mutation.sh liqpay
 [cosmic-ray]
 module-path = "payments/liqpay_client.py"
 timeout = 300.0
@@ -8,8 +8,8 @@ test-command = "python manage.py test --failfast payments"
 [cosmic-ray.distributor]
 name = "local"
 
-# Бессмысленные для Decimal/str мутанты: битовые операции, **, %, // падают TypeError
-# сразу и только раздувают прогон. Сравнения ==/</> с is/is not — то же самое.
+# Meaningless mutants for Decimal/str: bit operations, **, %, // fail with TypeError
+# right away and only inflate the run. Comparisons ==/</> vs is/is not are the same thing.
 [cosmic-ray.filters.operators-filter]
 exclude-operators = [
     "core/ReplaceBinaryOperator_.*_(BitXor|BitOr|BitAnd|LShift|RShift|Pow|FloorDiv|Mod)$",

@@ -1,4 +1,7 @@
-"""Заявка не теряется молча (10.6): алерт владельцу о недоставке и счётчик «без ответа 2 ч / 24 ч»."""
+"""
+    A lead is not lost silently (10.6): an alert to the owner about non-delivery and the counter «без
+    ответа 2 ч / 24 ч».
+"""
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 from itertools import count
@@ -88,7 +91,7 @@ class OwnerUndeliveredTests(CleanCacheTestCase):
         with self.assertLogs('leads.notify', level='WARNING') as logs:
             tg, mail = self.run_resend()
         self.assertEqual(tg.call_count + mail.call_count, 0)
-        self.assertIn('канал алерта владельцу не налаштовано', logs.output[0])
+        self.assertIn('owner alert channel is not configured', logs.output[0])
         lead.refresh_from_db()
         self.assertIsNotNone(lead.undelivered_alerted_at)
 
@@ -232,7 +235,7 @@ class UnansweredAlertTests(CleanCacheTestCase):
         with self.assertLogs('leads.tasks', level='WARNING') as logs:
             tg, mail = self.run_task()
         self.assertEqual(tg.call_count + mail.call_count, 0)
-        self.assertIn('канал алерта владельцу не настроен', logs.output[0])
+        self.assertIn('the owner alert channel is not configured', logs.output[0])
         with override_settings(FAILED_TASK_ALERT_CHAT_ID='-100777'):
             tg, _ = self.run_task()
         self.assertEqual(tg.call_count, 1)

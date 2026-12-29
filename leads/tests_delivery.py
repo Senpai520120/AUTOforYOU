@@ -1,6 +1,7 @@
-"""Задача 2.12: надёжность доставки заявки брокеру (резервный email, досыл, предупреждение админам).
+"""Task 2.12: reliability of lead delivery to the broker (backup email, resend, warning to admins).
 
-Telegram и SMTP замоканы (locmem), сети нет. Данные заявок - через сервис, пользователи - tests.factories.
+Telegram and SMTP are mocked (locmem), no network. Lead data goes through the service, users through
+tests.factories.
 """
 import re
 from datetime import timedelta
@@ -32,7 +33,7 @@ TOKEN = '123456:ABCdef'
 
 
 def age(lead, minutes=30):
-    """Заявка «давно создана, давно пробовали»."""
+    """A lead «created long ago, retried long ago»."""
     past = timezone.now() - timedelta(minutes=minutes)
     Lead.objects.filter(pk=lead.pk).update(created_at=past, last_notify_attempt_at=past)
     lead.refresh_from_db()
@@ -62,7 +63,7 @@ class EmailFallbackTests(EmailBase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [BROKER_MAIL])
         self.assertIn(lead.public_id, mail.outbox[0].subject)
-        self.assertNotIn(PHONE, mail.outbox[0].body)  # 9.56: письмо без ПДн
+        self.assertNotIn(PHONE, mail.outbox[0].body)  # 9.56: mail without personal data
         self.assertIn(lead.public_id, mail.outbox[0].body)
         lead.refresh_from_db()
         self.assertEqual(lead.email_status, NotifyStatus.SENT)
@@ -115,7 +116,7 @@ class EmailFallbackTests(EmailBase):
         with mock.patch(SEND, side_effect=ConnectionError('x')), \
                 mock.patch('django.core.mail.EmailMessage.send', side_effect=boom), \
                 self.assertLogs(level='WARNING') as logs:
-            lead = self.create_via_api()  # внутри проверяется 201
+            lead = self.create_via_api()  # 201 is checked inside
         lead.refresh_from_db()
         self.assertEqual(lead.email_status, NotifyStatus.FAILED)
         self.assertEqual(lead.email_error, 'EmailDeliveryError')
@@ -202,7 +203,7 @@ class EmailRenderTests(EmailBase):
 
     def test_default_templates_come_from_migration(self):
         cfg = LeadNotificationSettings.get_solo()
-        self.assertNotIn('{phone}', cfg.email_body_template)  # 0011: дефолт без ПДн
+        self.assertNotIn('{phone}', cfg.email_body_template)  # 0011: default without personal data
         self.assertIn('{cabinet_url}', cfg.email_body_template)
         self.assertIn('{id}', cfg.email_subject_template)
 
@@ -309,7 +310,7 @@ class ResendTests(EmailBase):
         lead = self.failed_lead(notify_attempts=2)
         admin = make_admin_role()
         superuser = make_staff(superuser=True)
-        other = make_staff()  # staff без роли admin
+        other = make_staff()  # staff without the admin role
         with mock.patch(SEND) as send, self.assertLogs('leads.tasks', 'WARNING') as logs:
             first = resend_undelivered_leads()
             second = resend_undelivered_leads()
@@ -370,7 +371,7 @@ class ResendTests(EmailBase):
 
 @override_settings(TELEGRAM_BOT_TOKEN=TOKEN, LEAD_JOURNAL_CHAT_ID='-900')
 class JournalIndependenceTests(EmailBase):
-    """Журнал в группу и личное уведомление - разные каналы с отдельным повтором."""
+    """The group journal and the personal notification are different channels with separate retries."""
 
     @staticmethod
     def chat_router(fail_chat=None, calls=None):
@@ -533,7 +534,7 @@ class StuckSendingTests(EmailBase):
             lead.refresh_from_db()
             self.assertEqual((lead.notify_attempts, lead.telegram_status, lead.email_status),
                              (1, NotifyStatus.PENDING, NotifyStatus.PENDING))
-            Lead.objects.filter(pk=lead.pk).update(telegram_status=NotifyStatus.SENDING)  # снова завис
+            Lead.objects.filter(pk=lead.pk).update(telegram_status=NotifyStatus.SENDING)  # hung again
             age(lead)
             second = resend_undelivered_leads()
             Lead.objects.filter(pk=lead.pk).update(email_status=NotifyStatus.SENDING)

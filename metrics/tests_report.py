@@ -322,7 +322,7 @@ class CommandTests(TestCase):
         out = StringIO()
         with mock.patch(COMMAND_DISPATCH, return_value=['telegram']):
             call_command('weekly_funnel_report', stdout=out)
-        self.assertIn('Поставлено в очередь: telegram', out.getvalue())
+        self.assertIn('Queued: telegram', out.getvalue())
 
     def test_no_channel_is_an_error(self):
         with mock.patch(COMMAND_DISPATCH, return_value=[]), \

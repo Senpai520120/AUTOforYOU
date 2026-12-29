@@ -1,11 +1,11 @@
-"""Конфиг Celery: срок жизни задач beat (expire_seconds) и лимиты времени."""
+"""Celery config: lifetime of beat tasks (expire_seconds) and time limits."""
 from django.conf import settings
 from django.test import TestCase
 
 
 class BeatScheduleExpiryTests(TestCase):
     def test_no_entry_uses_dropped_expires_key(self):
-        # DatabaseScheduler (django-celery-beat 2.9) принимает только expire_seconds, expires отбрасывает молча.
+        # DatabaseScheduler (django-celery-beat 2.9) accepts only expire_seconds; it silently discards expires.
         for name, entry in settings.CELERY_BEAT_SCHEDULE.items():
             self.assertNotIn('expires', entry.get('options', {}), name)
 

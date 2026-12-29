@@ -48,8 +48,8 @@ class Command(BaseCommand):
             result = fee_tables.apply_csv()
             self.stdout.write(self.style.SUCCESS(
                 'Grids from the CSV applied: '
-                f"tiers closed{result['tiers_closed']}, created{result['tiers_created']}; "
-                f"fixed fees closed{result['fixed_closed']}, created{result['fixed_created']}."
+                f"tiers closed {result['tiers_closed']}, created {result['tiers_created']}; "
+                f"fixed fees closed {result['fixed_closed']}, created {result['fixed_created']}."
             ))
             return
 
@@ -87,7 +87,7 @@ class Command(BaseCommand):
                 if not AuctionFeeTier.objects.filter(**key).exists():
                     AuctionFeeTier.objects.create(**{f: row[f] for f in fee_tables.TIER_CREATE})
                     count += 1
-            self.stdout.write(f'  buyer fee from the CSV:{count} tiers created.')
+            self.stdout.write(f'  buyer fee from the CSV: {count} tiers created.')
         if self.seed_fixed:
             count = 0
             for row in fee_tables.load_fixed_rows():
@@ -95,7 +95,7 @@ class Command(BaseCommand):
                 if not AuctionFixedFee.objects.filter(**key).exists():
                     AuctionFixedFee.objects.create(**{f: row[f] for f in fee_tables.FIXED_CREATE})
                     count += 1
-            self.stdout.write(f'  fixed fees from the CSV:{count} created.')
+            self.stdout.write(f'  fixed fees from the CSV: {count} created.')
 
     # ── Copart, broker (baseline: there is no public page) ─────────────────────
 

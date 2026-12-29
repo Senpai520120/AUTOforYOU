@@ -88,7 +88,7 @@ class DjangoStartupTests(SimpleTestCase):
         r = subprocess.run(['bash', str(ROOT / 'docker' / 'entrypoint.sh')], env=env, capture_output=True,
                            text=True, timeout=30, cwd='/')
         self.assertEqual(r.returncode, 1)
-        self.assertIn('DEBUG=true недопустим', r.stderr)
+        self.assertIn('DEBUG=true is not allowed', r.stderr)
 
     def test_entrypoint_refuses_debug_for_localhost_stack_without_flag(self):
         # The .env.example template: DOMAIN=localhost, TLS_MODE=off. nginx with default_server lets Host: localhost
@@ -97,7 +97,7 @@ class DjangoStartupTests(SimpleTestCase):
         r = subprocess.run(['bash', str(ROOT / 'docker' / 'entrypoint.sh')], env=env, capture_output=True,
                            text=True, timeout=30, cwd='/')
         self.assertEqual(r.returncode, 1)
-        self.assertIn('DEBUG=true недопустим', r.stderr)
+        self.assertIn('DEBUG=true is not allowed', r.stderr)
 
     def test_debug_hosts_refuse_wildcard_and_ip(self):
         for hosts in (['*'], ['203.0.113.5']):

@@ -1,6 +1,7 @@
-"""Флаги раздела C2C и платежей (задача 6.7): middleware, смешанные API, фон, site-settings.
+"""Flags of the C2C section and payments (task 6.7): middleware, mixed APIs, background, site-settings.
 
-Подача (CanPostLocalListing) - в local_listings/tests_posting.py, callback LiqPay - в payments/tests_flags.py.
+Posting (CanPostLocalListing) - in local_listings/tests_posting.py, the LiqPay callback - in
+payments/tests_flags.py.
 """
 from datetime import timedelta
 from unittest import mock
@@ -33,7 +34,8 @@ OFF = dict(
 SEEDING = dict(C2C_ENABLED=True, C2C_PUBLIC_POSTING_ENABLED=False, DIRECT_MESSAGES_ENABLED=False)
 OPEN_ALL = dict(C2C_ENABLED=True, C2C_PUBLIC_POSTING_ENABLED=True)
 
-# Третий явный список: всё остальное под /api/. Новый маршрут вне трёх списков валит test_every_route_is_classified.
+# A third explicit list: everything else under /api/. A new route outside the three lists
+# breaks test_every_route_is_classified.
 OPEN_API = (
     '/api/v1/auth/', '/api/v1/b2b/', '/api/v1/broker/', '/api/v1/content/', '/api/v1/dealers/', '/api/v1/feedback/', '/api/v1/instagram/', '/api/v1/landings/', '/api/v1/leads/', '/api/v1/listings/',
     '/api/v1/lots/', '/api/v1/metrics/', '/api/v1/monitoring/', '/api/v1/notifications/', '/api/v1/pricing/',
@@ -103,7 +105,7 @@ class TestFlagReaders(SimpleTestCase):
 
 class TestRouteClassification(TestCase):
     def test_every_route_is_classified(self):
-        # Каждый /api/ маршрут обязан быть в одном из трёх списков: C2C_PREFIXES, MIXED_API_PREFIXES, OPEN_API.
+        # Each /api/ route must be in one of the three lists: C2C_PREFIXES, MIXED_API_PREFIXES, OPEN_API.
         unclassified = [
             p for p in _api_paths()
             if not any(p.startswith(pre) for pre in (*C2C_PREFIXES, *MIXED_API_PREFIXES, *OPEN_API))
@@ -143,7 +145,7 @@ class TestRouteClassification(TestCase):
 
 
 class TestClosedReasonUnit(SimpleTestCase):
-    """Обход резолвера: регистр, двойные слэши, путь без слэша не должны проскакивать мимо префикса."""
+    """Resolver bypass: case, double slashes, a path without a slash must not slip past the prefix."""
 
     @override_settings(**OFF)
     def test_bypass_variants_are_closed_when_section_off(self):
@@ -202,7 +204,8 @@ class TestSectionOff(_ClientsMixin, TestCase):
                         self.assertEqual(resp.json(), {'detail': 'Not found.'})
 
     def test_callback_is_not_closed_by_the_section_flag(self):
-        # Без ключа view отвечает 503 (а не 404 от middleware): callback принимается при любых флагах (Q17).
+        # Without a key the view answers 503 (not 404 from middleware): the callback is accepted under any flags
+        # (Q17).
         resp = APIClient().post('/api/v1/payments/liqpay/callback/', {'data': 'x', 'signature': 'y'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
 
@@ -283,7 +286,7 @@ class TestSeedingMode(_ClientsMixin, TestCase):
         self.assertEqual([f['listing_type'] for f in resp.json()['results']], ['imported'])
 
     def test_report_endpoint_is_not_closed_by_middleware(self):
-        # 4.13 (B9): жалобы без объявления больше нет - валидация отвечает 400, а не флаг 404.
+        # 4.13 (B9): there are no complaints without a listing any more - validation answers 400, not a 404 flag.
         resp = auth_client(self.users['buyer']).post(
             '/api/v1/reports/', {'reported_user': make_user().pk, 'reason': 'spam', 'comment': 'x'}, format='json')
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
@@ -292,7 +295,7 @@ class TestSeedingMode(_ClientsMixin, TestCase):
 
 @override_settings(**OPEN_ALL)
 class TestAllOpen(_ClientsMixin, TestCase):
-    """Оба флага true: поведение как раньше (не 404 от middleware)."""
+    """Both flags true: behaviour as before (not 404 from middleware)."""
 
     def test_c2c_routes_answer_by_view_logic(self):
         for path, method, expected in (
@@ -322,10 +325,10 @@ class TestSiteSettingsFlags(TestCase):
         data = APIClient().get(self.URL).json()
         for name in ('c2c_enabled', 'c2c_public_posting_enabled', 'payments_enabled'):
             with self.subTest(name=name):
-                self.assertIs(data[name], True)  # тестовый блок settings: всё включено
+                self.assertIs(data[name], True)  # test settings block: everything is on
 
     def test_flags_follow_settings_not_cache(self):
-        APIClient().get(self.URL)  # прогрев кэша
+        APIClient().get(self.URL)  # cache warm-up
         with override_settings(**SEEDING, PAYMENTS_ENABLED=False):
             data = APIClient().get(self.URL).json()
         self.assertIs(data['c2c_enabled'], True)
@@ -334,7 +337,7 @@ class TestSiteSettingsFlags(TestCase):
         with override_settings(**OFF):
             data = APIClient().get(self.URL).json()
         self.assertIs(data['c2c_enabled'], False)
-        self.assertIs(data['c2c_public_posting_enabled'], False)  # при выключенном разделе подача не имеет эффекта
+        self.assertIs(data['c2c_public_posting_enabled'], False)  # with the section off, posting has no effect
 
     def test_flags_are_not_taken_from_model(self):
         from site_settings.models import SiteSettings

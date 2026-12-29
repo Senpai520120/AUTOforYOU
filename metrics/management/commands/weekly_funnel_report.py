@@ -20,4 +20,4 @@ class Command(BaseCommand):
         channels = dispatch_report(text)
         if not channels:
             raise CommandError('Report not sent: set FUNNEL_REPORT_CHAT_ID or FUNNEL_REPORT_EMAIL')
-        self.stdout.write(f"Queued:{', '.join(channels)}")
+        self.stdout.write(f"Queued: {', '.join(channels)}")

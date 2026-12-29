@@ -1,6 +1,6 @@
 #!/bin/sh
-# Здоров, если последний успешный бэкап (метка .last_success) не старше 26 часов.
-# Метки ещё нет (первый запуск) - отсчёт от старта контейнера (/tmp/backup_started), тоже 26 часов.
+# Healthy if the last successful backup (.last_success marker) is not older than 26 hours.
+# No marker yet (first run) - counted from the container start (/tmp/backup_started), also 26 hours.
 set -eu
 # No schedule (e2e stack) - nothing to watch.
 [ "${BACKUP_TIME:-}" = off ] && exit 0
@@ -11,11 +11,11 @@ if [ -f "$dir/.last_success" ]; then
 elif [ -f /tmp/backup_started ]; then
     ref=/tmp/backup_started
 else
-    echo "нет ни метки успеха, ни метки старта" >&2
+    echo "no success marker and no start marker" >&2
     exit 1
 fi
 if [ -n "$(find "$ref" -mmin "-$max_min" 2>/dev/null)" ]; then
     exit 0
 fi
-echo "последний успешный бэкап старше 26 часов" >&2
+echo "the last successful backup is older than 26 hours" >&2
 exit 1

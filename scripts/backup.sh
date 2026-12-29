@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Ручной бэкап Postgres (задача 7.4): ./scripts/backup.sh --now
-# Запускает docker/backup/backup.sh одноразовым контейнером сервиса backup (тот же образ и настройки, что у ночного).
-# Код возврата 0 - дамп создан и прошёл pg_restore --list (и, если настроено, отправлен вне сервера).
-# Для нестандартного запуска compose (CI): COMPOSE_CMD="docker compose -p имя --env-file .env.e2e -f ...".
+# Manual Postgres backup (task 7.4): ./scripts/backup.sh --now
+# Runs docker/backup/backup.sh in a one-off container of the backup service (same image and settings).
+# Exit code 0 - dump created and passed pg_restore --list (and, if configured, sent off-server).
+# For a non-standard compose run (CI): COMPOSE_CMD="docker compose -p name --env-file .env.e2e -f ...".
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows must not rewrite paths inside the container
 
 usage() {
-    echo "Использование: $0 --now" >&2
-    echo "  --now   сделать бэкап прямо сейчас (дамп, медиа, шифрование и отправка, если настроены, ротация)" >&2
+    echo "Usage: $0 --now" >&2
+    echo "  --now   make a backup right now (dump, media, encryption and sending if configured, rotation)" >&2
     exit 2
 }
 
@@ -17,7 +17,7 @@ if [ "$#" -ne 1 ] || [ "$1" != "--now" ]; then
 fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-# shellcheck source=/dev/null  # scripts/lib-image-tag.sh: CI запускает shellcheck без -x
+# shellcheck source=/dev/null  # scripts/lib-image-tag.sh: CI runs shellcheck without -x
 . scripts/lib-image-tag.sh
 read -r -a DC <<< "${COMPOSE_CMD:-docker compose}"
 

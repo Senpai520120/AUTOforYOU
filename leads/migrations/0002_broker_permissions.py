@@ -1,8 +1,8 @@
-"""Права групп «Брокери» и «Адміністратори» на заявки: просмотр и изменение, без удаления."""
+"""Lead rights of the groups «Брокери» and «Адміністратори»: view and change, no deletion."""
 from django.db import migrations
 
 BROKERS = 'Брокери'
-ADMINS = 'Адміністратори'  # модераторам права на заявки не выдаются
+ADMINS = 'Адміністратори'  # moderators do not get lead rights
 CODENAMES = ['view_lead', 'change_lead', 'view_leadstatuschange']
 
 

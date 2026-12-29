@@ -471,9 +471,9 @@ class LinkCommandTests(CleanCacheTestCase):
             make_user(ALICE.upper())
 
     def test_bad_format_and_unknown_user(self):
-        with self.assertRaisesMessage(CommandError, 'Формат'):
+        with self.assertRaisesMessage(CommandError, 'Format'):
             call_command('link_oidc_user', 'no-separator', stdout=mock.Mock())
-        with self.assertRaisesMessage(CommandError, 'Нет пользователя'):
+        with self.assertRaisesMessage(CommandError, 'No user'):
             call_command('link_oidc_user', f'nobody@example.test={SUB}', stdout=mock.Mock())
 
 

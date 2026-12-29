@@ -16,12 +16,12 @@ RETRY="${BACKUP_RETRY_SECONDS:-1800}"
 time_of_day="${BACKUP_TIME:-03:30}"
 case "$time_of_day" in
     [0-1][0-9]:[0-5][0-9] | 2[0-3]:[0-5][0-9] | off) ;;
-    *) log "ОШИБКА: BACKUP_TIME='$time_of_day' - нужен формат ЧЧ:ММ (00:00-23:59) или off"; exit 2 ;;
+    *) log "ERROR: BACKUP_TIME='$time_of_day' - format HH:MM (00:00-23:59) or off is required"; exit 2 ;;
 esac
 
 started=$(date +%s)
 touch /tmp/backup_started
-trap 'log "получен сигнал остановки"; exit 0' TERM INT
+trap 'log "stop signal received"; exit 0' TERM INT
 
 pause() {
     sleep "$1" &
@@ -29,7 +29,7 @@ pause() {
 }
 
 if [ "$time_of_day" = off ]; then
-    log "BACKUP_TIME=off: бэкапы по расписанию выключены"
+    log "BACKUP_TIME=off: scheduled backups are disabled"
     while :; do pause 3600; done
 fi
 
@@ -55,25 +55,25 @@ next_try=0
 run_backup() {
     # A failed backup must not break the loop: it is retried later, and healthcheck turns unhealthy meanwhile.
     if "$BACKUP_SCRIPT"; then
-        log "бэкап завершён успешно"
+        log "backup completed successfully"
         next_try=0
     else
         next_try=$(($(date +%s) + RETRY))
-        log "ОШИБКА: бэкап завершился с ошибкой (см. строки выше), повтор через $RETRY с"
+        log "ERROR: backup failed (see the lines above), retry in $RETRY s"
     fi
 }
 
 if [ "${BACKUP_ON_START:-false}" = "true" ]; then
-    log "BACKUP_ON_START=true: бэкап сразу при старте"
+    log "BACKUP_ON_START=true: backup right at start"
     run_backup
 fi
 
-log "бэкап ежедневно в $time_of_day (${TZ:-UTC})"
+log "backup daily at $time_of_day (${TZ:-UTC})"
 while :; do
     now=$(date +%s)
     window=$(last_window "$now")
     if [ "$(last_success)" -lt "$window" ] && [ "$now" -ge "$next_try" ]; then
-        log "нет успешного бэкапа после $(date -d "@$window" '+%Y-%m-%d %H:%M'): запускаю"
+        log "no successful backup since $(date -d "@$window" '+%Y-%m-%d %H:%M'): starting"
         run_backup
     fi
     pause "$TICK"

@@ -248,10 +248,10 @@ class TestCommands(CleanCacheTestCase):
 
     def test_import_is_idempotent_and_dry_run_writes_nothing(self):
         path = self.catalog_file('c.csv', 'make,model,make_aliases,model_aliases\nVolkswagen,Golf,VW|Фольксваген,Гольф\n')
-        self.assertIn('Нових марок: 1, моделей: 1 (dry-run', self.run_command('import_vehicle_catalog', f'--file={path}', '--dry-run'))
+        self.assertIn('New makes: 1, models: 1 (dry-run', self.run_command('import_vehicle_catalog', f'--file={path}', '--dry-run'))
         self.assertFalse(VehicleMake.objects.exists())
         self.run_command('import_vehicle_catalog', f'--file={path}')
-        self.assertIn('Нових марок: 0, моделей: 0', self.run_command('import_vehicle_catalog', f'--file={path}'))
+        self.assertIn('New makes: 0, models: 0', self.run_command('import_vehicle_catalog', f'--file={path}'))
         make = resolve_make('фольксваген')
         self.assertEqual(resolve_model(make, 'гольф').name, 'Golf')
 
@@ -277,7 +277,7 @@ class TestCommands(CleanCacheTestCase):
         self.assertIsNone(unknown.make_ref)
         self.assertIn('Не розпізнано: «Zaz» «Lanos»', report)
         self.assertIn('Схожі написання: «Zaz», «zaz »', report)
-        self.assertIn('Зв\'язано оголошень: 0', self.run_command('link_listings_to_catalog'))
+        self.assertIn('Linked listings: 0', self.run_command('link_listings_to_catalog'))
 
     def test_data_migration_merges_spellings(self):
         import importlib

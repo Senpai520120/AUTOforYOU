@@ -1145,7 +1145,7 @@ class TestSeedStartupSafety(CleanCacheTestCase):
         after = self._counts()
         self.assertEqual(after['AuctionFixedFee'], before['AuctionFixedFee'] - 1)
         self.assertEqual(after['AuctionFeeTier'], before['AuctionFeeTier'] + 1)
-        self.assertIn('пропущено', out)
+        self.assertIn('skipped', out)
 
     def test_e2_empty_fills_all_tables(self):
         self._seed()
@@ -1169,7 +1169,7 @@ class TestSeedStartupSafety(CleanCacheTestCase):
         out = self._seed('--force')
         self.assertTrue(UsLandRoute.objects.filter(auction_location='general', us_port='houston').exists())
         self.assertEqual(self._counts()['UsLandRoute'], before['UsLandRoute'] + 1)
-        self.assertIn('создано', out)
+        self.assertIn('created', out)
 
     def test_e2_force_with_closed_and_new_rate_no_error(self):
         from datetime import date, timedelta

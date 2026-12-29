@@ -6,13 +6,13 @@ from django.db import migrations, models
 
 
 def fix_self_declared_dealers(apps, schema_editor):
-    """8.6 (D1.1): «дилер» у объявлений неверифицированных владельцев -> «приватна особа»."""
+    """8.6 (D1.1): «дилер» (dealer) on listings of unverified owners -> «приватна особа» (private person)."""
     LocalListing = apps.get_model('local_listings', 'LocalListing')
     LocalListing.objects.filter(seller_type='dealer', owner__is_verified_dealer=False).update(seller_type='private')
 
 
 def noop(apps, schema_editor):
-    pass  # прежнее самоназвание не восстанавливается: оно было неверным
+    pass  # the former self-name is not restored: it was wrong
 
 
 class Migration(migrations.Migration):

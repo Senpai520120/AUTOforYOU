@@ -1,10 +1,11 @@
 """
-Сервісний шар для модерації місцевих оголошень.
+Service layer for moderation of local listings.
 
-Суттєві поля (редагування → ремодерація):
-  make_ref, model_ref (марка і модель з довідника), year, price, currency, description, customs_cleared, accident,
+Essential fields (editing → re-moderation):
+  make_ref, model_ref (make and model from the reference), year, price, currency, description,
+  customs_cleared, accident,
   import_origin, vin, auction_history_url, plate_number, was_taxi, owners_count, exchange_note
-Несуттєві (правка без ремодерації):
+Non-essential (editing without re-moderation):
   price_type, contact_phone, mileage_km, engine_cc, engine_power_hp, exchange, show_vin, show_plate,
   fuel_type, transmission, body_type, doors, condition, region, city
 
@@ -38,8 +39,8 @@ from .status import ListingActionError, Trigger, change_status, sources
 
 logger = logging.getLogger(__name__)
 
-# Поля, редагування яких повертає active-оголошення на pending (ремодерація)
-# currency - тоже: 15000 UAH -> 15000 USD меняет цену в ~40 раз (ревью 4.2).
+# Fields whose editing returns an active listing to pending (re-moderation)
+# currency too: 15000 UAH -> 15000 USD changes the price about 40 times (review 4.2).
 SUBSTANTIVE_FIELDS = frozenset({'make_ref', 'model_ref', 'year', 'price', 'currency', 'description',
                                 'customs_cleared', 'accident',
                                 # 4.11: a link or VIN swapped after approval must be looked at again
@@ -58,10 +59,10 @@ def _normalized(field, value):
 
 
 def is_substantive_change(instance: LocalListing, validated_data: dict) -> bool:
-    """Существенная правка - значение поля из SUBSTANTIVE_FIELDS реально изменилось (10-Q3).
+    """Substantive edit — the value of a field from SUBSTANTIVE_FIELDS really changed (10-Q3).
 
-    Сравниваются значения, а не наличие ключей: форма может прислать поле с тем же значением
-    (цена `15000` и `15000.00`, текст с пробелами по краям).
+    Values are compared, not the presence of keys: the form may send a field with the same value
+    (price `15000` and `15000.00`, text with spaces at the edges).
     """
     return bool(_substantive_changes(instance, validated_data))
 
@@ -120,13 +121,13 @@ def listing_version(listing: LocalListing) -> str:
 
 
 def _lock_unchanged(listing: LocalListing):
-    """Строка под блокировкой; None, если статус изменился с момента выборки (гонка с block_user, ревью 1.13)."""
+    """The row under lock; None if the status changed since the selection (race with block_user, review 1.13)."""
     fresh = LocalListing.objects.select_for_update(of=('self',)).select_related('owner').get(pk=listing.pk)
     return None if fresh.status != listing.status else fresh
 
 
 class ListingNotReadyError(ValueError):
-    """8.4: объявление нельзя одобрить (например, фото меньше LOCAL_LISTING_MIN_PHOTOS)."""
+    """8.4: the listing cannot be approved (for example, fewer photos than LOCAL_LISTING_MIN_PHOTOS)."""
 
 
 def min_photos() -> int:
@@ -207,10 +208,10 @@ def check_ready_for_approval(listing: LocalListing) -> None:
 
 
 def approve_listing(listing: LocalListing, admin_user, request=None, seen_versions=()) -> LocalListing:
-    """Перевести оголошення в active + зафіксувати модератора + журнал аудиту + повідомити власника.
+    """Move the listing to active + record the moderator + audit log + notify the owner.
 
-    Ничего не делает, если статус изменился параллельно или владелец заблокирован.
-    8.4: фото меньше LOCAL_LISTING_MIN_PHOTOS - ListingNotReadyError, статус не меняется.
+    Does nothing if the status changed in parallel or the owner is blocked.
+    8.4: fewer photos than LOCAL_LISTING_MIN_PHOTOS - ListingNotReadyError, the status does not change.
     ``seen_versions``: listing_version() of the pages the moderator has seen; any other than the current one -
     ListingChangedError.
     """
@@ -253,9 +254,9 @@ def approve_listing(listing: LocalListing, admin_user, request=None, seen_versio
 
 
 def reject_listing(listing: LocalListing, admin_user, reason: str = '', request=None) -> LocalListing:
-    """Відхилити оголошення, зберегти причину, журнал аудиту, повідомити власника.
+    """Reject the listing, save the reason, audit log, notify the owner.
 
-    Ничего не делает, если статус изменился параллельно.
+    Does nothing if the status changed in parallel.
     """
     from reports.services import close_listing_reports
 
@@ -279,15 +280,15 @@ def reject_listing(listing: LocalListing, admin_user, reason: str = '', request=
     return listing
 
 
-# ─── Настройки жизненного цикла (4.3a) ───────────────────────────────────────
+# ─── Lifecycle settings (4.3a) ───────────────────────────────────────────────
 
 def expiry_days() -> int:
-    """Срок жизни от одобрения и срок одного продления, дней (LOCAL_LISTING_EXPIRY_DAYS)."""
+    """Lifetime from approval and the length of one renewal, in days (LOCAL_LISTING_EXPIRY_DAYS)."""
     return max(1, int(settings.LOCAL_LISTING_EXPIRY_DAYS))
 
 
 def free_renewals_limit() -> int:
-    """Сколько раз можно продлить бесплатно; 0 - без лимита (LISTING_FREE_RENEWALS)."""
+    """How many times it can be renewed for free; 0 — no limit (LISTING_FREE_RENEWALS)."""
     return max(0, int(settings.LISTING_FREE_RENEWALS))
 
 
@@ -298,7 +299,10 @@ def _site_value(field: str, default):
 
 
 def expiry_warn_days() -> int:
-    """За сколько дней до конца напоминать и с какого момента разрешено ручное продление active (админка)."""
+    """
+    How many days before the end to remind, and from which moment manual renewal of active is allowed
+    (admin).
+"""
     return max(0, int(_site_value('listing_expiry_warn_days', settings.LOCAL_LISTING_EXPIRY_WARN_DAYS)))
 
 
@@ -307,7 +311,7 @@ def remind_on_expiry_day() -> bool:
 
 
 def sold_noindex_days() -> int:
-    """Через сколько дней после sold_at страница «Продано» получает noindex (F6)."""
+    """How many days after sold_at the «Продано» page gets noindex (F6)."""
     return max(0, int(_site_value('listing_sold_noindex_days', settings.LOCAL_LISTING_SOLD_NOINDEX_DAYS)))
 
 
@@ -318,7 +322,7 @@ def is_sold_noindex(listing: LocalListing, now=None, days: int | None = None) ->
     return listing.sold_at + timedelta(days=days) <= (now or timezone.now())
 
 
-# ─── Продление, удаление, возврат из hidden, ремодерация (4.3a) ───────────────
+# ─── Renewal, deletion, return from hidden, re-moderation (4.3a) ─────────────
 
 BLOCKED_BY_MODERATOR_TEXT = 'Оголошення заблоковано модератором'
 RENEWALS_EXHAUSTED_TEXT = 'Безкоштовні продовження вичерпано'
@@ -326,7 +330,8 @@ RENEW_NOT_AVAILABLE_TEXT = 'Продовження поки недоступне
 RENEW_WRONG_STATUS_TEXT = 'Продовжити можна лише активне оголошення, що скоро закінчується, або завершене.'
 EXPIRED_TEXT = 'Термін дії закінчився, продовжте оголошення'
 
-# Правка этих статусов возвращает объявление на модерацию (B1): hidden тоже, иначе «hidden → active» обходит её.
+# Editing these statuses returns the listing to moderation (B1): hidden too, otherwise «hidden → active»
+# bypasses it.
 REMODERATED_STATUSES = sources(Trigger.CONTENT_CHANGE)
 
 
@@ -372,7 +377,10 @@ def _expires_soon(listing: LocalListing, now, warn_days: int | None = None) -> b
 
 
 def can_renew(listing: LocalListing, warn_days: int | None = None) -> bool:
-    """Whether to offer «Продовжити»/«Відновити»: the status, term and limit rules of ``renew_listing_free``."""
+    """
+    Whether to offer «Продовжити»/«Відновити» (Continue/Restore): the status, term and limit rules of
+    ``renew_listing_free``.
+"""
     if listing.status in (LocalListing.Status.ACTIVE, LocalListing.Status.HIDDEN):
         if not _expires_soon(listing, timezone.now(), warn_days):
             return False
@@ -383,13 +391,15 @@ def can_renew(listing: LocalListing, warn_days: int | None = None) -> bool:
 
 
 def renew_listing_free(listing: LocalListing, actor=None) -> LocalListing:
-    """Бесплатное продление владельцем (Q9, 05-Q6).
+    """Free renewal by the owner (Q9, 05-Q6).
 
-    Разрешено для expired (архив, «Відновити») и для active/hidden, у которых до конца срока не больше
-    ``expiry_warn_days``. blocked - 403, остальные статусы - 400. Лимит ``LISTING_FREE_RENEWALS`` (0 = без лимита).
-    expired -> active: к этому статусу объявление не доходит после существенной правки (она переводит в pending),
-    а pending/rejected продлевать нельзя вовсе, поэтому модерацию продление не обходит.
-    An expired ad takes a place in the limit of active ads again. If its VIN is on another active ad by now, it goes
+    Allowed for expired (archive, «Відновити») and for active/hidden ones whose term has no more than
+    ``expiry_warn_days`` left. blocked — 403, other statuses — 400. The limit ``LISTING_FREE_RENEWALS`` (0
+    = no limit).
+    expired -> active: a listing does not reach this status after a substantive edit (it moves to pending),
+    and pending/rejected cannot be renewed at all, so renewal does not bypass moderation.
+    An expired ad takes a place in the limit of active ads again. If its VIN is on another active ad by
+    now, it goes
     to pending: the moderator decides which one is public (4.11, the same as for hidden -> active).
     """
     with transaction.atomic():
@@ -431,7 +441,7 @@ def renew_listing_free(listing: LocalListing, actor=None) -> LocalListing:
 
 
 def soft_delete_listing(listing: LocalListing, actor=None) -> LocalListing:
-    """Мягкое удаление владельцем (05-S5): сделки, отзывы, жалобы, диалоги и платежи остаются."""
+    """Soft deletion by the owner (05-S5): deals, reviews, complaints, dialogs and payments remain."""
     with transaction.atomic():
         fresh = LocalListing.objects.select_for_update().get(pk=listing.pk)
         if fresh.status != LocalListing.Status.DELETED:
@@ -443,11 +453,15 @@ def soft_delete_listing(listing: LocalListing, actor=None) -> LocalListing:
 def send_back_to_moderation(
     listing: LocalListing, *, trigger: str = Trigger.CONTENT_CHANGE, actor=None, reason: str = '',
 ) -> bool:
-    """Существенная правка контента не-финального объявления: статус pending, отметка модерации снимается.
+    """Substantive edit of the content of a non-final listing: the status becomes pending, the moderation mark
+is removed.
 
-    ``moderated_at`` пуст ⇔ текущий контент не одобрен; от этого зависит возврат hidden -> active (05-Q7, B11).
-    Возвращает True, если статус изменён. Фото в rejected не трогаются: оно и так уйдёт на модерацию правкой.
-    When the owner has no free place, a hidden ad stays hidden without the approval mark (it is moderated when it is
+    ``moderated_at`` is empty ⇔ the current content is not approved; the return hidden -> active depends
+    on it (05-Q7, B11).
+    Returns True if the status changed. Photos in rejected are not touched: the edit sends them to
+    moderation anyway.
+    When the owner has no free place, a hidden ad stays hidden without the approval mark (it is moderated
+    when it is
     shown again); any other one is refused with ``ListingActionError``.
     """
     if listing.status not in REMODERATED_STATUSES:
@@ -476,7 +490,10 @@ def notify_pending(listing: LocalListing) -> None:
 def mark_sold(
     listing: LocalListing, channel: str = '', where: SoldWhereOption | None = None, *, actor=None,
 ) -> LocalListing:
-    """A confirmed deal: sold + sold_at (F6); канал и ответ опроса «Де продали?» (G4.3). Saves the ad."""
+    """
+    A confirmed deal: sold + sold_at (F6); the channel and the answer to the «Де продали?» poll (G4.3).
+    Saves the ad.
+"""
     if listing.sold_at is None:
         listing.sold_at = timezone.now()
     if channel:
@@ -489,7 +506,7 @@ def mark_sold(
     return listing
 
 
-# ─── Блокировка (G1.3) ───────────────────────────────────────────────────────
+# ─── Blocking (G1.3) ─────────────────────────────────────────────────────────
 
 BLOCKABLE_STATUSES = sources(Trigger.BLOCK)
 MODERATE_PERM = 'local_listings.moderate_locallisting'
@@ -500,11 +517,13 @@ def _can_moderate(user) -> bool:
 
 
 def block_listing(listing: LocalListing, by, reason: str, source: str, request=None) -> LocalListing:
-    """Заблокировать объявление (отдельно от hidden владельца), с записью в журнал аудита в той же транзакции.
+    """Block the listing (separately from the owner's hidden), with an audit log entry in the same transaction.
 
-    Право проверяется здесь (``moderate_locallisting`` или superuser), чтобы админка, жалоба (4.5b) и
-    бан пользователя шли одним путём. Исключение - ``source='user_ban'``: его вызывает только
-    ``users.services.block_user``, где права актёра уже проверены. Причина обязательна (до 500 символов).
+    The right is checked here (``moderate_locallisting`` or superuser), so that the admin, a complaint
+    (4.5b) and
+    a user ban go the same way. The exception is ``source='user_ban'``: only ``users.services.block_user``
+    calls it,
+    where the actor's rights are already checked. The reason is mandatory (up to 500 characters).
 
     A block by a moderator or a complaint is a decision about the ad and closes its open complaints; a ban of
     the owner is not. On an ad blocked by a ban such a decision takes the block over, so an unban keeps it.
@@ -567,7 +586,7 @@ def _unblock(listing: LocalListing, by, request=None, *, ban_ended: bool = False
         if restored == LocalListing.Status.ACTIVE and fresh.moderated_at is None:
             restored = LocalListing.Status.PENDING  # defense in depth: unapproved content never returns to the catalog
         if restored == LocalListing.Status.ACTIVE and fresh.expires_at is not None and fresh.expires_at <= timezone.now():
-            restored = LocalListing.Status.EXPIRED  # срок вышел, пока было заблокировано: в архив, не в каталог
+            restored = LocalListing.Status.EXPIRED  # the term ran out while it was blocked: to the archive, not to the catalog
         if restored == LocalListing.Status.ACTIVE and fresh.vin:
             lock_vin(fresh.vin)
             if active_ad_with_vin(fresh.vin, fresh.pk):
@@ -598,7 +617,10 @@ def _unblock(listing: LocalListing, by, request=None, *, ban_ended: bool = False
 
 
 def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
-    """Снять блокировку: только модератор/superuser (проверка в сервисе); статус возвращается из ``status_before_block``."""
+    """
+    Lift the block: only a moderator/superuser (checked in the service); the status is restored from
+    ``status_before_block``.
+"""
     from reports.services import close_listing_reports
 
     if not _can_moderate(by):
@@ -612,7 +634,7 @@ def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
 
 
 def block_listings_of_user(user, by, reason: str, request=None) -> int:
-    """Бан пользователя: его active и pending объявления -> blocked (source=user_ban). Возвращает число."""
+    """User ban: his active and pending listings -> blocked (source=user_ban). Returns the number."""
     count = 0
     for listing in LocalListing.objects.filter(
         owner=user, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
@@ -623,7 +645,7 @@ def block_listings_of_user(user, by, reason: str, request=None) -> int:
 
 
 def unblock_listings_of_user(user, by, request=None) -> int:
-    """Разбан: возвращаются только блокировки ``user_ban`` (модераторские и по жалобе остаются)."""
+    """Unban: only ``user_ban`` blocks are restored (moderator and complaint blocks stay)."""
     count = 0
     # by VIN: each ad takes its VIN lock until the unban commits, and one order for everybody avoids a deadlock
     for listing in LocalListing.objects.filter(
@@ -635,7 +657,7 @@ def unblock_listings_of_user(user, by, request=None) -> int:
 
 
 def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') -> None:
-    """Email + Telegram-сповіщення власника (Telegram-механізм з промту 11)."""
+    """Email + Telegram notification to the owner (the Telegram mechanism from prompt 11)."""
     user = listing.owner
     title = f'{listing.make} {listing.model} {listing.year}'
 
@@ -666,7 +688,7 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
     else:
         send_email(user.email, subject, body)
 
-    # In-app сповіщення
+    # In-app notification
     try:
         from notifications.models import Notification as NotifModel
         from notifications.services import create_notification
@@ -675,7 +697,7 @@ def _notify_owner(listing: LocalListing, *, approved: bool, reason: str = '') ->
     except Exception:
         logger.exception('in-app owner notification failed: listing=%s', listing.pk)
 
-    # Telegram-сповіщення (реального токена може не бути — send_notification no-op)
+    # Telegram notification (the real token may be absent — send_notification is a no-op)
     try:
         from integrations.tasks import send_notification
         send_notification.delay(user.pk, tg_text, **({'group': MY_ADS, 'listing_id': listing.pk} if approved else {}))
@@ -687,10 +709,13 @@ def _listing_url(listing: LocalListing) -> str:
     return site_url(f'/local/{listing.pk}')
 
 
-# ─── Журнал показов телефона (4.5a, 05-S6) ───────────────────────────────────
+# ─── Phone view log (4.5a, 05-S6) ────────────────────────────────────────────
 
 def _mask_email(email: str) -> str:
-    """ivan.petrenko@gmail.com -> iv…@gmail.com: модератору хватает для узнавания, полный адрес - в админке."""
+    """
+    ivan.petrenko@gmail.com -> iv…@gmail.com: enough for a moderator to recognize; the full address is in
+    the admin.
+"""
     local, _, domain = (email or '').partition('@')
     if not domain:
         return '…'
@@ -698,7 +723,10 @@ def _mask_email(email: str) -> str:
 
 
 def moderator_ids() -> list[int]:
-    """Получатели сигналов модерации: активные с правом moderate_locallisting (группа или лично) и superuser."""
+    """
+    Recipients of the moderation signals: active users with the moderate_locallisting right (by group or
+    personally) and superusers.
+"""
     from django.contrib.auth import get_user_model
     from django.contrib.auth.models import Permission
 
@@ -713,9 +741,11 @@ def moderator_ids() -> list[int]:
 
 
 def record_contact_view(listing: LocalListing, *, user=None, ip_hash: str = '') -> None:
-    """Записать показ и проверить порог аномалии. Пользователь: повтор того же объявления за час - без записи.
+    """Record a view and check the anomaly threshold. User: a repeat of the same listing within an hour — not
+recorded.
 
-    Гость: запись на каждый показ (is_guest=True, только хэш IP). Номер, user-agent и IP не пишутся.
+    Guest: recorded for each view (is_guest=True, only the IP hash). The number, user agent and IP are not
+    written.
     """
     from datetime import timedelta
 
@@ -746,7 +776,7 @@ def record_contact_view(listing: LocalListing, *, user=None, ip_hash: str = '') 
 
 
 def alert_contact_anomaly(*, user, ip_hash: str, count: int, link: str = '') -> None:
-    """Одно in-app уведомление модераторам в сутки на пользователя/хэш (cache.add - атомарная отметка)."""
+    """One in-app notification to moderators per day per user/hash (cache.add — an atomic mark)."""
     from django.core.cache import cache
 
     from notifications.services import notify
@@ -765,10 +795,10 @@ def alert_contact_anomaly(*, user, ip_hash: str, count: int, link: str = '') -> 
         notify(moderator_id, 'contact_anomaly', {'who': who, 'count': count}, link, telegram=False)
 
 
-# ─── История цены (8.6, D5.1) ────────────────────────────────────────────────
+# ─── Price history (8.6, D5.1) ───────────────────────────────────────────────
 
 def record_price_change(listing: LocalListing) -> bool:
-    """Записать цену, если она отличается от последней записи (сравнение Decimal и валюты). True - записано.
+    """Record the price if it differs from the last record (comparison of Decimal and currency). True — recorded.
 
     On an active ad (a moderator's edit in the admin) the price is visible at once, so it is published here.
     """
@@ -850,8 +880,9 @@ def is_price_reduced(listing: LocalListing, history: list, now=None) -> bool:
     return (lowest - last.price) * 100 >= lowest * int(settings.LOCAL_LISTING_PRICE_DROP_MIN_PERCENT)
 
 
-# 10.30: фото закрытых объявлений. Ссылка на /media/local_listings/... работает по UUID без авторизации,
-# поэтому у rejected и sold файлы не должны лежать вечно. Hidden/expired не трогаем: владелец может вернуть их.
+# 10.30: photos of closed listings. The /media/local_listings/... link works by UUID without authorization,
+# so the files of rejected and sold listings must not stay forever. We do not touch hidden/expired: the
+# owner can bring them back.
 PURGE_PHOTO_STATUSES = (LocalListing.Status.REJECTED, LocalListing.Status.SOLD)
 
 
@@ -861,7 +892,7 @@ def photo_purge_days() -> int:
 
 
 def listings_due_for_photo_purge(now=None):
-    """Объявления rejected/sold, закрытые (updated_at) не позже N дней назад и ещё с фото."""
+    """Rejected/sold listings closed (updated_at) no later than N days ago that still have photos."""
     from datetime import timedelta
     border = (now or timezone.now()) - timedelta(days=photo_purge_days())
     return LocalListing.objects.filter(
@@ -870,9 +901,10 @@ def listings_due_for_photo_purge(now=None):
 
 
 def purge_listing_photos(listing: LocalListing) -> int:
-    """Удалить фото объявления (записи; файлы и миниатюры уйдут сигналом post_delete после коммита).
+    """Delete the listing's photos (records; the files and thumbnails go by the post_delete signal after the
+commit).
 
-    Только для rejected/sold: иначе 0. Идемпотентно. Возвращает число удалённых фото.
+    Only for rejected/sold: otherwise 0. Idempotent. Returns the number of deleted photos.
     """
     if listing.status not in PURGE_PHOTO_STATUSES:
         return 0

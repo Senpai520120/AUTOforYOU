@@ -84,7 +84,7 @@ class ImportCheckView(_ImportView):
 
 
 class ImportCreateView(_ImportView):
-    @extend_schema(tags=['local'], summary='Створити чернетки з CSV (лише рядки без помилок)',
+    @extend_schema(tags=['local'], summary='Create drafts from a CSV (only the rows without errors)',
                    request=ImportCreateSerializer, responses=ImportResultSerializer)
     def post(self, request):
         return self.import_file(request, ImportCreateSerializer, dry_run=False)
@@ -93,7 +93,7 @@ class ImportCreateView(_ImportView):
 class ImportTemplateView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsVerifiedDealer]
 
-    @extend_schema(tags=['local'], summary='Шаблон CSV для завантаження оголошень',
+    @extend_schema(tags=['local'], summary='CSV template for uploading ads',
                    responses={(200, 'text/csv'): OpenApiTypes.STR})
     def get(self, request):
         response = HttpResponse(template_csv(), content_type='text/csv; charset=utf-8')

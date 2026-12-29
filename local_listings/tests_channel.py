@@ -1,4 +1,7 @@
-"""Пилот Telegram-каналов (задача 9.57): поле source_channel - формат, нормализация, публичная отдача, права записи."""
+"""
+    Telegram channel pilot (task 9.57): the source_channel field — format, normalization, public output,
+    write rights.
+"""
 from django.contrib.admin.sites import site as admin_site
 from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
@@ -44,7 +47,7 @@ class ChannelValidationTests(TestCase):
                 self.assertIn('source_channel', ctx.exception.message_dict)
 
     def test_validator_rejects_trailing_newline(self):
-        # `$` в Python-regex пропускает завершающий перевод строки; формат обязан его отвергать.
+        # `$` in a Python regex lets a trailing newline through; the format must reject it.
         from local_listings.models import validate_telegram_channel
         with self.assertRaises(ValidationError):
             validate_telegram_channel('afy_news' + chr(10))

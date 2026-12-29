@@ -1,4 +1,4 @@
-"""Кабинет брокера (задача 2.4): права, фильтры, статусы, take, источник, число запросов."""
+"""Broker cabinet (task 2.4): rights, filters, statuses, take, source, number of queries."""
 from decimal import Decimal
 
 from django.db import connection
@@ -138,7 +138,7 @@ class ListFilterTests(BrokerBase):
             with self.subTest(q=q):
                 r = self.bc.get(LIST, {'search': q})
                 self.assertEqual([x['id'] for x in r.data['results']], [lead.pk])
-        # регістр кирилиці залежить від СУБД (SQLite icontains — лише ASCII), тому перевіряємо відсутність підрядка
+        # Cyrillic case depends on the DBMS (SQLite icontains is ASCII-only), so we check that the substring is absent
         self.assertEqual(self.bc.get(LIST, {'search': 'Петренко'}).data['count'], 0)
         self.assertEqual(self.bc.get(LIST, {'search': 'Коваль'}).data['count'], 1)
 
@@ -424,7 +424,7 @@ class OwnershipTests(BrokerBase):
     def test_partner_status_journaled(self):
         lead = self.lead()
         self.bc.post(partner_url(lead.pk), {'partner_status': 'thinking'}, format='json')
-        self.bc.post(partner_url(lead.pk), {'partner_status': 'thinking'}, format='json')  # без изменения
+        self.bc.post(partner_url(lead.pk), {'partner_status': 'thinking'}, format='json')  # without change
         self.bc.post(partner_url(lead.pk), {'partner_status': 'deposit'}, format='json')
         entries = list(LeadStatusChange.objects.filter(lead=lead).order_by('pk'))[1:]
         self.assertEqual([e.note for e in entries], ['partner: — → thinking', 'partner: thinking → deposit'])

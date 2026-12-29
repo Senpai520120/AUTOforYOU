@@ -43,7 +43,7 @@ TOO_FEW_MODELS_ERROR = ('Замало моделей для сторінки: {c
 
 
 class ModelLandingPage(models.Model):
-    """SEO-сторінка «Пригон [модель] з США». Вхідні дані розрахунку та тексти веде власник в адмінці."""
+    """SEO page «Пригон [модель] з США». Input data and texts are kept by the owner in the admin."""
 
     slug = models.CharField('Slug', max_length=100, unique=True, validators=[SLUG_VALIDATOR],
                             help_text='Латиницею, адреса: /prigon/<slug>. Після публікації не змінюйте.')
@@ -54,7 +54,7 @@ class ModelLandingPage(models.Model):
     year_to = models.PositiveSmallIntegerField('Роки випуску: до', null=True, blank=True,
                                                validators=[MinValueValidator(1900), MaxValueValidator(2100)])
 
-    # Типові входи розрахунку (ті самі поля й довідники, що у калькулятора).
+    # Typical calculation inputs (the same fields and reference data as the calculator).
     calc_year = models.PositiveSmallIntegerField(
         'Рік авто для розрахунку', null=True, blank=True,
         validators=[MinValueValidator(1900), MaxValueValidator(2100)],
@@ -79,7 +79,7 @@ class ModelLandingPage(models.Model):
     us_port = models.CharField('Порт США', max_length=50, blank=True)
     eu_port = models.CharField('Порт ЄС', max_length=20, blank=True)
 
-    # Тексти.
+    # Texts.
     h1 = models.CharField('Заголовок H1', max_length=200, blank=True,
                           help_text='Порожньо - «Пригон <марка модель> з США - ціна під ключ».')
     intro = models.TextField('Вступ', blank=True)
@@ -125,7 +125,10 @@ class ModelLandingPage(models.Model):
         return bool(self.pk) and ModelLandingPage.objects.filter(pk=self.pk, is_published=True).exists()
 
     def publication_error(self, *, check_text: bool = True) -> str | None:
-        """Единственное место условий публикации: позначка, расчёт, порог текста (его - только при переходе)."""
+        """
+    The only place for the publication conditions: the mark, the calculation, the text threshold (checked
+    only on transition).
+"""
         from .services import can_publish, text_length_error
         if self.has_draft_marker():
             return DRAFT_MARKER_ERROR
@@ -150,7 +153,7 @@ class ModelLandingPage(models.Model):
 
 
 class LandingSettings(models.Model):
-    """Singleton (pk=1): рекомендована межа опублікованих сторінок. Підняти до 50 - правка поля."""
+    """Singleton (pk=1): the recommended limit of published pages. Raise it to 50 — a field edit."""
 
     max_published = models.PositiveSmallIntegerField(
         'Рекомендована максимальна кількість опублікованих сторінок', default=30,
@@ -189,7 +192,10 @@ class LandingSettings(models.Model):
 
 
 class LandingFaqItem(_PublishableText):
-    """Питання-відповідь про конкретну модель. Показується на сторінці, лише якщо активне й без чернеткової позначки."""
+    """
+    Question and answer about a specific model. Shown on the page only if it is active and has no draft
+    mark.
+"""
 
     text_fields = ('question', 'answer')
 

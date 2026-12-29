@@ -7,4 +7,4 @@ class LocalListingsConfig(AppConfig):
     verbose_name = 'Місцеві оголошення'
 
     def ready(self):
-        from . import signals  # noqa: F401  8.4: удаление файлов фото
+        from . import signals  # noqa: F401  8.4: deleting photo files

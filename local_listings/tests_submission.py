@@ -1,4 +1,7 @@
-"""Задача 8.5 (бэкенд): длина описания, антиспам (email, границы слов), лимит подачи, «не в розшуку»."""
+"""
+    Task 8.5 (backend): description length, anti-spam (email, word boundaries), submission limit, «не в
+    розшуку».
+"""
 from unittest import mock
 
 from django.core.cache import cache
@@ -77,7 +80,7 @@ class TestAntispam(Base):
         for text, kind in caught.items():
             with self.subTest(text=text):
                 self.assertIn(kind, detect_contacts(text))
-        self.assertNotIn('url', detect_contacts('ivan@mail.ua'))  # email не дублируется ссылкой
+        self.assertNotIn('url', detect_contacts('ivan@mail.ua'))  # the email is not duplicated as a link
         clean = [
             'потужний мотор, 2.0 TDI', 'ватсапп-група не потрібна', 'Рік 2015, пробіг 180000 км, ціна 8500',
             'обʼєм 1998 см3', 'телеграмний стиль не про нас', 'stg: нормальний стан',
@@ -154,9 +157,9 @@ class TestCreateThrottle(Base):
             self.assertEqual(resp.status_code, 429)
             self.assertEqual(resp.json()['detail'], 'Забагато нових оголошень. Спробуйте пізніше')
             self.assertIn('Retry-After', resp)
-            self.assertEqual(APIClient().get(URL).status_code, 200)  # каталог не ограничен
+            self.assertEqual(APIClient().get(URL).status_code, 200)  # the catalog is not limited
             other = auth_client(make_user())
-            self.assertEqual(self.post(client=other).status_code, 201)  # лимит на пользователя
+            self.assertEqual(self.post(client=other).status_code, 201)  # limit per user
 
     @override_settings(LOCAL_LISTING_MAX_ACTIVE=0)
     def test_daily_limit(self):

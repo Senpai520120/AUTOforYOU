@@ -30,7 +30,7 @@ class Command(BaseCommand):
         try:
             info_before = await bot.get_webhook_info()
             if info_before.url:
-                self.stdout.write(f'Current webhook:{info_before.url}')
+                self.stdout.write(f'Current webhook: {info_before.url}')
             else:
                 self.stdout.write('Webhook was not set.')
 
@@ -43,7 +43,7 @@ class Command(BaseCommand):
                 )
             else:
                 self.stdout.write(
-                    self.style.WARNING(f'WARNING: webhook is still active:{info_after.url}')
+                    self.style.WARNING(f'WARNING: webhook is still active: {info_after.url}')
                 )
         finally:
             await bot.session.close()

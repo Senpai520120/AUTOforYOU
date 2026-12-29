@@ -1,8 +1,10 @@
-"""Публичные идентификаторы веб-аналитики из .env (задача 3.5).
+"""Public identifiers of web analytics from .env (task 3.5).
 
-ID счётчиков публичны по природе (они видны в коде любой страницы), секретов здесь нет.
-Значение, не прошедшее проверку формата, считается незаданным: провайдер выключен, ничего не вставляется
-на страницу и не попадает в CSP. Тот же шаблон проверяет фронт (`frontend/lib/analytics/`) и nginx.
+Counter IDs are public by nature (they are visible in the code of any page), there are no secrets here.
+A value that fails the format check counts as not set: the provider is off, nothing is inserted
+into the page and nothing gets into CSP. The same pattern is checked by the frontend
+(`frontend/lib/analytics/`)
+and by nginx.
 """
 import re
 
@@ -26,7 +28,7 @@ def cloudflare_analytics_token() -> str:
 
 
 def public_analytics() -> dict:
-    """Только непустые и валидные ID. Пустой объект = аналитики нет."""
+    """Only non-empty and valid IDs. An empty object = no analytics."""
     out = {}
     if ga4_measurement_id():
         out['ga4_id'] = ga4_measurement_id()
@@ -36,7 +38,7 @@ def public_analytics() -> dict:
 
 
 def mask(value: str) -> str:
-    """G-ABCD123456 -> G-AB…56; для статуса интеграций (целиком ID не показываем)."""
+    """G-ABCD123456 -> G-AB…56; for the integration status (the whole ID is not shown)."""
     if len(value) <= 6:
         return '…'
     return f'{value[:4]}…{value[-2:]}'

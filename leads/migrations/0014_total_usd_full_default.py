@@ -3,8 +3,8 @@ import importlib
 import leads.models
 from django.db import migrations, models
 
-# Решение владельца 2026-11-20: брокеру — полная сумма «з розмитненням, орієнтовно» ({total_usd_full}).
-# Меняем только нетронутые дефолтные шаблоны (точное совпадение, без CRLF); правки админа не затираем.
+# Owner's decision 2026-11-20: the broker gets the full sum «з розмитненням, орієнтовно» ({total_usd_full}).
+# We change only untouched default templates (exact match, no CRLF); the admin's edits are not overwritten.
 OLD = 'Підсумок: ≈ ${total_usd} / {total_uah} грн'
 NEW = 'Підсумок: ≈ ${total_usd_full} (з розмитненням, орієнтовно) / {total_uah} грн'
 OLD_TG = '💵 ≈ ${total_usd} / {total_uah} грн'

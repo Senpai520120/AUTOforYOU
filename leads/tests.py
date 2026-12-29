@@ -511,7 +511,7 @@ class LeadAdminRightsTests(TestCase):
         c = self._client(admin_role)
         url = reverse('admin:leads_lead_change', args=[lead.pk])
         resp = c.post(url, self._form(lead, status='new'))
-        self.assertEqual(resp.status_code, 200)  # ошибка формы
+        self.assertEqual(resp.status_code, 200)  # form error
         lead.refresh_from_db()
         self.assertEqual(lead.status, 'rejected')
         resp = c.post(url, self._form(lead, status='new', reopen='on'))
@@ -532,7 +532,7 @@ class LeadAdminRightsTests(TestCase):
 
 
 class LeadConsentLogTests(TestCase):
-    """Журнал согласий (1.14): lead_processing + partner_transfer пишутся в create_lead."""
+    """Consent log (1.14): lead_processing + partner_transfer are written in create_lead."""
 
     @classmethod
     def setUpTestData(cls):
@@ -572,11 +572,12 @@ class LeadConsentLogTests(TestCase):
 
     def test_rollback_leaves_no_dangling_records(self):
         from users.models import ConsentRecord
-        # Падение ПОСЛЕ записи согласий: внешняя транзакция откатывает и заявку, и журнал.
+        # A failure AFTER the consent records are written: the outer transaction rolls back both the lead and the
+        # journal.
         with self.assertRaises(RuntimeError):
             with transaction.atomic():
                 create_lead(user=None, data=data())
-                self.assertEqual(ConsentRecord.objects.count(), 2)  # записи уже есть
+                self.assertEqual(ConsentRecord.objects.count(), 2)  # records already exist
                 raise RuntimeError('boom')
         self.assertEqual(Lead.objects.count(), 0)
         self.assertEqual(ConsentRecord.objects.count(), 0)
@@ -615,15 +616,18 @@ class LeadConsentLogTests(TestCase):
 
         from users.models import ConsentRecord
         lead = create_lead(user=None, data=data())
-        ConsentRecord._base_manager.all().delete()  # журнал неизменяем через обычный менеджер
+        ConsentRecord._base_manager.all().delete()  # the journal is immutable through the normal manager
         import_module('users.migrations.0014_backfill_lead_consents').backfill(apps, None)
         self.assertEqual(ConsentRecord.objects.filter(lead=lead).count(), 2)
         import_module('users.migrations.0014_backfill_lead_consents').backfill(apps, None)
-        self.assertEqual(ConsentRecord.objects.filter(lead=lead).count(), 2)  # идемпотентно
+        self.assertEqual(ConsentRecord.objects.filter(lead=lead).count(), 2)  # idempotent
 
 
 class AnonymizeUserLeadsTests(TestCase):
-    """1.8: обезличивание заявок при удалении аккаунта - только свои, public_id и партнёрские поля на месте."""
+    """
+    1.8: anonymization of leads on account deletion — only the user's own; public_id and partner fields
+    stay in place.
+"""
 
     def setUp(self):
         s = SiteSettings.load()

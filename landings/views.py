@@ -24,17 +24,18 @@ from .services import (
 class _PublicView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
-    # Публичный GET без ПДн и без записи в БД. Throttle выключен: SSR Next ходит с одного IP (как content/).
-    # Нагрузку держит кэш расчётов (landings.services, TTL CACHE_TTL); лимита запросов на этих адресах
-    # нет ни в Django, ни в nginx (limit_req стоит только на auth и admin/login).
+    # Public GET without personal data and without DB writes. Throttle is off: SSR Next calls from one IP (as
+    # content/).
+    # The calculation cache carries the load (landings.services, TTL CACHE_TTL); there is no request limit
+    # on these addresses in Django or nginx (limit_req is only on auth and admin/login).
     throttle_classes = []
 
 
 @extend_schema(
-    tags=['landings'], operation_id='landings_list', summary='Опубликованные страницы моделей',
-    description='Только страницы, у которых расчёт получается при активных ставках. Поля: slug, make, model, '
+    tags=['landings'], operation_id='landings_list', summary='Published model pages',
+    description='Only pages where the calculation works with active rates. Fields: slug, make, model, '
                 'total_usd, total_uah, is_estimate, is_demo, rates_valid_from, is_home_example, updated_at; '
-                '`intro` - вступный текст хаба из админки. Ничего не пишет в БД.',
+                '`intro` - the hub intro text from the admin. Writes nothing to the DB.',
     responses={200: inline_serializer('LandingListResponse', {
         'intro': serializers.CharField(), 'results': serializers.ListField()})},
 )
@@ -45,10 +46,10 @@ class LandingListView(_PublicView):
 
 
 @extend_schema(
-    tags=['landings'], operation_id='landings_detail', summary='Страница модели «Пригон з США» с расчётом',
-    description='Расчёт - чистая функция по ставкам из БД, `is_estimate: true`, суммы - Decimal-строки. '
-                '404, если страница не опубликована или расчёт не получается. Не создаёт Calculation.',
-    responses={200: LandingDetailSerializer, 404: OpenApiResponse(description='Нет страницы или расчёта')},
+    tags=['landings'], operation_id='landings_detail', summary='Model page «Пригон з США» with calculation',
+    description='Calculation is a pure function of the DB rates, `is_estimate: true`, amounts as Decimal strings. '
+                '404 if the page is not published or the calculation fails. Does not create a Calculation.',
+    responses={200: LandingDetailSerializer, 404: OpenApiResponse(description='No page or calculation')},
 )
 class LandingDetailView(_PublicView):
     def get(self, request, slug):
@@ -59,8 +60,8 @@ class LandingDetailView(_PublicView):
 
 
 @extend_schema(
-    tags=['landings'], operation_id='landings_selections_list', summary='Подборки моделей (бюджет, электро)',
-    description='Только опубликованные подборки, где сейчас достаточно моделей с расчётом.',
+    tags=['landings'], operation_id='landings_selections_list', summary='Model collections (budget, electric)',
+    description='Only published collections where enough models currently have a calculation.',
     responses={200: inline_serializer('LandingSelectionListResponse', {'results': serializers.ListField()})},
 )
 class SelectionListView(_PublicView):
@@ -69,8 +70,8 @@ class SelectionListView(_PublicView):
 
 
 @extend_schema(
-    tags=['landings'], operation_id='landings_selections_detail', summary='Подборка с моделями',
-    responses={200: SelectionDetailSerializer, 404: OpenApiResponse(description='Нет подборки или мало моделей')},
+    tags=['landings'], operation_id='landings_selections_detail', summary='Collection with models',
+    responses={200: SelectionDetailSerializer, 404: OpenApiResponse(description='No collection or too few models')},
 )
 class SelectionDetailView(_PublicView):
     def get(self, request, slug):
@@ -81,10 +82,10 @@ class SelectionDetailView(_PublicView):
 
 
 @extend_schema(
-    tags=['landings'], operation_id='landings_ad_detail', summary='Рекламная страница /l/<slug>',
-    description='Только опубликованные, черновик и неизвестный slug - 404. `price` есть только при связи '
-                'с опубликованной страницей модели, у которой получается расчёт (`is_estimate: true`).',
-    responses={200: AdLandingSerializer, 404: OpenApiResponse(description='Нет страницы')},
+    tags=['landings'], operation_id='landings_ad_detail', summary='Ad landing page /l/<slug>',
+    description='Only published; a draft or unknown slug — 404. `price` is present only when linked '
+                'to a published model page whose calculation works (`is_estimate: true`).',
+    responses={200: AdLandingSerializer, 404: OpenApiResponse(description='No page')},
 )
 class AdLandingDetailView(_PublicView):
     def get(self, request, slug):

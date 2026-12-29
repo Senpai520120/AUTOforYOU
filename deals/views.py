@@ -22,8 +22,8 @@ from .services import cancel_deal, confirm_deal, create_review, propose_deal, se
 
 
 def _own_deals(user):
-    """Сделки, где пользователь продавец или покупатель. Посторонний получает 404, а не 400/403:
-    иначе перебором pk можно узнать, какие сделки существуют (задача 1.11)."""
+    """Deals where the user is seller or buyer. A stranger gets 404, not 400/403:
+    otherwise enumerating pk would reveal which deals exist (task 1.11)."""
     return Deal.objects.filter(Q(seller=user) | Q(buyer=user))
 
 
@@ -99,8 +99,8 @@ class SellerRatingView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, user_id):
-        # Рейтинг только у продавцов с публичными объявлениями: иначе 404,
-        # чтобы нельзя было перебирать user_id (06-S12).
+        # Rating only for sellers with public listings: otherwise 404,
+        # so that user_id cannot be enumerated (06-S12).
         if not published_ads().filter(owner_id=user_id).exists():
             raise Http404
         data = seller_rating(user_id)
@@ -115,7 +115,7 @@ class ListingBuyersView(APIView):
     def get(self, request, listing_id):
         listing = get_object_or_404(LocalListing, pk=listing_id)
         if listing.owner_id != request.user.pk and not request.user.is_admin_role:
-            # 404, как для несуществующего id: чужому не раскрываем, что объявление есть.
+            # 404, as for a non-existent id: we do not reveal to a stranger that the listing exists.
             raise Http404
         from messaging.models import Conversation
         convs = Conversation.objects.filter(local_listing=listing).select_related('initiator')

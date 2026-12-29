@@ -1,13 +1,13 @@
-# Ограничение логов контейнеров (задача 7.2, 12-S8): размер и число файлов, по времени json-file не чистит.
+# Container log limit (task 7.2, 12-S8): size and number of files; json-file does not clean up by time.
 x-logging: &default-logging
   driver: json-file
   options:
     max-size: "${LOG_MAX_SIZE:-10m}"
     max-file: "${LOG_MAX_FILES:-5}"
 
-# Healthcheck Python-процессов без curl (в slim-образе его нет). Запрос идёт на сам gunicorn: Host берётся
-# из ALLOWED_HOSTS (первый хост, без ведущей точки), X-Forwarded-Proto=https - чтобы SECURE_SSL_REDIRECT
-# (пустой TLS_MODE) не отвечал 301. Так /healthz проходит ALLOWED_HOSTS без добавления "backend" в список.
+# Healthcheck of Python processes without curl (the slim image has none). The request goes to gunicorn itself: Host is taken
+# from ALLOWED_HOSTS (first host, no leading dot), X-Forwarded-Proto=https - so that SECURE_SSL_REDIRECT
+# (empty TLS_MODE) does not answer 301. This way /healthz passes ALLOWED_HOSTS without adding "backend" to the list.
 x-backend-health: &backend-health
   test:
     - CMD
@@ -17,17 +17,17 @@ x-backend-health: &backend-health
   interval: 10s
   timeout: 6s
   retries: 30
-  # Миграции, сиды и collectstatic идут до старта gunicorn: healthy = БД готова, можно стартовать воркер/beat/бот.
+  # Migrations, seeds and collectstatic run before gunicorn starts: healthy = DB ready, worker/beat/bot can start.
   start_period: 60s
 
-# Образы тегируются IMAGE_TAG (deploy.sh ставит git short sha, .deploy/previous_tag нужен для отката, задача 7.5).
-# backend, bot, celery_worker и celery_beat - один образ autoforyou-backend; секция build только у backend (остальные берут готовый образ).
+# Images are tagged with IMAGE_TAG (deploy.sh sets the git short sha; .deploy/previous_tag is needed for rollback, task 7.5).
+# backend, bot, celery_worker and celery_beat share one image autoforyou-backend; the build section is only on backend.
 services:
 
-  # ─── Однократная смена владельца томов (задача 7.3) ──────────────────────────
-  # Backend теперь работает от app (UID/GID 10001), а тома media/private_media/static старого
-  # стека созданы от root. Контейнер запускается от root, меняет владельца только у чужих файлов
-  # (повторный запуск почти мгновенный) и завершается; backend ждёт его завершения. Тома не удаляются.
+  # ─── One-time change of volume owner (task 7.3) ──────────────────────────
+  # Backend now runs as app (UID/GID 10001), while the media/private_media/static volumes of the old
+  # stack were created by root. The container runs as root, changes the owner only of foreign files
+  # (a repeat run is almost instant) and exits; backend waits for it to finish. Volumes are not deleted.
   volume_init:
     logging: *default-logging
     image: nginx:1.31-alpine
@@ -50,17 +50,17 @@ services:
     logging: *default-logging
     image: postgres:18.4-alpine
     ports:
-      # Только на localhost — внешний доступ через SSH-туннель; снаружи не видно.
+      # Localhost only — external access via an SSH tunnel; not visible from outside.
       - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-autoforyou}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required — set it in .env}
     volumes:
-      # PG18+ требует монтировать /var/lib/postgresql (без /data)
-      # и сам создаёт подпапку 18/main/ внутри volume.
+      # PG18+ requires mounting /var/lib/postgresql (not /data)
+      # and creates the 18/main/ subfolder inside the volume itself.
       - postgres_data:/var/lib/postgresql
-    # Память под лимит контейнера (задача 7.3). ПРОВЕРИТЬ замером под нагрузкой (docker stats).
+    # Memory for the container limit (task 7.3). CHECK by measuring under load (docker stats).
     command:
       - postgres
       - -c
@@ -92,10 +92,10 @@ services:
       start_period: 10s
     restart: unless-stopped
 
-  # ─── Резервные копии Postgres (задача 7.4, 12-S6) ────────────────────────────
-  # Ночной pg_dump -Fc в BACKUP_DIR (права 600/700), архив media/private_media (если не S3), шифрованная (gpg AES256)
-  # копия в S3-совместимое хранилище (BACKUP_S3_*), ротация. Ручной запуск: ./scripts/backup.sh --now.
-  # Образ собирается из docker/backup (та же версия Postgres, что у db). Бэкап содержит ПДн: каталог не в git и не в образах.
+  # ─── Postgres backups (task 7.4, 12-S6) ────────────────────────────
+  # Nightly pg_dump -Fc into BACKUP_DIR (permissions 600/700), media/private_media archive (if not S3), encrypted (gpg AES256)
+  # copy to S3-compatible storage (BACKUP_S3_*), rotation. Manual run: ./scripts/backup.sh --now.
+  # The image is built from docker/backup (same Postgres version as db). The backup contains personal data: not in git or images.
   backup:
     logging: *default-logging
     image: autoforyou-backup:${IMAGE_TAG:-local}
@@ -114,10 +114,10 @@ services:
       BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
       BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
       BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-3}
-      # Если медиа в S3, их архив не делается (в томах пусто / не используются).
+      # If media is in S3, no archive is made for it (the volumes are empty / unused).
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-}
       PRIVATE_S3_BUCKET_NAME: ${PRIVATE_S3_BUCKET_NAME:-}
-      # Копия вне сервера: включается, когда задан BACKUP_S3_BUCKET. Без BACKUP_ENCRYPTION_PASSPHRASE не отправляется.
+      # Copy off the server: enabled when BACKUP_S3_BUCKET is set. Without BACKUP_ENCRYPTION_PASSPHRASE nothing is sent.
       BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
       BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-autoforyou/}
       BACKUP_S3_ENDPOINT_URL: ${BACKUP_S3_ENDPOINT_URL:-}
@@ -125,7 +125,7 @@ services:
       BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
       BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
       BACKUP_ENCRYPTION_PASSPHRASE: ${BACKUP_ENCRYPTION_PASSPHRASE:-}
-      # Сервис-сторож: пинг после успешного бэкапа (9.55), пусто - выключен
+      # Watchdog service: ping after a successful backup (9.55), empty - disabled
       BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
     depends_on:
       db:
@@ -135,14 +135,14 @@ services:
       - backup_status:/backup_status
       - media:/media:ro
       - private_media:/private_media:ro
-    # В образе postgres объявлен VOLUME /var/lib/postgresql: tmpfs не даёт Docker плодить анонимные тома.
+    # The postgres image declares VOLUME /var/lib/postgresql: tmpfs stops Docker from creating anonymous volumes.
     tmpfs:
       - /var/lib/postgresql
       - /tmp
-    # Усиление (проверено: pg_dump, tar, gpg, aws работают): корень read-only, HOME=/tmp для gpg/aws.
-    # root без capabilities, кроме DAC_OVERRIDE: нужен, чтобы читать private_media (владелец UID 10001, права 700)
-    # и писать в BACKUP_DIR, если каталог на хосте создал не root (деплой-пользователь, runner CI). Писать контейнеру
-    # можно только в /backups и tmpfs (остальное read-only), владельца файлов он не меняет.
+    # Hardening (verified: pg_dump, tar, gpg, aws work): read-only root, HOME=/tmp for gpg/aws.
+    # root without capabilities except DAC_OVERRIDE: needed to read private_media (owner UID 10001, permissions 700)
+    # and to write to BACKUP_DIR if the host folder was created by a non-root user (deploy user, CI runner). The container may write
+    # only to /backups and tmpfs (the rest is read-only); it does not change file owners.
     read_only: true
     cap_drop:
       - ALL
@@ -150,7 +150,7 @@ services:
       - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
-    # unhealthy, если последний успешный бэкап старше 26 часов (метка BACKUP_DIR/.last_success).
+    # unhealthy if the last successful backup is older than 26 hours (marker BACKUP_DIR/.last_success).
     healthcheck:
       test: ["CMD", "/usr/local/bin/healthcheck.sh"]
       interval: 10m
@@ -165,9 +165,9 @@ services:
   redis:
     logging: *default-logging
     image: redis:7.4-alpine
-    # Пароль обязателен (аудит C9): без него любой контейнер сети читает кэш и очередь Celery.
-    # volatile-lru: вытесняются только ключи с TTL (кэш); очередь Celery без TTL не страдает.
-    # maxmemory держать ниже mem_limit. appendonly: очередь переживает перезапуск контейнера.
+    # Password required (audit C9): without it any container on the network reads the cache and the Celery queue.
+    # volatile-lru: only keys with a TTL are evicted (cache); the Celery queue without TTL is not affected.
+    # keep maxmemory below mem_limit. appendonly: the queue survives a container restart.
     command:
       - redis-server
       - --requirepass
@@ -179,8 +179,8 @@ services:
       - --appendonly
       - "yes"
     environment:
-      # redis-cli внутри контейнера читает пароль из этой переменной (healthcheck, `exec redis redis-cli`).
-      # Из других контейнеров без пароля ответ: NOAUTH.
+      # redis-cli inside the container reads the password from this variable (healthcheck, `exec redis redis-cli`).
+      # From other containers without a password the reply is: NOAUTH.
       REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required - set it in .env}
     volumes:
       - redis_data:/data
@@ -204,8 +204,8 @@ services:
     entrypoint: ["/app/docker/entrypoint.sh"]
     env_file: .env
     environment:
-      # Тот же режим TLS, что у nginx (задача 7.1). Пусто (старый .env без TLS_MODE) = прежнее поведение
-      # Django: SSL-редирект и HSTS включены. Принудительного off по умолчанию нет.
+      # The same TLS mode as nginx (task 7.1). Empty (old .env without TLS_MODE) = previous behaviour
+      # Django: SSL redirect and HSTS enabled. There is no forced off by default.
       TLS_MODE: ${TLS_MODE:-}
       DOMAIN: ${DOMAIN:-}
     depends_on:
@@ -219,8 +219,8 @@ services:
       - media:/app/media
       - private_media:/app/private_media
       - static:/app/staticfiles
-    # Gunicorn starts only after migrate+collectstatic finish; nginx и воркеры ждут этого (service_healthy).
-    # GET /healthz: БД (SELECT 1) и кэш. Параметры gunicorn - GUNICORN_* в .env (docker/entrypoint.sh).
+    # Gunicorn starts only after migrate+collectstatic finish; nginx and workers wait for this (service_healthy).
+    # GET /healthz: DB (SELECT 1) and cache. Gunicorn parameters - GUNICORN_* in .env (docker/entrypoint.sh).
     healthcheck: *backend-health
     mem_limit: ${MEM_LIMIT_BACKEND:-640m}
     memswap_limit: ${MEM_LIMIT_BACKEND:-640m}
@@ -235,7 +235,7 @@ services:
       dockerfile: ../Dockerfile.frontend
       args:
         # Baked into client-side JS at build time (browser uses nginx on port 80)
-        # Без значений по умолчанию: lib/config.ts должен падать, если адрес не задан (задача 6.4/7.3).
+        # No default values: lib/config.ts must fail if the address is not set (task 6.4/7.3).
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required - set it in .env}
         NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?NEXT_PUBLIC_SITE_URL is required - set it in .env}
         NEXT_PUBLIC_IMAGE_HOSTS: ${NEXT_PUBLIC_IMAGE_HOSTS:-}
@@ -243,21 +243,21 @@ services:
       NODE_ENV: production
       # Runtime env for Next.js SSR calls — uses Docker internal network
       INTERNAL_API_URL: http://backend:8000
-      # 12.4: ключ SSR-запитів до backend (анонімний ліміт). Backend читає те саме значення з env_file: .env.
-      # Порожній ключ - без виключення з ліміту (launch_check попереджає). Лише runtime, у збірку не потрапляє.
+      # 12.4: key for SSR requests to the backend (anonymous limit). Backend reads the same value from env_file: .env.
+      # Empty key - no exemption from the limit (launch_check warns). Runtime only, not included in the build.
       INTERNAL_SSR_KEY: ${INTERNAL_SSR_KEY:-}
-      # Фото для OG-картинок: /media/ в проді віддає nginx (том media), не Django (задача 6.3b).
+      # Photos for OG images: in production /media/ is served by nginx (volume media), not by Django (task 6.3b).
       INTERNAL_MEDIA_URL: ${INTERNAL_MEDIA_URL:-http://nginx}
       # 12.3: AI bot rules of robots.txt; empty = no separate rules.
       AI_SEARCH_BOTS: ${AI_SEARCH_BOTS:-}
       AI_TRAINING_BOTS: ${AI_TRAINING_BOTS:-}
       # 12.5: /llms.txt lists the OpenAPI schema only when the backend serves it to everyone.
       API_DOCS_PUBLIC: ${API_DOCS_PUBLIC:-false}
-      # Потолок heap Node под mem_limit (ПРОВЕРИТЬ замером).
+      # Node heap ceiling under mem_limit (CHECK by measuring).
       NODE_OPTIONS: ${FRONTEND_NODE_OPTIONS:---max-old-space-size=384}
-    # PID 1 = tini: SIGTERM доходит до node, зомби-процессы убираются.
+    # PID 1 = tini: SIGTERM reaches node, zombie processes are reaped.
     init: true
-    # /health отвечает без обращения к backend (frontend/app/health/route.ts).
+    # /health answers without calling the backend (frontend/app/health/route.ts).
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/health"]
       interval: 10s
@@ -299,7 +299,7 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    # ping именно этого воркера (имя узла celery@<hostname контейнера>); интервал >= 60 с: каждая проверка стартует Python.
+    # ping of this exact worker (node name celery@<container hostname>); interval >= 60 s: each check starts Python.
     healthcheck:
       test: ["CMD-SHELL", "celery -A core inspect ping -t 10 -d celery@$$HOSTNAME"]
       interval: 60s
@@ -330,8 +330,8 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    # У beat с DatabaseScheduler нет API проверки и heartbeat-файла. Живость: PID 1 - именно `celery ... beat`
-    # (при падении процесса контейнер и так завершается, restart его поднимает).
+    # beat with DatabaseScheduler has no check API or heartbeat file. Liveness: PID 1 is exactly `celery ... beat`
+    # (if the process crashes the container exits anyway, and restart brings it back).
     healthcheck:
       test: ["CMD", "python", "-c", "import sys; sys.exit(0 if b'beat' in open('/proc/1/cmdline','rb').read() else 1)"]
       interval: 60s
@@ -346,8 +346,8 @@ services:
   nginx:
     logging: *default-logging
     image: nginx:1.31-alpine
-    # Конфиг собирается из шаблонов nginx/templates по .env (задача 7.1): TLS_MODE, DOMAIN, CSP_*, HSTS_*.
-    # Скрипт подключается через `.`, а не через /docker-entrypoint.d: не зависит от бита исполнения файла.
+    # The config is built from nginx/templates by .env (task 7.1): TLS_MODE, DOMAIN, CSP_*, HSTS_*.
+    # The script is sourced via `.`, not via /docker-entrypoint.d: does not depend on the file's executable bit.
     entrypoint: ["/bin/sh", "-c", ". /nginx-src/docker-entrypoint.d/15-afy-nginx-setup.sh && exec /docker-entrypoint.sh \"$$@\"", "--"]
     command: ["nginx", "-g", "daemon off;"]
     environment:
@@ -375,13 +375,13 @@ services:
       - "${NGINX_PORT:-80}:80"
       - "${NGINX_HTTPS_PORT:-443}:443"
     volumes:
-      # Шаблоны, сниппеты, страница 50x, список IP Cloudflare: всё из каталога nginx/.
+      # Templates, snippets, the 50x page, Cloudflare IP list: everything from the nginx/ folder.
       - ./nginx:/nginx-src:ro
       - static:/static:ro
       - media:/media:ro
-      # Приватные файлы (internal-location /protected-media/, задача 1.10).
+      # Private files (internal location /protected-media/, task 1.10).
       - private_media:/private_media:ro
-      # Сертификаты Let's Encrypt (переживают `docker compose down`) и webroot для ACME-challenge.
+      # Let's Encrypt certificates (survive `docker compose down`) and the webroot for the ACME challenge.
       - letsencrypt:/etc/letsencrypt
       - certbot_www:/var/www/certbot
     depends_on:
@@ -389,8 +389,8 @@ services:
         condition: service_healthy
       frontend:
         condition: service_healthy
-    # /healthz проксируется на backend (БД + кэш). Host = $DOMAIN: проходит ALLOWED_HOSTS и серверный блок
-    # nginx в любом TLS_MODE (при редиректе :80 /healthz отвечает без 301, см. server-redirect.conf.template).
+    # /healthz is proxied to the backend (DB + cache). Host = $DOMAIN: passes ALLOWED_HOSTS and the server block
+    # nginx in any TLS_MODE (with the :80 redirect /healthz answers without 301, see server-redirect.conf.template).
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null --header \"Host: $$DOMAIN\" http://127.0.0.1/healthz"]
       interval: 15s
@@ -401,8 +401,8 @@ services:
     memswap_limit: ${MEM_LIMIT_NGINX:-128m}
     restart: unless-stopped
 
-  # ─── Certbot: автопродление сертификата (профиль letsencrypt) ────────────────────
-  # Первый сертификат получает scripts/init-letsencrypt.sh. Запуск: docker compose --profile letsencrypt up -d
+  # ─── Certbot: automatic certificate renewal (letsencrypt profile) ────────────────────
+  # The first certificate is obtained by scripts/init-letsencrypt.sh. Run: docker compose --profile letsencrypt up -d
   certbot:
     logging: *default-logging
     image: certbot/certbot

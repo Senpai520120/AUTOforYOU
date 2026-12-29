@@ -1,4 +1,4 @@
-"""Задача 4.10 (часть 2): подача объявления только с телефоном, подтверждённым через Telegram."""
+"""Task 4.10 (part 2): a listing can be submitted only with a phone confirmed via Telegram."""
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase

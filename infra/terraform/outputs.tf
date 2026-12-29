@@ -1,19 +1,19 @@
 output "public_ip" {
-  description = "Публичный Elastic IP сервера"
+  description = "Server public Elastic IP"
   value       = aws_eip.server.public_ip
 }
 
 output "sslip_domain" {
-  description = "Домен sslip.io для этого IP"
+  description = "sslip.io domain for this IP"
   value       = "${replace(aws_eip.server.public_ip, ".", "-")}.sslip.io"
 }
 
 output "ssh_command" {
-  description = "Команда SSH-подключения (PowerShell)"
+  description = "SSH connection command (PowerShell)"
   value       = "C:\\Windows\\System32\\OpenSSH\\ssh.exe -i $env:USERPROFILE\\.ssh\\autoforyou-ec2.pem ubuntu@${aws_eip.server.public_ip}"
 }
 
 output "instance_id" {
-  description = "ID инстанса"
+  description = "Instance ID"
   value       = aws_instance.server.id
 }

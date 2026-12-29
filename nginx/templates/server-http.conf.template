@@ -1,5 +1,5 @@
-# Режимы TLS_MODE=off и external: только :80. В external TLS снимает балансировщик,
-# X-Forwarded-Proto берётся из его заголовка (карта $forwarded_proto), редиректа по кругу нет.
+# TLS_MODE=off and external modes: only :80. In external the balancer terminates TLS,
+# X-Forwarded-Proto is taken from its header (map $forwarded_proto), so there is no redirect loop.
 server {
     listen 80 default_server;
     server_name ${SERVER_NAMES};

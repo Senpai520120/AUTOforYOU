@@ -104,7 +104,7 @@ class NbuFetchTests(CleanCacheTestCase):
 
     def test_command_network_error_is_command_error(self):
         with patch_nbu(TimeoutError('timed out')):
-            with self.assertRaisesMessage(CommandError, 'Ошибка запроса к НБУ: TimeoutError'):
+            with self.assertRaisesMessage(CommandError, 'NBU request error: TimeoutError'):
                 call_command('fetch_nbu_rates')
 
     @cache_invalidation_immediate

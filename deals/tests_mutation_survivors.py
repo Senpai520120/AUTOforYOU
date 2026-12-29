@@ -1,8 +1,9 @@
-"""deals/services.py: тесты против выживших мутантов cosmic-ray (scripts/mutation.sh deals).
+"""deals/services.py: tests against cosmic-ray survivors (scripts/mutation.sh deals).
 
-- транзакции: ошибка после записи откатывает сделку/объявление/отзыв (без @transaction.atomic - нет);
-- проверки участников - по равенству id, а не по порядку (пользователь с меньшим pk);
-- уведомление об отмене уходит второй стороне; округление рейтинга; порог бейджа включительно.
+- transactions: an error after a write rolls back the deal/listing/review (without @transaction.atomic - there
+  is none);
+- participant checks - by id equality, not by order (a user with a smaller pk);
+- the cancellation notification goes to the other party; rating rounding; the badge threshold is inclusive.
 """
 from unittest.mock import patch
 
@@ -28,7 +29,7 @@ from .services import (
 
 class _DealBase(TestCase):
     def setUp(self):
-        # Порядок создания задаёт pk: «чужой» и «покупатель» меньше продавца.
+        # The creation order sets the pk: the "stranger" and the "buyer" are smaller than the seller.
         self.stranger = make_user()
         self.buyer = make_user()
         self.seller = make_user()
@@ -49,7 +50,7 @@ class ParticipantChecksTests(_DealBase):
         self.assertEqual(deal.buyer_id, self.buyer.pk)
 
     def test_lower_pk_stranger_cannot_confirm(self):
-        buyer2 = make_user()  # покупатель с большим pk, чужой - с меньшим
+        buyer2 = make_user()  # buyer with a larger pk, stranger with a smaller one
         Conversation.objects.create(local_listing=self.listing, initiator=buyer2)
         deal = Deal.objects.create(listing=self.listing, seller=self.seller, buyer=buyer2)
         with self.assertRaisesMessage(ValueError, 'Тільки покупець може підтвердити'):
@@ -63,7 +64,7 @@ class ParticipantChecksTests(_DealBase):
             create_review(deal, self.stranger, 5)
 
     def test_higher_pk_stranger_cannot_confirm_or_review(self):
-        late = make_user()  # pk больше покупателя
+        late = make_user()  # pk larger than the buyer's
         with self.assertRaisesMessage(ValueError, 'Тільки покупець може підтвердити'):
             confirm_deal(self._deal(), late)
         deal = Deal.objects.create(listing=make_local_listing(self.seller), seller=self.seller, buyer=self.buyer,
@@ -73,7 +74,7 @@ class ParticipantChecksTests(_DealBase):
 
     @patch('deals.services._notify')
     def test_lower_pk_seller_cancels_buyer_notified(self, notify):
-        # Продавец с pk меньше покупателя: «кто отменил» - по равенству, а не по порядку id.
+        # A seller with a pk smaller than the buyer's: "who cancelled" is decided by equality, not by id order.
         listing = make_local_listing(self.stranger)
         deal = Deal.objects.create(listing=listing, seller=self.stranger, buyer=self.buyer)
         cancel_deal(deal, self.stranger)
@@ -87,7 +88,7 @@ class ParticipantChecksTests(_DealBase):
 
 @patch('deals.services._notify', side_effect=RuntimeError('notify down'))
 class AtomicRollbackTests(_DealBase):
-    """Ошибка уведомления в конце сервиса откатывает всё, что он успел записать."""
+    """An error of the notification at the end of the service rolls back everything it had already written."""
 
     def test_propose_rolls_back(self, _notify):
         with self.assertRaisesMessage(RuntimeError, 'notify down'):
@@ -147,7 +148,7 @@ class SellerRatingTests(_DealBase):
     def test_badge_from_threshold_inclusive_and_above(self):
         self._reviews(5, 5)
         self.assertIs(seller_rating(self.seller.pk)['has_badge'], True)
-        self._reviews(5)  # 3 > 2: бейдж остаётся
+        self._reviews(5)  # 3 > 2: the badge stays
         info = seller_rating(self.seller.pk)
         self.assertEqual((info['confirmed_deal_count'], info['has_badge']), (3, True))
 

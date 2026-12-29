@@ -1,5 +1,5 @@
 """
-Тесты интеграции: Opendatabot (провайдер, кэш, эндпоинт) + импорт лотов аукционов.
+Integration tests: Opendatabot (provider, cache, endpoint) + auction lot import.
 """
 from decimal import Decimal
 from io import StringIO
@@ -21,7 +21,7 @@ from tests.factories import auth_client, make_admin_role, make_broker, make_mode
 from tests.test_uploads import image_bytes, use_temp_media
 from vehicles.models import Vehicle, VehicleImage
 
-# ── Провайдер: без ключа → demo ───────────────────────────────────────────────
+# ── Provider: no key → demo ──────────────────────────────────────────────────
 
 class TestOpendatabotProviderNoKey(SimpleTestCase):
 
@@ -44,7 +44,7 @@ class TestOpendatabotProviderNoKey(SimpleTestCase):
         self.assertTrue(result['demo'])
 
 
-# ── Провайдер: с ключом → реальный запрос (замоканный) ───────────────────────
+# ── Provider: with key → real request (mocked) ───────────────────────────────
 
 _MOCK_ODB_RESPONSE = {
     'code': 200,
@@ -119,7 +119,7 @@ class TestOpendatabotProviderWithKey(SimpleTestCase):
         self.assertIn('1HGBH41JXMN109186', called_url)
 
 
-# ── Эндпоинт: кэш ────────────────────────────────────────────────────────────
+# ── Endpoint: cache ──────────────────────────────────────────────────────────
 
 class TestRegistryReportEndpoint(APITestCase):
 
@@ -161,7 +161,7 @@ class TestRegistryReportEndpoint(APITestCase):
         self.client.get(self.URL)
         self.client.get(self.URL)
 
-        # Провайдер вызван ровно один раз — второй запрос обслужен из кэша
+        # The provider is called exactly once — the second request is served from the cache
         mock_provider.get_vehicle_info.assert_called_once()
 
     @patch('integrations.views.get_opendatabot_provider')
@@ -215,7 +215,7 @@ class TestRegistryReportEndpoint(APITestCase):
         self.assertIsNone(kwargs.get('vin'))
 
 
-# ── RegistryReport: сохранение в кэш ─────────────────────────────────────────
+# ── RegistryReport: saving to cache ──────────────────────────────────────────
 
 class TestRegistryReportCacheSave(TestCase):
 
@@ -237,7 +237,7 @@ class TestRegistryReportCacheSave(TestCase):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Импорт лотов аукционов
+# Auction lot import
 # ═══════════════════════════════════════════════════════════════════════════════
 
 _VALID_LOT = {
@@ -303,7 +303,7 @@ class TestManualLotProvider(SimpleTestCase):
         self.assertEqual(len(result['photos']), 2)
 
 
-# ── import_lot сервис ─────────────────────────────────────────────────────────
+# ── import_lot service ───────────────────────────────────────────────────────
 
 class TestImportLotService(TestCase):
 
@@ -420,14 +420,14 @@ class TestLotImportEndpoint(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(resp.data['created'])
 
-# ── Безопасность: auth + throttling ──────────────────────────────────────────
+# ── Security: auth + throttling ──────────────────────────────────────────────
 
 REGISTRY_URL = '/api/v1/vehicles/1HGBH41JXMN109186/registry/'
 DECODE_URL = '/api/v1/vehicles/1HGBH41JXMN109186/decode/'
 
 
 class TestRegistryRequiresAuth(TestCase):
-    """Реестр (платный Opendatabot) доступен только авторизованным."""
+    """The registry (paid Opendatabot) is available only to authenticated users."""
 
     def setUp(self):
         from django.core.cache import cache
@@ -451,7 +451,7 @@ class TestRegistryRequiresAuth(TestCase):
 
 
 class TestExpensiveEndpointThrottle(TestCase):
-    """ScopedRateThrottle применён — при deny возвращает 429."""
+    """ScopedRateThrottle is applied — on deny it returns 429."""
 
     def setUp(self):
         from django.core.cache import cache
@@ -475,13 +475,13 @@ class TestExpensiveEndpointThrottle(TestCase):
         self.assertEqual(resp.status_code, 429)
 
 
-# ── Celery-задача: import_lot_task — идемпотентность ─────────────────────────
+# ── Celery task: import_lot_task — idempotency ───────────────────────────────
 
 class TestImportLotTaskIdempotency(TestCase):
     """
-    import_lot_task с одним VIN дважды:
-    - первый вызов создаёт Vehicle + Listing;
-    - второй вызов обновляет Vehicle, не создаёт дубль Listing.
+    import_lot_task called twice with one VIN:
+    - the first call creates Vehicle + Listing;
+    - the second call updates Vehicle and does not create a duplicate Listing.
     """
 
     def setUp(self):
@@ -523,13 +523,13 @@ class TestImportLotTaskIdempotency(TestCase):
         self.assertIn('error', result)
 
 
-# ─── VIN-отчёт: платный API под защитой ───────────────────────────────────────
+# ─── VIN report: paid API behind protection ──────────────────────────────────
 
 class VinReportAccessTest(APITestCase):
     """
-    Внутри дергается Opendatabot — платный внешний API. Раньше вью была без
-    permission_classes (AllowAny из настроек) и без «дорогого» throttle:
-    аноним мог жечь квоту и плодить строки в VinReport.
+    It calls Opendatabot inside — a paid external API. Previously the view had no
+    permission_classes (AllowAny from settings) and no "expensive" throttle:
+    an anonymous user could burn the quota and create rows in VinReport.
     """
 
     URL = '/api/v1/vehicles/1HGBH41JXMN109186/report/'
@@ -541,7 +541,7 @@ class VinReportAccessTest(APITestCase):
     def test_authenticated_allowed(self):
         user = make_user('vin@test.com')
         self.client.force_authenticate(user=user)
-        # Платный Opendatabot замокан — реального запроса нет (13-S9).
+        # The paid Opendatabot is mocked — no real request is made (13-S9).
         with patch('integrations.views.get_opendatabot_provider') as mock_prov:
             mock_prov.return_value.get_vehicle_info.return_value = {
                 'vin': '1HGBH41JXMN109186', 'demo': True, 'provider': 'opendatabot',
@@ -557,11 +557,11 @@ class VinReportAccessTest(APITestCase):
 
     def test_uses_expensive_throttle_scope(self):
         from integrations.views import VinReportView
-        # Тот же лимит, что и у RegistryReportView с тем же внешним API.
+        # Same limit as RegistryReportView, which uses the same external API.
         self.assertEqual(VinReportView.throttle_scope, 'expensive')
 
 
-# ── 1.1: утечки секретов (03-S1, 03-S6) ──────────────────────────────────────
+# ── 1.1: secret leaks (03-S1, 03-S6) ─────────────────────────────────────────
 
 _LEAKY_URL = 'https://api.opendatabot.ua/v3/x?apikey=SECRET123'
 
@@ -659,7 +659,7 @@ class TestPurgeRegistryErrorsCommand(TestCase):
     def test_dry_run_does_not_delete(self):
         self.assertEqual(
             self._run().strip(),
-            'dry-run: записей с error: 1. Для удаления добавьте --confirm.',
+            'dry-run: records with error: 1. To delete, add --confirm.',
         )
         self.assertEqual(RegistryReport.objects.count(), 2)
 
@@ -668,7 +668,7 @@ class TestPurgeRegistryErrorsCommand(TestCase):
         self.assertEqual(list(RegistryReport.objects.values_list('vin', flat=True)), ['B' * 17])
 
 
-# ── upload_lot_photos: allowlist хостов, лимит, тип по содержимому (1.10, 03-S5, 23-D63) ──
+# ── upload_lot_photos: host allowlist, limit, type by content (1.10, 03-S5, 23-D63) ──
 
 LOT_MODULE = 'integrations.management.commands.upload_lot_photos'
 LOT_CMD = f'{LOT_MODULE}.make_client'
@@ -684,7 +684,7 @@ class TestUploadLotPhotos(TestCase):
             engine_cc=1600, fuel_type='petrol', mileage_km=1000,
         )
         self.calls = []
-        # DNS в тестах не ходит: по умолчанию хосты резолвятся в публичный адрес.
+        # Tests do not do DNS lookups: by default hosts resolve to a public address.
         self.resolved = [PUBLIC_IP]
         resolver = patch('core.safe_download._resolve', side_effect=lambda host, port: list(self.resolved))
         self.resolve_mock = resolver.start()
@@ -728,7 +728,7 @@ class TestUploadLotPhotos(TestCase):
 
     def test_response_over_limit_skipped(self):
         img = self._image()
-        # Без Content-Length: обрыв по счётчику байт при чтении потока.
+        # Without Content-Length: the stream is cut off by a byte counter while reading.
         big = image_bytes() + b'\0' * (1024 * 1024)
         out = self._run(lambda r: httpx.Response(200, stream=httpx.ByteStream(big)))
         img.refresh_from_db()
@@ -774,7 +774,7 @@ class TestUploadLotPhotos(TestCase):
         self._run(lambda r: httpx.Response(302, headers={'location': '/again.jpg'}))
         img.refresh_from_db()
         self.assertFalse(img.image)
-        self.assertEqual(len(self.calls), 4)  # исходный запрос + 3 редиректа
+        self.assertEqual(len(self.calls), 4)  # original request + 3 redirects
 
     def test_source_host_outside_allowlist_not_requested(self):
         img = self._image('https://evil.test/a.jpg')
@@ -802,7 +802,7 @@ class TestUploadLotPhotos(TestCase):
                    '224.0.0.1', '240.0.0.1', '::1', 'fe80::1', '::ffff:127.0.0.1', '100.64.0.1'):
             with self.subTest(ip=ip):
                 self.calls.clear()
-                self.resolved = [PUBLIC_IP, ip]  # хоть один внутренний адрес — отказ
+                self.resolved = [PUBLIC_IP, ip]  # at least one internal address — rejected
                 img = self._image()
                 out = self._run(lambda r: httpx.Response(200, content=image_bytes()))
                 img.refresh_from_db()
@@ -835,7 +835,7 @@ class TestUploadLotPhotos(TestCase):
         img = self._image()
         body = image_bytes()
         chunks = [body[i:i + 64] for i in range(0, len(body), 64)]
-        clock = iter(range(0, 10_000, 10))  # каждый вызов monotonic() — +10 с
+        clock = iter(range(0, 10_000, 10))  # each monotonic() call — +10 s
         with patch('core.safe_download.time.monotonic', side_effect=lambda: next(clock)):
             out = self._run(lambda r: httpx.Response(200, stream=_SlowStream(chunks)))
         img.refresh_from_db()
@@ -846,12 +846,12 @@ class TestUploadLotPhotos(TestCase):
     def test_empty_allowlist_no_network(self):
         self._image()
         out = self._run(lambda r: httpx.Response(200, content=image_bytes()))
-        self.assertIn('не настроено', out)
+        self.assertIn('is not configured', out)
         self.assertEqual(self.calls, [])
 
 
 class _SlowStream(httpx.SyncByteStream):
-    """Тело ответа кусками (каждый кусок — отдельная итерация iter_bytes)."""
+    """Response body in chunks (each chunk is a separate iter_bytes iteration)."""
 
     def __init__(self, chunks):
         self.chunks = chunks
@@ -860,7 +860,7 @@ class _SlowStream(httpx.SyncByteStream):
         yield from self.chunks
 
 
-# ── Каркас адаптеров и статус интеграций (задача 3.1) ─────────────────────────
+# ── Adapter skeleton and integration status (task 3.1) ───────────────────────
 
 from datetime import timedelta  # noqa: E402
 
@@ -1254,7 +1254,7 @@ class IndexLinkPermissionTests(TestCase):
         self.assertNotContains(client.get('/admin/'), '/admin/integrations/status/')
 
 
-# ── 3.2a: NHTSA-декодер, Stub на проде, флаг VIN_REPORTS_ENABLED, autoretry ──
+# ── 3.2a: NHTSA decoder, Stub in prod, VIN_REPORTS_ENABLED flag, autoretry ──
 
 from tests.factories import nhtsa_response  # noqa: E402
 
@@ -1387,7 +1387,7 @@ class VinValidatorTests(SimpleTestCase):
 
 
 class StubVinProviderGatingTests(APITestCase):
-    """Без DEBUG и без VIN_REPORT_MODE=demo фейковый отчёт (Toyota Camry) наружу не отдаётся."""
+    """Without DEBUG and without VIN_REPORT_MODE=demo the fake report (Toyota Camry) is never served publicly."""
 
     def setUp(self):
         from django.core.cache import cache
@@ -1429,7 +1429,10 @@ class StubVinProviderGatingTests(APITestCase):
 
 
 class VinReportsFlagTests(APITestCase):
-    """VIN_REPORTS_ENABLED=false: отчёт и реестр = 404 всем (включая staff), внешние API не вызываются."""
+    """
+    VIN_REPORTS_ENABLED=false: report and registry = 404 for everyone (including staff), external APIs are
+    not called.
+"""
 
     @classmethod
     def setUpTestData(cls):
@@ -1502,7 +1505,7 @@ class OpendatabotModeOffTests(APITestCase):
 
 
 class AnalyticsRegistryTests(TestCase):
-    """Задача 3.5: строки ga4 и cloudflare_analytics, ID в статусе замаскирован."""
+    """Task 3.5: ga4 and cloudflare_analytics rows, the ID in the status is masked."""
 
     def _status(self, key):
         return next(s for s in registry.get_statuses(with_health=False) if s.key == key)

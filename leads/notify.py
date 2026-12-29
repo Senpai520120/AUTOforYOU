@@ -1,4 +1,4 @@
-"""Сборка текста уведомления брокеру и in-app рассылка. Все значения от гостя экранируются."""
+"""Building the broker notification text and the in-app mailing. All guest values are escaped."""
 import html
 import logging
 import re
@@ -24,21 +24,21 @@ logger = logging.getLogger(__name__)
 
 TELEGRAM_LIMIT = 4096
 DIRECT = 'пряме'
-# Поля, значения которых обрезаются при превышении лимита (комментарий и источник - первыми).
+# Fields whose values are truncated when the limit is exceeded (the comment and the source first).
 _GUEST_FIELDS = ('comment', 'source_details', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content',
                  'referrer', 'page_url', 'car', 'contact_handle', 'name', 'email')
 
 
-# Запасной текст, если шаблон в админке очищен (основной - в LeadNotificationSettings).
+# Fallback text if the template in the admin is cleared (the main one is in LeadNotificationSettings).
 FALLBACK_TEMPLATE = '🆕 <b>Нова заявка #{id}</b>\n👤 {name}\n📞 {phone}\n🚗 {car}\n📍 Джерело: {source_details}\n💬 {comment}'
 
 
 class MessageTooLong(Exception):
-    """Шаблон из админки сам длиннее лимита Telegram."""
+    """The template from the admin is itself longer than the Telegram limit."""
 
 
 def tg_len(text: str) -> int:
-    """Длина в единицах UTF-16, как считает Telegram."""
+    """Length in UTF-16 units, as Telegram counts it."""
     return len(text.encode('utf-16-le')) // 2
 
 
@@ -48,7 +48,7 @@ def broker_chat_id() -> str:
 
 
 def backup_chat_id() -> str:
-    """Запасной получатель (10.19): только из админки, в .env его нет."""
+    """Fallback recipient (10.19): only from the admin, it is not in .env."""
     return LeadNotificationSettings.get_solo().backup_telegram_chat_id.strip()
 
 
@@ -81,7 +81,7 @@ def _source_details(lead: Lead) -> str:
 
 
 def raw_context(lead: Lead) -> dict[str, str]:
-    """Значения без экранирования. Ссылки гостя выводятся текстом, не <a>."""
+    """Values without escaping. The guest's links are output as text, not <a>."""
     utm = lead.utm or {}
     method = ContactMethod(lead.contact_method).label if lead.contact_method in ContactMethod.values else ''
     return {
@@ -107,15 +107,19 @@ def _render(template: str, raw: dict[str, str], caps: dict[str, int]) -> str:
 
 
 def duplicate_note(lead: Lead) -> str:
-    """Пометка для повтора заявки (10.13): только номер первой заявки, без ПДн. Для обычной заявки пусто."""
+    """
+    Mark for a repeated lead (10.13): only the number of the first lead, no personal data. Empty for an
+    ordinary lead.
+"""
     if not lead.duplicate_of_id:
         return ''
     return f'🔁 Повтор заявки {lead.duplicate_of.public_id}'
 
 
 def render_new_lead_text(lead: Lead, template: str) -> str:
-    """Подставляет экранированные значения. Поля обрезаются ДО escape, пока текст не влезет в лимит.
-    Неизвестный плейсхолдер даёт пустую строку. MessageTooLong, если не влезает и без полей гостя."""
+    """Substitutes the escaped values. Fields are truncated BEFORE escaping, until the text fits the limit.
+    An unknown placeholder gives an empty string. MessageTooLong if it does not fit even without the
+    guest's fields."""
     template = template if template.strip() else FALLBACK_TEMPLATE
     raw = raw_context(lead)
     note = duplicate_note(lead)
@@ -125,7 +129,7 @@ def render_new_lead_text(lead: Lead, template: str) -> str:
         text = prefix + _render(template, raw, caps)
         if tg_len(text) <= TELEGRAM_LIMIT:
             return text
-        # Режем поля по очереди: сначала комментарий и источник.
+        # Cut the fields in turn: the comment and the source first.
         for key in _GUEST_FIELDS:
             current = min(caps[key], len(raw[key]))
             if current > 0:
@@ -144,23 +148,28 @@ def notify_brokers_in_app(title: str, link: str, text: str = '') -> int:
     return count
 
 
-# Запасные тексты письма, если шаблоны в админке очищены (основные - дефолты data-миграции).
+# Fallback mail texts if the templates in the admin are cleared (the main ones are the data-migration
+# defaults).
 FALLBACK_EMAIL_SUBJECT = 'Нова заявка {id}'
-# Письмо без ПДн (9.56): контакты клиента брокер видит в заявке после входа, а не в почте.
+# A mail without personal data (9.56): the broker sees the client's contacts in the lead after logging in,
+# not in the mail.
 FALLBACK_EMAIL_BODY = (
     'Нова заявка {id}\n\nАвто: {car}\nПідсумок: ≈ ${total_usd_full} (з розмитненням, орієнтовно) / {total_uah} грн\n'
     'Спосіб звʼязку: {contact_method}\nДжерело: {source_details}\n\n'
     'Контакти клієнта — у заявці (потрібен вхід): {cabinet_url}\nЗаявка в адмінці: {admin_url}\n'
 )
-# Поля клиента, которые в письмо не попадают никогда (даже если шаблон в админке их просит).
+# Client fields that never go into the mail (even if the template in the admin asks for them).
 EMAIL_PII_KEYS = ('name', 'phone', 'email', 'contact_handle', 'comment', 'referrer', 'page_url')
 SUBJECT_MAX = 200
-# CR, LF, VT, FF, разделители строк Unicode: в теме им не место (инъекция заголовков).
+# CR, LF, VT, FF, Unicode line separators: they have no place in a subject (header injection).
 _LINE_BREAKS = re.compile(r'[\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]+')
 
 
 def broker_emails() -> list[str]:
-    """Адреса из настроек (по одному в строке), иначе BROKER_NOTIFY_EMAIL из .env. Невалидные отбрасываются."""
+    """
+    Addresses from the settings (one per line), otherwise BROKER_NOTIFY_EMAIL from .env. Invalid ones are
+    dropped.
+"""
     raw = LeadNotificationSettings.get_solo().broker_emails
     if raw.strip():
         candidates = raw.splitlines()
@@ -180,7 +189,10 @@ def broker_emails() -> list[str]:
 
 
 def _email_source(lead: Lead) -> str:
-    """Источник без ПДн: UTM-метки или только домен referrer (путь и query могут содержать что угодно)."""
+    """
+    Source without personal data: UTM tags, or only the referrer domain (the path and query may contain
+    anything).
+"""
     utm = lead.utm or {}
     parts = [str(utm[k]) for k in ('source', 'medium', 'campaign') if utm.get(k)]
     if parts:
@@ -193,20 +205,25 @@ def _email_source(lead: Lead) -> str:
 
 
 def email_context(lead: Lead) -> dict[str, str]:
-    """Контекст письма брокеру (9.56): `raw_context` без полей клиента, источник без пути и query."""
+    """
+    Lead context for the broker mail (9.56): `raw_context` without client fields, source without path and
+    query.
+"""
     ctx = raw_context(lead)
     for key in EMAIL_PII_KEYS:
         ctx[key] = ''
     ctx['source_details'] = _email_source(lead)
-    # Подпись авто пишет клиент: переводы строк в теле дали бы ему свои строки в письме брокеру.
+    # The client writes the auto-signature: line breaks in the body would give them their own lines in the mail
+    # to the broker.
     ctx['car'] = _LINE_BREAKS.sub(' ', ctx['car'])
     return ctx
 
 
 def render_new_lead_email(lead: Lead, cfg: LeadNotificationSettings) -> tuple[str, str]:
-    """Тема и текст письма брокеру. Письмо текстовое: значения вставляются как есть, без html.escape.
-    Неизвестный плейсхолдер даёт пустую строку; переводы строк в теме заменяются пробелом.
-    Имя, телефон, email, контакт в мессенджере, комментарий клиента в письмо не попадают (9.56)."""
+    """Subject and text of the broker mail. The mail is plain text: values are inserted as they are, without
+html.escape.
+    An unknown placeholder gives an empty string; line breaks in the subject are replaced with a space.
+    The name, phone, email, messenger contact and the client's comment do not go into the mail (9.56)."""
     raw = defaultdict(str, email_context(lead))
     subject_tpl = cfg.email_subject_template if cfg.email_subject_template.strip() else FALLBACK_EMAIL_SUBJECT
     body_tpl = cfg.email_body_template if cfg.email_body_template.strip() else FALLBACK_EMAIL_BODY
@@ -220,7 +237,7 @@ def render_new_lead_email(lead: Lead, cfg: LeadNotificationSettings) -> tuple[st
 
 
 def email_channel_configured() -> bool:
-    """Есть адрес и рабочая отправка писем (иначе канал «не налаштовано»)."""
+    """There is an address and working mail sending (otherwise the channel is «не налаштовано»)."""
     from integrations.email import email_configured
     return bool(broker_emails()) and email_configured()
 
@@ -232,13 +249,13 @@ def telegram_channel_configured() -> bool:
 
 
 def admin_recipient_ids() -> list[int]:
-    """Администраторы: роль admin со staff-доступом и суперпользователи (как User.is_admin_role)."""
+    """Administrators: role admin with staff access, and superusers (as User.is_admin_role)."""
     return list(get_user_model().objects.filter(is_active=True).filter(
         Q(is_superuser=True) | Q(role='admin', is_staff=True)).values_list('pk', flat=True))
 
 
 def alert_admins_undelivered(lead: Lead) -> int:
-    """Одно in-app уведомление каждому админу. Тело без ПДн: только номер заявки."""
+    """One in-app notification to each admin. The body has no personal data: only the lead number."""
     count = 0
     for user_id in admin_recipient_ids():
         create_notification(
@@ -258,19 +275,25 @@ def owner_channel_configured() -> bool:
 
 
 def build_owner_undelivered_text(leads: list[Lead]) -> str:
-    """Один сводный текст владельцу: номера заявок и ссылка на список. Имя, телефон, email, комментарий - никогда."""
+    """
+    One combined text to the owner: lead numbers and a link to the list. Name, phone, email, comment —
+    never.
+"""
     ids = ', '.join(lead.public_id for lead in leads)
     return (f'⚠ AUTOforYOU: не доставлено брокеру заявок: {len(leads)} ({ids}). Telegram і email не спрацювали '
             f'після всіх спроб.\nСписок в адмінці: {unanswered_list_url()}')
 
 
 def alert_owner_undelivered(leads: list[Lead]) -> bool:
-    """Один сводный алерт владельцу в FAILED_TASK_ALERT_CHAT_ID / _EMAIL. Не бросает исключений, False - не дошло."""
+    """
+    One combined alert to the owner in FAILED_TASK_ALERT_CHAT_ID / _EMAIL. Does not raise; False — not
+    delivered.
+"""
     ids = [lead.pk for lead in leads]
     if not owner_channel_configured():
-        logger.warning('lead.undelivered lead_ids=%s: канал алерта владельцу не налаштовано', ids)
+        logger.warning('lead.undelivered lead_ids=%s: owner alert channel is not configured', ids)
         return False
-    from core.tasks import _send_failed_task_alert  # импорт внутри: без циклов
+    from core.tasks import _send_failed_task_alert  # import inside: no cycles
     try:
         delivered = _send_failed_task_alert(build_owner_undelivered_text(leads), OWNER_UNDELIVERED_SUBJECT, sync=True)
     except Exception as exc:
@@ -286,19 +309,20 @@ BACKUP_ALERT_KEY = 'leads:backup_used_alert'
 
 
 def alert_owner_backup_used(lead: Lead, reason: str) -> bool:
-    """10.19: основной чат не принял заявку, она ушла в запасной - владельцу один алерт на окно (не на каждую заявку).
-    Текст без ПДн: только public_id и код ошибки. Не бросает исключений."""
+    """10.19: the main chat did not accept the lead, so it went to the backup — one alert to the owner per
+window (not per lead).
+    Text without personal data: only public_id and the error code. Does not raise."""
     if not owner_channel_configured():
         return False
     from django.core.cache import cache
 
-    from core.tasks import _send_failed_task_alert  # импорт внутри: без циклов
+    from core.tasks import _send_failed_task_alert  # import inside: no cycles
     cooldown = int(settings.LEAD_UNANSWERED_ALERT_COOLDOWN_MINUTES) * 60
     try:
         if not cache.add(BACKUP_ALERT_KEY, 1, timeout=cooldown):
             return False
-    except Exception:  # Redis недоступен: лучше повторить алерт, чем промолчать
-        logger.warning('lead.backup: кэш недоступен, дедупликации нет')
+    except Exception:  # Redis unavailable: better to repeat the alert than to stay silent
+        logger.warning('lead.backup: cache unavailable, no deduplication')
     text = (f'⚠ AUTOforYOU: основний Telegram-чат брокера не прийняв заявку {lead.public_id} ({reason}), '
             f'вона пішла в запасний чат. Перевірте основний chat_id.\nСписок в адмінці: {unanswered_list_url()}')
     try:
@@ -310,7 +334,7 @@ def alert_owner_backup_used(lead: Lead, reason: str) -> bool:
         try:
             cache.delete(BACKUP_ALERT_KEY)
         except Exception:
-            logger.warning('lead.backup: кэш недоступен')
+            logger.warning('lead.backup: cache unavailable')
     return delivered
 
 
@@ -319,7 +343,7 @@ def unanswered_list_url() -> str:
 
 
 def build_owner_unanswered_text(warn_count: int, critical_count: int) -> str:
-    """Текст владельцу: два числа и ссылка на список заявок. Без id заявок и ПДн."""
+    """Text to the owner: two numbers and a link to the leads list. No lead ids and no personal data."""
     return (f'⚠ AUTOforYOU: заявок без відповіді брокера понад {settings.LEAD_UNANSWERED_WARN_HOURS} год: '
             f'{warn_count}, понад {settings.LEAD_UNANSWERED_CRITICAL_HOURS} год: {critical_count}.\n'
             f'Список в адмінці: {unanswered_list_url()}')

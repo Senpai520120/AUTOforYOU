@@ -14,7 +14,7 @@ class DealListingSerializer(serializers.Serializer):
 
 
 class DealUserSerializer(serializers.Serializer):
-    """Контрагент сделки: только id и публичное имя (без email и ФИО целиком)."""
+    """Counterparty of a deal: only id and public name (no email and no full name)."""
     id = serializers.IntegerField()
     display_name = serializers.SerializerMethodField()
 

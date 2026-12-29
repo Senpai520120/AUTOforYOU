@@ -6,7 +6,7 @@ class IntegrationsConfig(AppConfig):
     verbose_name = 'Інтеграції'
 
     def ready(self):
-        from . import checks  # noqa: F401 - регистрирует system checks
+        from . import checks  # noqa: F401 - registers system checks
         from .registry import register_builtin_providers
 
         register_builtin_providers()

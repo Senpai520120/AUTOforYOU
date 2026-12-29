@@ -29,9 +29,9 @@ class Command(BaseCommand):
         try:
             user = get_user_model().objects.get(email__iexact=email)
         except get_user_model().DoesNotExist:
-            raise CommandError(f'No user{email}') from None
+            raise CommandError(f'No user {email}') from None
         except get_user_model().MultipleObjectsReturned:
-            raise CommandError(f'Several users with email{email} (different case): link manually') from None
+            raise CommandError(f'Several users with email {email} (different case): link manually') from None
 
         with transaction.atomic():
             get_user_model().objects.select_for_update().get(pk=user.pk)  # first, as everywhere else
@@ -39,7 +39,7 @@ class Command(BaseCommand):
                 OidcIdentity.objects.select_for_update().select_related('user').filter(Q(user=user) | Q(sub=sub))
             )
             if any(c.user_id == user.pk and c.sub == sub for c in conflicts):
-                self.stdout.write(f'Already linked:{user.email} = {sub}')
+                self.stdout.write(f'Already linked: {user.email} = {sub}')
                 return
             if conflicts and not replace:
                 found = ', '.join(f'{c.user.email}={c.sub}' for c in conflicts)
@@ -47,4 +47,4 @@ class Command(BaseCommand):
             for identity in conflicts:
                 identity.delete()
             OidcIdentity.objects.create(user=user, sub=sub)
-        self.stdout.write(self.style.SUCCESS(f'Linked:{user.email} = {sub}'))
+        self.stdout.write(self.style.SUCCESS(f'Linked: {user.email} = {sub}'))
