@@ -1,5 +1,15 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-30 — 10.41 fixes after the specialist reviews, branch `review-fixes`
+- Leads: the owner is alerted when a lead channel, the captcha provider or the exchange rate fails, the broker is reminded once about an unanswered lead, `launch_check` refuses a launch without a working channel, `NUM_PROXIES=1` and `ADMIN_ALLOWED_IPS`.
+- Calculator: one default route everywhere (one car gave two totals), only fee combinations that exist are offered, insurance is named among the exclusions, the form is in the first HTML.
+- Operations: a restore over a newer schema works, the server keeps only the newest media archives, the bot survives a PostgreSQL restart, a Redis outage does not answer 500, nginx has a soft limit on `/api/`.
+- Accounts, deals, containers, masters: rights and personal data after a block or a deletion, sign-in forms rendered on the server, an expired ad can be edited and deleted, a last-day reminder on the evening before instead of at night.
+- Screens: photos are swiped, a tap shows that the page is loading, requests have time limits, a long form asks before it is lost.
+- Migrations: `audit/0022`, `deals/0005`, `instagram/0003`, `listings/0013`, `notifications/0028`–`0030`, `pricing/0026`, `users/0038`.
+- Checked: security review of every branch, no critical finding, important ones fixed. Browser tests of the changed screens on the e2e stack: 367 passed.
+- Not checked: real Telegram, mail and LiqPay; a real phone (10.40).
+
 ## 2026-12-29 — 10.39 Lighthouse budget, branch `lighthouse-budget`
 - `.github/workflows/page-speed.yml`: mobile Lighthouse 13.9.1 over six pages of the e2e stack, median of 3 runs, limits in `load/lighthouse-budget.json`. It is a workflow of its own, so a frontend change does not start the jobs of `readiness.yml`.
 - Tested without a browser (`tests/test_lighthouse_budget.py`). First run in CI: `/login` fails (LCP 3.5 s, CLS 0.38; fixed in the page separately); two runs ended in `NO_NAVSTART`, trace errors are now repeated (at most 2 extra per page, listed in the report). Scripts 224-265 KiB, limit 290; TBT medians 53-162 ms, limit 300. Pending: a green run in CI.
