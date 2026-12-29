@@ -42,7 +42,7 @@ The code for the first wave (calculator, request to the broker, model pages) is 
 
 | Check | What it does | Pass condition or result |
 |---|---|---|
-| Lighthouse budget, mobile (10.39) | Opens `/`, `/calculator`, `/ua`, a model page, a listing card and `/login` three times each and takes the median | LCP up to 2.5 s, CLS up to 0.1; limits in `load/lighthouse-budget.json`. **First run in CI pending**: the limits of TBT and script size are a first guess |
+| Lighthouse budget, mobile (10.39) | Opens `/`, `/calculator`, `/ua`, a model page, a listing card and `/login` three times each and takes the median | LCP up to 2.5 s, CLS up to 0.1, TBT up to 300 ms, scripts up to 290 KiB, accessibility from 95 (`load/lighthouse-budget.json`). First run in CI (2026-12-29): `/login` failed (LCP 3.5 s, CLS 0.38), being fixed in the page; two single runs failed inside Lighthouse (`NO_NAVSTART`), such a run is now repeated, at most twice per page |
 
 Changes to the backend alone are measured by the weekly run.
 
