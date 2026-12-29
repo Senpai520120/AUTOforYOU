@@ -1331,6 +1331,39 @@ class SendNotificationBlockedTest(TestCase):
         self.assertIsNone(self.user.telegram_id)
         self.assertTrue(self.token.used)
 
+    def _blocked(self, times=1):
+        from aiogram.exceptions import TelegramForbiddenError
+        for _ in range(times):
+            self._send(TelegramForbiddenError(method=SendMessage(chat_id=1, text='x'),
+                                              message='Forbidden: bot was blocked by the user'))
+
+    @override_settings(SITE_URL='https://site.test')
+    def test_the_owner_of_a_confirmed_email_is_told_once(self):
+        self.user.verified_phone, self.user.phone_verified_at = '+380671234567', timezone.now()
+        self.user.save(update_fields=['verified_phone', 'phone_verified_at'])
+        with patch('users.emails.send_email', return_value={'queued': True}) as send:
+            self._blocked(times=2)
+        send.assert_called_once()
+        address, subject, body = send.call_args.args
+        self.assertEqual((address, subject), (self.user.email, 'AUTOforYOU: Telegram відв\'язано'))
+        for words in ('бот заблокований', 'більше не показується', 'https://site.test/me/telegram'):
+            self.assertIn(words, body)
+        self.assertNotIn('Якщо це були не ви', body)
+
+    @override_settings(SITE_URL='https://site.test')
+    def test_no_phone_no_word_about_the_phone(self):
+        with patch('users.emails.send_email', return_value={'queued': True}) as send:
+            self._blocked()
+        self.assertNotIn('телефон', send.call_args.args[2])
+
+    @override_settings(SITE_URL='https://site.test')
+    def test_an_unconfirmed_email_gets_nothing(self):
+        self.user.is_email_verified = False
+        self.user.save(update_fields=['is_email_verified'])
+        with patch('users.emails.send_email') as send:
+            self._blocked()
+        send.assert_not_called()
+
     def test_bad_request_is_not_retried_and_keeps_binding(self):
         from aiogram.exceptions import TelegramBadRequest
         result = self._send(TelegramBadRequest(method=SendMessage(chat_id=1, text='x'),
