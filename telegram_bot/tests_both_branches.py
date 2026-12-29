@@ -200,7 +200,7 @@ class OutsideTests(CleanCacheTestCase):
         S = instagram.S
         for state, result, called in (('FINISHED', 'published', '_publish'), ('IN_PROGRESS', 'waits', '_wait'), ('EXPIRED', 'again', '_retry'), ('PUBLISHED', S.UNKNOWN, '_move'),
                                       ('ERROR', 'failed', '_fail'), ('A', 'failed', '_fail'), ('Z', 'failed', '_fail')):
-            post = SimpleNamespace(pk=1, fingerprint='f', container_id='c', polls=0)
+            post = SimpleNamespace(pk=1, fingerprint='f', details='', container_id='c', polls=0)
             answers = {'_publish': 'published', '_wait': 'waits', '_retry': 'again', '_move': True, '_fail': 'failed'}
             with self.subTest(state=state), patch('instagram.service.content.fingerprint', return_value='f'), \
                     patch.multiple('instagram.service', **{name: lambda *_, value=value, **__: value for name, value in answers.items() if name != called}), \
