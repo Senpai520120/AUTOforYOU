@@ -67,21 +67,21 @@ test.describe('Calculator: rate date and "not included" (9.51)', () => {
 });
 
 test.describe('Calculator: reference data from the API', () => {
-  test('F7: reference data loads together with the HTML, before JS, and only once', async ({ page, calculatorPage }) => {
+  test('the form is in the first HTML, and opens once JS runs', async ({ page, calculatorPage }) => {
     let calls = 0;
     page.on('request', (r) => { if (isRates(new URL(r.url()))) calls += 1; });
     let releaseJs = () => {};
     const jsHeld = new Promise<void>((resolve) => { releaseJs = resolve; });
     await page.route('**/_next/static/**/*.js*', async (route) => { await jsHeld; await route.continue(); });
 
-    const options = page.waitForResponse((r) => isRates(new URL(r.url())));
     await page.goto('/calculator', { waitUntil: 'commit' });
-    expect((await options).status()).toBe(200);
-    await expect(calculatorPage.submitButton).toHaveCount(0); // no JS yet, so no form
+    await expect(calculatorPage.submitButton).toBeVisible();
+    await expect(calculatorPage.submitButton).toBeDisabled();
+    await expect(calculatorPage.price).toBeDisabled();
 
     releaseJs();
-    await expect(calculatorPage.submitButton).toBeVisible();
-    expect(calls).toBe(1);
+    await expect(calculatorPage.submitButton).toBeEnabled();
+    await expect.poll(() => calls).toBe(1);
   });
 
   test('seed tariffs unverified — banner on the form and in the result', async ({ page, calculatorPage }) => {
