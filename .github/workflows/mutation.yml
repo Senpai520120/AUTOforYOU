@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       module:
-        description: "Module (all | calculator | security | liqpay | payments | access | deals | antispam | sso | callback | posting)"
+        description: "Module (all | calculator | security | liqpay | payments | access | deals | antispam | sso | callback | posting | frontend)"
         default: all
   pull_request:
     branches: [main]
@@ -29,6 +29,7 @@ concurrency:
 jobs:
   mutation:
     name: Mutation (${{ matrix.module }})
+    if: github.event_name != 'workflow_dispatch' || inputs.module != 'frontend'
     runs-on: ubuntu-latest
     timeout-minutes: 340
     strategy:
@@ -67,4 +68,47 @@ jobs:
           name: mutation-${{ matrix.module }}
           path: .mutation/${{ matrix.module }}.html
           if-no-files-found: ignore
+          retention-days: 30
+
+  # The logic of the frontend (lib/ and the API client), Stryker over the fast Vitest tests.
+  frontend:
+    name: Mutation (frontend ${{ matrix.part }})
+    if: github.event_name != 'workflow_dispatch' || inputs.module == 'all' || inputs.module == 'frontend'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Run Stryker
+        env:
+          PART: ${{ matrix.part }}
+        # Files are dealt to the parts in turn, so a new file cannot be forgotten.
+        # --mutate splits its value at every comma, also inside {}: only plain paths here.
+        run: |
+          files=$(git ls-files api/client.ts 'lib/*.ts' 'lib/*.tsx' \
+            | grep -vE '\.test\.tsx?$|^lib/testing/|^lib/types\.ts$' \
+            | awk -v part="$PART" 'NR % 4 == part' | paste -sd, -)
+          test -n "$files"
+          npm run test:mutation -- --mutate "$files"
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-frontend-${{ matrix.part }}
+          path: frontend/reports/mutation/
+          if-no-files-found: error
           retention-days: 30
