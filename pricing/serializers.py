@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .calculator import EV_FUEL_TYPES, HYBRID_FUEL_TYPES
+from .inputs import ROUTE_DEFAULTS
 from .models import Calculation
 from .us_states import US_STATES
 
@@ -48,13 +49,13 @@ class CalculateInputSerializer(serializers.Serializer):
     member_type = serializers.ChoiceField(choices=['public', 'licensed', 'broker'], required=False)
     payment_type = serializers.ChoiceField(choices=['secured', 'unsecured'], required=False)
     title_type = serializers.ChoiceField(choices=['clean', 'salvage', 'any'], required=False)
-    auction_location = serializers.CharField(max_length=100, default='general')
+    auction_location = serializers.CharField(max_length=100, default=ROUTE_DEFAULTS['auction_location'])
     # State of the auction yard (2.20): when given, it replaces `auction_location` with its tariff region.
     us_state = serializers.ChoiceField(
         choices=US_STATES, required=False, error_messages={'invalid_choice': 'Оберіть штат зі списку.'})
-    us_port = serializers.CharField(max_length=50, default='houston')
+    us_port = serializers.CharField(max_length=50, default=ROUTE_DEFAULTS['us_port'])
     # EU port - data (02-C4): select_rates checks that the route exists (no active freight/delivery - 422).
-    eu_port = serializers.CharField(max_length=20, default='klaipeda')
+    eu_port = serializers.CharField(max_length=20, default=ROUTE_DEFAULTS['eu_port'])
     # Delivery in Ukraine (2.7): id from /rates/ ua_delivery_rates; not given - «уточнюється менеджером».
     ua_delivery_rate = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     # Repair (9.60): an admin range by id (from /rates/) or the visitor's own bounds; never a part of the total.

@@ -177,6 +177,57 @@ run_backup env S3_BUCKET_NAME=b PRIVATE_S3_BUCKET_NAME=p BACKUP_KEEP_DAILY=1 BAC
 check "rotation without a new media archive -> code 0" 0 "$RC"
 check "only the last old media archive is left" "autoforyou-media_2026-01-03_0330.tar.gz" "$(cd "$TMP/backups" && ls autoforyou-media_*.tar.gz)"
 
+# 2g. media archives: only the newest BACKUP_KEEP_MEDIA stay, and only once the newer one is safe.
+seed_media() {
+    find "$TMP/backups" -name 'autoforyou*' -delete
+    for d in 2026-01-01 2026-01-02 2026-01-03; do
+        echo m > "$TMP/backups/autoforyou-media_${d}_0330.tar.gz"; echo s > "$TMP/backups/autoforyou-media_${d}_0330.tar.gz.sha256"
+    done
+}
+media_count() { find "$TMP/backups" -name "autoforyou-media_*.tar.gz$1" | wc -l | tr -d ' '; }
+
+seed_media
+run_backup env
+check "by default two media archives stay" 2 "$(media_count '')"
+check "their checksums go with them" 2 "$(media_count .sha256)"
+[ -f "$TMP/backups/autoforyou-media_2026-01-03_0330.tar.gz" ] && ok "the older one that stays is the latest" || bad "the latest older archive was deleted"
+
+seed_media
+run_backup env BACKUP_KEEP_MEDIA=1
+check "BACKUP_KEEP_MEDIA=1 leaves only the new archive" 1 "$(media_count '')"
+
+seed_media
+run_backup env BACKUP_KEEP_MEDIA=1 BACKUP_S3_BUCKET=bk BACKUP_S3_ACCESS_KEY_ID=k BACKUP_S3_SECRET_ACCESS_KEY=s BACKUP_ENCRYPTION_PASSPHRASE=
+check "off-site copy not done -> no media archive deleted" 4 "$(media_count '')"
+
+seed_media
+printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/aws"
+run_backup env BACKUP_KEEP_MEDIA=1 BACKUP_S3_BUCKET=bk BACKUP_S3_ACCESS_KEY_ID=k BACKUP_S3_SECRET_ACCESS_KEY=s BACKUP_ENCRYPTION_PASSPHRASE=p
+check "off-site sending failed -> no media archive deleted" 4 "$(media_count '')"
+printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/aws"
+run_backup env BACKUP_KEEP_MEDIA=1 BACKUP_S3_BUCKET=bk BACKUP_S3_ACCESS_KEY_ID=k BACKUP_S3_SECRET_ACCESS_KEY=s BACKUP_ENCRYPTION_PASSPHRASE=p
+check "off-site sending succeeded -> older archives deleted" 1 "$(media_count '')"
+
+seed_media
+printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/tar"; chmod +x "$TMP/bin/tar"
+run_backup env BACKUP_KEEP_MEDIA=1
+check "new archive not created -> old ones stay" 3 "$(media_count '')"
+rm -f "$TMP/bin/tar"
+
+run_backup env BACKUP_KEEP_MEDIA=0
+check "BACKUP_KEEP_MEDIA=0 is refused" 2 "$RC"
+
+# 2h. a new archive much smaller than an older one (an emptied volume): the large one survives both rotations.
+seed_media
+head -c 100000 /dev/urandom > "$TMP/backups/autoforyou-media_2026-01-01_0330.tar.gz"
+run_backup env BACKUP_KEEP_MEDIA=1
+check "much smaller new archive -> the large old one is kept" "2 0" "$(media_count '') $RC"
+[ -f "$TMP/backups/autoforyou-media_2026-01-01_0330.tar.gz" ] && ok "the kept one is the large one" || bad "the large archive was deleted"
+grep -q "WARNING: .*less than half" "$TMP/out.log" && ok "the log warns about the shrunken archive" || bad "no warning in the log"
+: > "$TMP/backups/autoforyou_2026-01-01_0330.dump"
+run_backup env BACKUP_KEEP_DAILY=1 BACKUP_KEEP_WEEKLY=0 BACKUP_KEEP_MONTHLY=0
+[ -f "$TMP/backups/autoforyou-media_2026-01-01_0330.tar.gz" ] && ok "the rotation of dumps keeps it too" || bad "the dump rotation deleted the large archive"
+
 # ── 3. Ping to the watchdog service (9.55) ───────────────────────────────────
 make_curl() {  # $1 - exit code of the stub
     printf '#!/bin/sh\necho "curl $*" >> "$MOCK_CURL_LOG"\nexit %s\n' "$1" > "$TMP/bin/curl"

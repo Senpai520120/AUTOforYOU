@@ -91,7 +91,7 @@ test.describe('Model page', () => {
     // desktop.
     await expect(page.getByTestId('lead-vehicle')).toContainText('[E2E] Toyota Camry');
     await expect(page.getByLabel(/Бюджет/)).toHaveValue(String(Math.round(Number(api.calculation.total_usd_full))));
-    await expect(page.getByTestId('landing-mobile-bar')).toBeHidden();
+    await expect(page.getByRole('navigation', { name: 'Заявка на пригон', includeHidden: true })).toBeHidden();
 
     // Sitemap: the page is there, the draft is not.
     await expect(async () => {
@@ -322,11 +322,29 @@ test.describe('model page on mobile @mobile', () => {
   test('sticky panel «Залишити заявку» is visible and leads to the form', async ({ page }) => {
     test.setTimeout(150_000);
     await openLanding(page);
-    const bar = page.getByTestId('landing-mobile-bar');
+    const bar = page.getByRole('navigation', { name: 'Заявка на пригон', includeHidden: true });
     await expect(bar).toBeVisible();
     await bar.getByRole('button', { name: 'Залишити заявку' }).click();
     await expect(page.getByTestId('lead-form')).toBeInViewport();
     await expect(page.getByLabel("Ім'я")).toBeFocused();
+  });
+
+  test.describe('with a cookie banner', () => {
+    test.use({ cookieBanner: true });
+
+    test('the bar stands above the banner and does not cover the end of the footer', async ({ page }) => {
+      test.setTimeout(150_000);
+      await openLanding(page);
+      const bar = page.getByRole('navigation', { name: 'Заявка на пригон' });
+      const banner = page.getByRole('dialog', { name: 'Налаштування файлів cookie' });
+      const barBox = (await bar.boundingBox())!;
+      expect(barBox.y + barBox.height).toBeLessThanOrEqual((await banner.boundingBox())!.y + 1);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await expect.poll(async () => {
+        const footer = (await page.getByRole('contentinfo').boundingBox())!;
+        return footer.y + footer.height - (await bar.boundingBox())!.y;
+      }).toBeLessThanOrEqual(1);
+    });
   });
 
   test('burger menu: «Ціни за моделями» leads to /prigon', async ({ page }) => {

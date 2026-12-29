@@ -129,10 +129,13 @@ def ban_reported_user(modeladmin, request, queryset):
         return response
     results = Counter()
     decided = set()  # several complaints about one person are one decision about them
-    for report in queryset.select_related('reported_user', 'listing__owner', 'open_request__author'):
+    for report in queryset.select_related(
+            'reported_user', 'listing__owner', 'open_request__author', 'pro_review__request__author'):
         target = report.reported_user or (report.listing.owner if report.listing else None)
         if target is None and report.open_request is not None:
             target = report.open_request.author
+        if target is None and report.pro_review is not None:
+            target = report.pro_review.request.author
         if not target:
             continue
         with transaction.atomic():

@@ -113,7 +113,7 @@ export const TELEGRAM_BLOCK_LABELS = {
   channel: 'Канал',
 } as const;
 export const CABINET_TEASER_LABELS = {
-  anonymousHeading: 'Збережемо розрахунок і статус заявки',
+  anonymousHeading: 'З акаунтом нові розрахунки та заявки зберігаються в кабінеті',
   anonymousAction: 'Зареєструватися',
   continueHeading: 'Продовжити',
   continueAction: 'Мої розрахунки',

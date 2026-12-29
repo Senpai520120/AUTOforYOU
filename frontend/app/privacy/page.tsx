@@ -17,7 +17,7 @@ const H2 = 'text-xl font-medium text-foreground mb-2';
 const UL = 'list-disc list-inside space-y-1 ml-4';
 
 export default async function PrivacyPage() {
-  const s = await getSiteSettings(0);
+  const s = await getSiteSettings();
   const retention = s?.data_retention_years
     ? `${s.data_retention_years} р.`
     : 'визначається власником, до визначення — протягом дії акаунта';

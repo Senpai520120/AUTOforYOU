@@ -58,7 +58,8 @@ class Screen:
     alert: bool = False
     home: bool = True  # False inside a question: there «Cancel» is the way out
     ask_contact: bool = False
-    after: Callable[[], None] | None = None  # runs when the state is saved and unlocked
+    # runs when the state is saved and unlocked; a screen it returns is shown instead of this one
+    after: Callable[[], 'Screen | None'] | None = None
 
 
 class Stop(Exception):
@@ -185,7 +186,7 @@ def run_step(telegram_id: int, action: Callable[..., Screen | None], *args) -> S
             state.user_id = user.pk
         screen = _act(user, state, action, args)
     if screen is not None and screen.after is not None:
-        screen.after()
+        return screen.after() or screen
     return screen
 
 

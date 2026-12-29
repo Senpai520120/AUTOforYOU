@@ -27,9 +27,8 @@ export const HYBRID_FUELS = ['hybrid', 'phev'];
 export const HYBRID_ENGINES: CalcOption[] = [{ value: 'petrol', label: 'Бензиновий' }, { value: 'diesel', label: 'Дизельний' }];
 
 // There are no lists of values here (09-C1): all selects are built from GET /api/v1/pricing/rates/.
-function pick(options: CalcOption[], wanted: string | null | undefined): string {
-  if (wanted && options.some(o => o.value === wanted)) return wanted;
-  return options[0]?.value ?? '';
+function pick(options: CalcOption[], ...wanted: (string | null | undefined)[]): string {
+  return wanted.find(value => value && options.some(o => o.value === value)) ?? options[0]?.value ?? '';
 }
 
 // 10.17: without a query the numeric fields are empty (the hint is in the placeholder), so no foreign values
@@ -60,7 +59,8 @@ function repairChoiceFromQuery(data: CalcRatesResponse, params: URLSearchParams)
 
 export function initialForm(data: CalcRatesResponse, params: URLSearchParams): CalcForm {
   const o = data.options;
-  const usPort = pick(o.us_ports, params.get('us_port'));
+  // Untouched, the route is the general estimate one, the same as on the home and model pages.
+  const usPort = pick(o.us_ports, params.get('us_port'), o.defaults.us_port);
   const euChoices = o.eu_ports.filter(p => o.us_ports.find(u => u.value === usPort)?.eu_ports.includes(p.value));
   const usState = params.get('us_state') ?? '';
   return {
@@ -71,9 +71,9 @@ export function initialForm(data: CalcRatesResponse, params: URLSearchParams): C
     hybrid_engine: pick(HYBRID_ENGINES, params.get('hybrid_engine')),
     battery_capacity_kwh: params.get('battery_capacity_kwh') ?? '',
     auction: pick(o.auctions, params.get('auction')),
-    auction_location: pick(o.auction_locations.filter(l => l.us_ports.includes(usPort)), params.get('auction_location')),
+    auction_location: pick(o.auction_locations.filter(l => l.us_ports.includes(usPort)), params.get('auction_location'), o.defaults.auction_location),
     us_port: usPort,
-    eu_port: pick(euChoices, params.get('eu_port')),
+    eu_port: pick(euChoices, params.get('eu_port'), o.defaults.eu_port),
     member_type: pick(o.member_types, params.get('member_type') ?? o.defaults.member_type),
     payment_type: pick(o.payment_types, params.get('payment_type') ?? o.defaults.payment_type),
     title_type: pick(o.title_types, params.get('title_type') ?? o.defaults.title_type),
@@ -83,6 +83,18 @@ export function initialForm(data: CalcRatesResponse, params: URLSearchParams): C
     repair_min_usd: params.get('repair_min_usd') ?? '',
     repair_max_usd: params.get('repair_max_usd') ?? '',
   };
+}
+
+export function withUsPort(form: CalcForm, options: CalcRatesResponse['options'], port: string): CalcForm {
+  const eu = options.us_ports.find(p => p.value === port)?.eu_ports ?? [];
+  return { ...form, us_port: port, eu_port: eu.includes(form.eu_port) ? form.eu_port : (eu[0] ?? '') };
+}
+
+/** A port without a route from the location is swapped for one that has it. */
+export function withLocation(form: CalcForm, options: CalcRatesResponse['options'], location: string): CalcForm {
+  const ports = options.auction_locations.find(l => l.value === location)?.us_ports;
+  const moved = { ...form, auction_location: location };
+  return ports ? withUsPort(moved, options, ports.includes(form.us_port) ? form.us_port : ports[0]) : moved;
 }
 
 export function toInputs(form: CalcForm, requiresBattery: boolean): CalcInputs {

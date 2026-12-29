@@ -34,7 +34,7 @@ const COLUMNS: FooterColumn[] = [
 
 /** Links and requisites come from the site settings; when the API is down the footer shows only what is always there. */
 export default async function Footer() {
-  const [s, sections] = await Promise.all([getSiteConfig(60), getSiteSections()]);
+  const [s, sections] = await Promise.all([getSiteConfig(), getSiteSections()]);
   const owner = ownerTitle(s);
   const botUrl = telegramBotUrl(s);
   const channelUrl = telegramChannelUrl(s);

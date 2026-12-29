@@ -270,9 +270,14 @@ class CreateAdTest(AdsCase):
     def test_broker_down_does_not_lock_the_draft(self):
         self.fill()
         self.agree()
+        # the queue of the notices is the same one: the answer to the press is all the seller gets
         with mock.patch.object(submit_ad, 'delay', side_effect=OSError('broker')), \
+                mock.patch('integrations.tasks.send_notification.delay', side_effect=OSError('broker')), \
                 self.assertLogs('telegram_bot.ad_editor', 'ERROR'):
-            self.assertIn('технічна помилка', self.press('ad:send::'))
+            answer = self.press('ad:send::')
+        self.assertIn('технічна помилка', answer)
+        self.assertNotIn('Надсилаємо', answer)
+        self.assertIn('ad:send::', self.buttons())
         self.assertEqual(self.state()['draft']['sending'], '')
 
     def test_task_delivered_twice_creates_one_ad(self):

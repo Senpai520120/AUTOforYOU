@@ -15,6 +15,7 @@ on:
       - "scripts/check_links.py"
       - "tests/test_check_links.py"
       - "load/**"
+      - "!load/lighthouse-budget.json"   # page-speed.yml
       - ".zap/**"
       - ".trivyignore"
       - "**/migrations/**"

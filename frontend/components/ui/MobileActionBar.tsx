@@ -5,7 +5,7 @@
  * - Only `< md`; fixed at the bottom, with allowance for `env(safe-area-inset-bottom)`.
  * - While the cookie banner is visible, it stands above it (`--cookie-banner-h` is written by CookieBanner).
  * - Hidden while the focus is in an input field (on-screen keyboard); below the modals (z-40 < z-50).
- * - It adds a bottom spacer to the page itself, so the last block does not hide under it.
+ * - The page ends above it, the footer included: `body:has([data-mobile-bar])` in globals.css keeps the space.
  * - A click is counted in internal counters without personal data (`mobile_bar_click`, 8.7) and, only with
  * consent,
  *   in analytics (3.5) — only on the buttons of the panel itself (`countBarClick` in their onClick);
@@ -22,7 +22,6 @@ export interface MobileAction {
   node: ReactNode;
 }
 
-const BAR_HEIGHT = '4.25rem';
 const TEXT_INPUT = 'input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=hidden]), textarea, select, [contenteditable="true"]';
 
 export const mobileBarButtonClass =
@@ -58,26 +57,23 @@ export default function MobileActionBar({ actions, label = 'Дії з оголо
   const typing = useTyping();
   if (!actions.length) return null;
   return (
-    <>
-      <div aria-hidden="true" className="md:hidden"
-        style={{ height: `calc(${BAR_HEIGHT} + env(safe-area-inset-bottom) + var(--cookie-banner-h, 0px))` }} />
-      <nav
-        aria-label={label}
-        data-testid="mobile-action-bar"
-        hidden={typing}
-        className="md:hidden fixed inset-x-0 z-40 border-t border-border bg-card/95 backdrop-blur px-3 pt-2 shadow-[0_-2px_8px_rgba(0,0,0,0.06)]"
-        style={{
-          bottom: 'var(--cookie-banner-h, 0px)',
-          paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))',
-        }}
-      >
-        <div className="mx-auto flex max-w-5xl gap-2">
-          {actions.map((a) => (
-            // Buttons from other components (WriteSellerButton) are also not less than 44 px.
-            <div key={a.key} className="min-w-0 flex-1 [&>a]:min-h-11 [&>button]:min-h-11">{a.node}</div>
-          ))}
-        </div>
-      </nav>
-    </>
+    <nav
+      aria-label={label}
+      data-testid="mobile-action-bar"
+      data-mobile-bar
+      hidden={typing}
+      className="md:hidden fixed inset-x-0 z-40 border-t border-border bg-card/95 backdrop-blur px-3 pt-2 shadow-[0_-2px_8px_rgba(0,0,0,0.06)]"
+      style={{
+        bottom: 'var(--cookie-banner-h, 0px)',
+        paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom))',
+      }}
+    >
+      <div className="mx-auto flex max-w-5xl gap-2">
+        {actions.map((a) => (
+          // Buttons from other components (WriteSellerButton) are also not less than 44 px.
+          <div key={a.key} className="min-w-0 flex-1 [&>a]:min-h-11 [&>button]:min-h-11">{a.node}</div>
+        ))}
+      </div>
+    </nav>
   );
 }
