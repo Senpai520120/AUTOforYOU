@@ -5,7 +5,7 @@ from datetime import datetime
 from django.db.models import Count
 from django.utils import timezone
 
-from .models import Lead, PartnerStatus, Qualification
+from .models import Lead, LeadStatus, PartnerStatus, Qualification
 
 DIRECT = 'пряме'
 NOT_SET = 'не вказано'
@@ -42,7 +42,9 @@ def source_counts(qs) -> list[tuple[str, int]]:
 
 def funnel(year: int, month: int) -> dict:
     start, end = month_bounds(year, month)
-    qs = Lead.objects.filter(created_at__gte=start, created_at__lt=end)
+    # Spam and repeats of the same request are not new clients.
+    qs = Lead.objects.filter(created_at__gte=start, created_at__lt=end, duplicate_of__isnull=True) \
+        .exclude(status=LeadStatus.SPAM)
 
     partner_counts = {row['partner_status']: row['n'] for row in qs.values('partner_status').annotate(n=Count('pk'))}
     by_partner = [(NOT_SET, partner_counts.get('', 0))] + [

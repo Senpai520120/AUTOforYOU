@@ -418,11 +418,11 @@ class ExportTests(Base):
         self.assertEqual(rows[0]['budget_usd'], '9000.00')
 
     def test_formula_injection_escaped(self):
-        lead = make_lead(city='=HYPERLINK("http://evil")')
+        lead = make_lead(city='=SUM(A1)')
         Lead.objects.filter(pk=lead.pk).update(utm={'source': '@cmd', 'campaign': '+1'})
         _, body = self.get()
         row = next(csv.DictReader(io.StringIO(body)))
-        self.assertEqual(row['city'], '\'=HYPERLINK("http://evil")')
+        self.assertEqual(row['city'], "'=SUM(A1)")
         self.assertEqual(row['utm_source'], "'@cmd")
         self.assertEqual(row['utm_campaign'], "'+1")
 
@@ -470,7 +470,8 @@ class ExportTests(Base):
 class FunnelTests(Base):
     def test_numbers(self):
         month = datetime(2026, 3, 10, 12, tzinfo=UTC)
-        leads = [make_lead(utm={'source': 'tiktok'} if i < 4 else {}) for i in range(10)]
+        leads = [make_lead(phone=f'067123450{i}', email=f'c{i}@example.com', utm={'source': 'tiktok'} if i < 4 else {})
+                 for i in range(10)]
         for i, lead in enumerate(leads):
             Lead.objects.filter(pk=lead.pk).update(
                 created_at=month, qualification='hot' if i < 3 else 'cold',
