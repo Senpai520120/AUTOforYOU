@@ -110,14 +110,14 @@ class TestFrozenRoutes(TestCase):
 
     def test_no_unclassified_route_under_vehicles(self):
         # Новый маршрут под /api/v1/vehicles/ должен либо замораживаться, либо быть явно VIN-эндпоинтом.
-        for r in _routes():
-            path = '/' + r
-            if path.startswith('/api/v1/vehicles/'):
-                with self.subTest(path=path):
-                    self.assertTrue(
-                        frozen_module_for(path) == 'lots' or any(m in path for m in VIN_ROUTE_MARKERS),
-                        f'{path}: не классифицирован',
-                    )
+        paths = [path for path in ('/' + r for r in _routes()) if path.startswith('/api/v1/vehicles/')]
+        self.assertTrue(paths)
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertTrue(
+                    frozen_module_for(path) == 'lots' or any(m in path for m in VIN_ROUTE_MARKERS),
+                    f'{path}: не классифицирован',
+                )
 
     def test_vin_decode_not_frozen(self):
         # Короткий VIN: view отвечает 400 без сети, главное - не 404 от middleware.

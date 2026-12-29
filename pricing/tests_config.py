@@ -95,14 +95,15 @@ class RatesAccessTests(SeededCase):
             self.assertNotIn(word, raw)
 
     def test_guest_gets_the_latest_usd_uah_rate_without_future_ones(self):
+        today = timezone.localdate()  # not the constant: a long run may pass midnight
         ExchangeRate.objects.all().delete()
         for days, rate in ((-2, '41.10'), (-1, '41.25'), (1, '99')):
             ExchangeRate.objects.create(from_currency='USD', to_currency='UAH', rate=D(rate),
-                                        date=TODAY + timedelta(days=days), source='nbu')
-        ExchangeRate.objects.create(from_currency='USD', to_currency='EUR', rate=D('0.9'), date=TODAY)
+                                        date=today + timedelta(days=days), source='nbu')
+        ExchangeRate.objects.create(from_currency='USD', to_currency='EUR', rate=D('0.9'), date=today)
         pricing_cache.invalidate_all()
         self.assertEqual(client_for().get(RATES_URL).json()['usd_uah'],
-                         {'value': '41.250000', 'date': (TODAY - timedelta(days=1)).isoformat()})
+                         {'value': '41.250000', 'date': (today - timedelta(days=1)).isoformat()})
 
     def test_guest_gets_null_without_a_rate(self):
         ExchangeRate.objects.all().delete()

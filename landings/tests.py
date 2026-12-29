@@ -694,7 +694,9 @@ class SeedCommandTests(SeededCase):
 
     def test_draft_texts_have_no_digits(self):
         self.run_seed()
-        for page in ModelLandingPage.objects.all():
+        pages = ModelLandingPage.objects.all()
+        self.assertTrue(pages)
+        for page in pages:
             text = (page.intro + page.included_text + page.typical_term_text).replace(page.title, '')
             self.assertFalse(any(ch.isdigit() for ch in text))
 
