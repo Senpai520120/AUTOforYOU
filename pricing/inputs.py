@@ -8,6 +8,10 @@ FORM_DEFAULTS = {
     'title_type': 'salvage',
 }
 
+# The general estimate route: taken while nobody has chosen an auction state or a port. One source for the
+# API, the calculator form (/rates/) and the model pages' owner, so one car costs the same everywhere.
+ROUTE_DEFAULTS = {'auction_location': 'general', 'us_port': 'houston', 'eu_port': 'klaipeda'}
+
 
 def inputs_snapshot(data) -> dict:
     """Snapshot of inputs (02-Q9): Decimal as a string, dates as ISO, None stays None."""

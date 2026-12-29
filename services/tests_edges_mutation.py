@@ -255,11 +255,11 @@ class NoticeTests(_Frozen):
 
 class ReviewTermTests(SimpleTestCase):
     def test_from_which_moment_a_failed_job_may_be_reviewed(self):
-        from services.models import REVIEW_WITHOUT_DATE_AFTER
+        from services.models import REVIEW_AFTER_ACCEPTANCE
         now, day = timezone.now(), timezone.localdate()
         with patch('django.utils.timezone.now', return_value=now):
             for accepted, desired, can in (
-                (now - REVIEW_WITHOUT_DATE_AFTER, None, True), (now - REVIEW_WITHOUT_DATE_AFTER + timedelta(seconds=1), None, False),
+                (now - REVIEW_AFTER_ACCEPTANCE, None, True), (now - REVIEW_AFTER_ACCEPTANCE + timedelta(seconds=1), None, False),
                 (now, day, True), (now, day - timedelta(days=1), True), (now, day + timedelta(days=1), False), (None, day, False),
             ):
                 with self.subTest(accepted=accepted, desired=desired):

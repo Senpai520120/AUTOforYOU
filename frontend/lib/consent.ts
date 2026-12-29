@@ -6,8 +6,7 @@
  * For ePrivacy/GDPR and the Ukrainian law «Про захист персональних даних», cookies and localStorage
  * are equivalent: consent is needed for everything that is not strictly necessary for the service to work.
  *
- * There is no analytics on the site yet. The gate was written in advance so that when it is connected,
- * trackers physically cannot start without the user's consent:
+ * Trackers physically cannot start without the user's consent:
  * the only permitted launch point is hasAnalyticsConsent().
  */
 

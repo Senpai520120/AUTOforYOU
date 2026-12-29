@@ -173,13 +173,13 @@ def request_removal(post: InstagramPost, reason: str, hold: bool = False) -> Non
 
 
 def check_post(post: InstagramPost) -> None:
-    """Remove the post if its ad may not be shown any more or the price or model changed."""
+    """Remove the post if its ad may not be shown any more or what it shows changed."""
     listing = post.local_listing
     if post.held and post.status == S.POSTED:
         request_removal(post, REASON_ADMIN)
     elif reason := withdrawal_reason(listing):
         request_removal(post, reason)
-    elif post.fingerprint and post.fingerprint != content.fingerprint(listing):
+    elif post.fingerprint and content.is_outdated(post, listing):
         request_removal(post, REASON_CHANGED)
 
 
@@ -298,11 +298,11 @@ def _create_container(provider, post, listing) -> str:
     text = content.caption(listing)
     container_id = provider.create_container(content.photo_url(post.pk), text, content.title(listing))
     return _wait(post.pk, POLL_DELAY, container_id=container_id, polls=0, caption=text,
-                 fingerprint=content.fingerprint(listing))
+                 fingerprint=content.fingerprint(listing), details=content.details(listing))
 
 
 def _check_container(provider, post, listing) -> str:
-    if post.fingerprint != content.fingerprint(listing):  # the caption in the container is out of date
+    if content.is_outdated(post, listing):  # the caption in the container is out of date
         return _wait(post.pk, timedelta(0), container_id='', polls=0)
     state = provider.container_status(post.container_id)
     if state == 'FINISHED':
@@ -325,7 +325,7 @@ def _publish(provider, post) -> str:
     if blocker := _ad_problem(listing) or _global_blocker(listing):
         _move(post.pk, S.PROCESSING, status=S.SKIPPED, reason=blocker, next_step_at=None)
         return S.SKIPPED
-    if post.fingerprint != content.fingerprint(listing):
+    if content.is_outdated(post, listing):
         return _wait(post.pk, timedelta(0), container_id='', polls=0)
     with transaction.atomic():  # the settings row serialises the daily limit between workers
         InstagramSettings.objects.select_for_update().get(pk=1)
@@ -473,7 +473,7 @@ def _recover_manual() -> None:
         status=S.MANUAL_DELETE, reason__in=(REASON_NOT_CONFIGURED, REASON_TOKEN_REJECTED))
     for post in waiting.select_related('local_listing__owner'):
         listing = post.local_listing
-        if not post.held and not withdrawal_reason(listing) and post.fingerprint == content.fingerprint(listing):
+        if not post.held and not withdrawal_reason(listing) and not content.is_outdated(post, listing):
             _move(post.pk, S.MANUAL_DELETE, status=S.POSTED, reason='')
         else:
             request_removal(post, REASON_ADMIN if post.held else REASON_NOT_ACTIVE)

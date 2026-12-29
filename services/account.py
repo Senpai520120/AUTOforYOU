@@ -7,6 +7,7 @@ from users.display import DELETED_NAME, public_display_name
 
 from .booking import release_account
 from .models import (
+    ALIVE_CHOSEN_STATUSES,
     OPEN_REQUEST_STATUSES,
     Booking,
     BookingSlot,
@@ -80,10 +81,18 @@ def export_services_data(user) -> dict:
         ],
     }
     data['service_requests_received'] = [
-        {'client': public_display_name(r.author), **{name: _value(r, name) for name in _REQUEST_FIELDS}}
-        for r in profile.requests.select_related('author', 'category').order_by('pk')
+        _received_request(r) for r in profile.requests.select_related('author', 'category').order_by('pk')
     ]
     return data
+
+
+def _received_request(service_request):
+    row = {'client': public_display_name(service_request.author),
+           **{name: _value(service_request, name) for name in _REQUEST_FIELDS}}
+    # What the cabinet hides from the master (IncomingRequestSerializer) is not handed out here either.
+    if service_request.from_feed and service_request.status not in ALIVE_CHOSEN_STATUSES:
+        row.update(description='', car_make='', car_model='', car_year=None)
+    return row
 
 
 def _open_requests(user):

@@ -44,3 +44,11 @@ test('state without a tariff: message, calculation request is not sent', async (
     await page.getByRole('button', { name: 'Розрахувати' }).click();
   });
 });
+
+test('the estimate route is named until a state is chosen', async ({ page }) => {
+  await openForm(page);
+  await page.getByRole('button', { name: 'Розрахувати' }).click();
+  await expect(page.getByTestId('calc-general-route')).toContainText('без вибору штату');
+  await usLand(page, 'NJ');
+  await expect(page.getByTestId('calc-general-route')).toHaveCount(0);
+});

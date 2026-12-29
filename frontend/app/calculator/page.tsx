@@ -21,7 +21,7 @@ import { ICON_STROKE } from '@/lib/utils';
 import FallbackContact, { useFallbackSettings } from '@/components/ui/FallbackContact';
 import NumberInput from '@/components/forms/NumberInput';
 import EngineVolumeSelect from '@/components/forms/EngineVolumeSelect';
-import { type CalcForm, maxYear, OWN_REPAIR, HYBRID_FUELS, HYBRID_ENGINES, initialForm, toInputs, validateForm } from '@/lib/calc-form';
+import { type CalcForm, maxYear, OWN_REPAIR, HYBRID_FUELS, HYBRID_ENGINES, initialForm, toInputs, validateForm, withLocation, withUsPort } from '@/lib/calc-form';
 
 /** Keys of the page's own query, besides the inputs; `year` is what old links call `vehicle_year`. */
 const QUERY_KEYS = ['year', 'show', 'ua_delivery_rate', 'us_state', 'repair_rate', 'repair_min_usd', 'repair_max_usd',
@@ -129,20 +129,17 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
     { value: OWN_REPAIR, label: 'Власна оцінка' },
   ];
 
-  const withUsPort = (f: CalcForm, value: string): CalcForm => {
-    const eu = o.us_ports.find(p => p.value === value)?.eu_ports ?? [];
-    return { ...f, us_port: value, eu_port: eu.includes(f.eu_port) ? f.eu_port : (eu[0] ?? '') };
+  const changeUsPort = (value: string) => setForm(f => withUsPort(f, o, value));
+  const changeLocation = (value: string) => {
+    set('auction_location', value);
+    setForm(f => withLocation(f, o, value));
   };
-  const changeUsPort = (value: string) => setForm(f => withUsPort(f, value));
 
-  // The state picks the region; a port without a route from it is swapped for one that has it.
+  // The state picks the region.
   const changeState = (value: string) => {
     set('us_state', value);
     const next = o.us_states?.find(s => s.value === value)?.region;
-    const ports = o.auction_locations.find(l => l.value === next)?.us_ports;
-    if (next && ports) {
-      setForm(f => withUsPort({ ...f, auction_location: next }, ports.includes(f.us_port) ? f.us_port : ports[0]));
-    }
+    if (next) changeLocation(next);
   };
 
   // A shared link (10.14) shows the result at once, once.
@@ -246,7 +243,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
           )}
           {!state && (
             <Select id="auction_location" label="Локація аукціону" value={form.auction_location} options={o.auction_locations}
-              onChange={v => set('auction_location', v)} errors={fieldErrors} />
+              onChange={changeLocation} errors={fieldErrors} />
           )}
           <Select id="us_port" label="Порт США" value={form.us_port} options={o.us_ports} onChange={changeUsPort}
             errors={fieldErrors} disabledValues={o.us_ports.map(p => p.value).filter(p => !reachableUs.includes(p))} />
@@ -304,6 +301,7 @@ function CalculatorForm({ data }: { data: CalcRatesResponse }) {
       {result && (
         <div ref={resultRef} tabIndex={-1} className="focus:outline-none">
           <CalcBreakdown result={result} listingId={listingId} vehicle={calculated}
+            generalRoute={!calculated?.us_state && calculated?.auction_location === o.defaults.auction_location}
             onNewCalculation={() => { setResult(null); window.scrollTo({ top: 0 }); }} />
         </div>
       )}

@@ -5,5 +5,5 @@ export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
 export default async function Image() {
-  return brandCard('Калькулятор вартості авто з США', 'Повна вартість під ключ: збори, доставка, розмитнення');
+  return brandCard('Калькулятор вартості авто з США', 'Орієнтовна вартість: збори, доставка, розмитнення');
 }

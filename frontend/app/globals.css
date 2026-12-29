@@ -253,3 +253,10 @@ textarea[aria-invalid="true"] {
   size: A4;
   margin: 12mm;
 }
+
+/* The fixed bottom bar (MobileActionBar): the page ends above it, the footer included. */
+@media screen and (width < 48rem) {
+  body:has([data-mobile-bar]) {
+    padding-bottom: calc(4.25rem + env(safe-area-inset-bottom) + var(--cookie-banner-h, 0px));
+  }
+}

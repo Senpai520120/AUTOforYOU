@@ -99,6 +99,8 @@ services:
     environment:
       NGINX_AUTH_RATE: 6000r/m
       NGINX_PAGES_RATE: 1000r/s
+      # API fuzzing, the load smoke and the link crawler send everything from one address too.
+      NGINX_API_RATE: 1000r/s
   # Email capture (task 1.7): SMTP :1025 for backend and celery_worker, HTTP API :8025 for Playwright.
   # Password reset emails are sent from the Celery worker, so both services need the SMTP settings.
   mailpit:

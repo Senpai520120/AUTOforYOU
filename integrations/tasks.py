@@ -234,7 +234,11 @@ def send_notification(self, user_id: int, text: str, buttons=None, group=None, l
         if result.reason == 'TelegramForbiddenError':
             # The user blocked the bot: the binding is dead, there is nowhere to send further (5.4, 07-Q13).
             from telegram_bot.models import unlink_telegram
-            unlink_telegram(user.pk, only_telegram_id=telegram_id)
+            from users.emails import send_telegram_unlinked_notice
+
+            # True only for the run that removed the link: one letter however many messages were refused.
+            if unlink_telegram(user.pk, only_telegram_id=telegram_id) and user.is_email_verified:
+                send_telegram_unlinked_notice(user, bot_blocked=True, phone_hidden=bool(user.verified_phone))
             logger.info('send_notification: user pk=%s blocked the bot, Telegram unlinked', user_id)
             return {'sent': False, 'reason': 'blocked'}
         # Other API errors (including TelegramBadRequest) are not retried: the binding is not touched.

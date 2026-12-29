@@ -1,15 +1,17 @@
 """A throttle that survives a cache failure (task 10.16, E3).
 
 Decision of the orchestrator (an assumption, the owner may change it, see LAUNCH_CHECKLIST "Redis"): when the
-cache is unavailable, the lead and calculator limit lets the request THROUGH (fail-open). The lead is still
-protected by captcha and idempotency (10.13), and refusing a lead because of a Redis failure would cost the
-client. Other throttles (login, phones) are not affected and stay strict.
+cache is unavailable, the lead and calculator limits, the default anon/user limits and the page data limit let the
+request THROUGH (fail-open). The lead is still protected by captcha and idempotency (10.13), and refusing a lead
+or the public pages because of a Redis failure would cost the client. Other throttles (login, phones, codes) are
+not affected and stay strict.
 
 Failure: ``logger.warning`` without personal data and an alert to the owner via
 ``core.tasks._send_failed_task_alert``.
 Alert dedup - a marker file in the temp folder (not Redis, it is down): not more often than once every
 ``ALERT_INTERVAL`` seconds per container.
 """
+import functools
 import hmac
 import logging
 import tempfile
@@ -37,7 +39,7 @@ raises it)."""
 def _notify_owner() -> None:
     from core.tasks import _send_failed_task_alert
     _send_failed_task_alert(
-        'Кеш (Redis) недоступний: ліміти заявок і калькулятора тимчасово не діють (fail-open), '
+        'Кеш (Redis) недоступний: ліміти заявок, калькулятора і читання сайту тимчасово не діють (fail-open), '
         'а заявки з капчею не приймаються. Перевірте контейнер redis, docs/RUNBOOK.md.',
         CACHE_ALERT_SUBJECT,
     )
@@ -60,16 +62,20 @@ and each worker's memory is its own)."""
     threading.Thread(target=_notify_owner, daemon=True).start()
 
 
+def _open_on_cache_failure(throttle, check, request, view) -> bool:
+    try:
+        return check(request, view)
+    except cache_errors() as exc:
+        logger.warning('throttle %s: cache unavailable (%s), request let through', throttle.scope, type(exc).__name__)
+        _alert_once()
+        return True
+
+
 class FailOpenScopedRateThrottle(ScopedRateThrottle):
     """ScopedRateThrottle that lets the request through when the cache fails."""
 
     def allow_request(self, request, view):
-        try:
-            return super().allow_request(request, view)
-        except cache_errors() as exc:
-            logger.warning('throttle %s: cache unavailable (%s), request let through', self.scope, type(exc).__name__)
-            _alert_once()
-            return True
+        return _open_on_cache_failure(self, super().allow_request, request, view)
 
 
 INTERNAL_SSR_HEADER = 'X-Internal-SSR-Key'
@@ -95,7 +101,7 @@ def is_internal_ssr_request(request) -> bool:
 
 
 class InternalSsrAnonRateThrottle(AnonRateThrottle):
-    """Default ``anon`` throttle that trusts the internal SSR key; everything else is unchanged.
+    """Default ``anon`` throttle that trusts the internal SSR key and is open when the cache fails.
 
     Only the default anonymous limit is skipped: ``UserRateThrottle`` and scoped throttles (login, calculator, ...)
     are separate classes and still count requests that carry the key.
@@ -104,7 +110,7 @@ class InternalSsrAnonRateThrottle(AnonRateThrottle):
     def allow_request(self, request, view):
         if is_internal_ssr_request(request):
             return True
-        return super().allow_request(request, view)
+        return _open_on_cache_failure(self, super().allow_request, request, view)
 
 
 class InternalSsrUserRateThrottle(UserRateThrottle):
@@ -118,7 +124,7 @@ class InternalSsrUserRateThrottle(UserRateThrottle):
         user = getattr(request, 'user', None)
         if not (user and user.is_authenticated) and is_internal_ssr_request(request):
             return True
-        return super().allow_request(request, view)
+        return _open_on_cache_failure(self, super().allow_request, request, view)
 
 
 class PageDataThrottle(ScopedRateThrottle):
@@ -136,7 +142,8 @@ class PageDataThrottle(ScopedRateThrottle):
     def allow_request(self, request, view):
         if not request.user.is_authenticated and is_internal_ssr_request(request):
             return True
-        return SimpleRateThrottle.allow_request(self, request, view)
+        check = functools.partial(SimpleRateThrottle.allow_request, self)
+        return _open_on_cache_failure(self, check, request, view)
 
 
 class PageDataMixin:

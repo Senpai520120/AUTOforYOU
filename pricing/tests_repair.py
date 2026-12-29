@@ -195,7 +195,7 @@ class RepairModelTests(SeededCase):
         with self.assertRaisesMessage(ValidationError, 'Період перетинається'):
             row.full_clean()
 
-    def test_unverified_range_is_counted_for_the_owner(self):
+    def test_unverified_range_does_not_promise_the_site_banner(self):
         before = unverified_active_count()
         make_range()
-        self.assertEqual(unverified_active_count(), before + 1)
+        self.assertEqual(unverified_active_count(), before)

@@ -47,6 +47,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # pg_dump here must have the major version of db in docker-compose.yml (tests/test_backup_image.py): a new
+      # major comes with the server upgrade, not by itself.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
   # SHA-pinned actions are updated together with the version comment (# vX.Y.Z).
   - package-ecosystem: github-actions
     directory: "/"

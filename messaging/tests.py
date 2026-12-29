@@ -127,6 +127,17 @@ class TestConversationListAPI(SetupMixin):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data['count'], 1)
 
+    def test_whoever_answers_for_a_lot_sees_the_client_not_a_colleague(self):
+        colleague = make_broker()
+        client = make_user()  # registered after the colleague, so listed after them
+        conversation, _, _ = get_or_create_conversation(
+            client, 'imported', make_listing(make_vehicle(), self.seller).pk, 'Привіт!')
+        conversation.participants.add(colleague, self.seller)
+        for viewer in (colleague, self.seller):
+            self.auth(viewer)
+            [row] = self.client.get('/api/v1/messages/conversations/').data['results']
+            self.assertEqual(row['other_participant']['id'], client.pk)
+
     def test_stranger_sees_nothing(self):
         get_or_create_conversation(self.buyer, 'local', self.listing.pk, 'Привіт!')
         stranger = make_user('stranger@test.com')

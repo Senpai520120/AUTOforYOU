@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import type { CalcRatesResponse } from '@/lib/types';
 import { describeCalcError, percentFromDecimal } from './calc-errors';
-import { HYBRID_ENGINES, initialForm, maxYear, OWN_REPAIR, toInputs, validateForm, type CalcForm } from './calc-form';
+import { HYBRID_ENGINES, initialForm, maxYear, OWN_REPAIR, toInputs, validateForm, withLocation, type CalcForm } from './calc-form';
 
 const option = (value: string) => ({ value, label: value });
 const RATES = {
@@ -29,6 +29,19 @@ describe('the first look of the form', () => {
       repair_min_usd: '', repair_max_usd: '', fuel_type: 'petrol', hybrid_engine: 'petrol', auction: 'copart', auction_location: 'east', us_port: 'nj',
       eu_port: 'klaipeda', member_type: 'premium', payment_type: 'wire', title_type: 'salvage',
     });
+  });
+  it('an untouched route is the one the server offers, a link still wins', () => {
+    const offered = { ...RATES, options: { ...RATES.options, defaults: { ...RATES.options.defaults, auction_location: 'north', us_port: 'nj', eu_port: 'odesa' } } };
+    expect(form('', offered)).toMatchObject({ auction_location: 'north', us_port: 'nj', eu_port: 'odesa' });
+    expect(form('auction_location=east&eu_port=klaipeda', offered)).toMatchObject({ auction_location: 'east', eu_port: 'klaipeda' });
+    expect(form('us_port=xx', offered)).toMatchObject({ us_port: 'nj' });
+    expect(form('', { ...offered, options: { ...offered.options, defaults: { ...offered.options.defaults, us_port: 'ca' } } }))
+      .toMatchObject({ us_port: 'ca', auction_location: 'west' });
+  });
+  it('a location changed by hand moves a port that has no route from it', () => {
+    expect(withLocation(filled(), RATES.options, 'west')).toMatchObject({ auction_location: 'west', us_port: 'ca', eu_port: 'odesa' });
+    expect(withLocation(filled(), RATES.options, 'north')).toMatchObject({ auction_location: 'north', us_port: 'nj', eu_port: 'klaipeda' });
+    expect(withLocation(filled(), RATES.options, 'mars')).toMatchObject({ auction_location: 'mars', us_port: 'nj' });
   });
   it('a link fills everything it names', () => {
     const query = {

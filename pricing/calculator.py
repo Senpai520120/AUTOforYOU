@@ -107,6 +107,9 @@ class RateSnapshot:
     # Actual rate dates (02-Q5, 02-Q10): not later than the calculation date
     usd_to_uah_date: str = ''
     usd_to_eur_date: str = ''
+    # The quoted EUR/UAH rate for the excise (None: the cross of the two USD rates stands in)
+    eur_to_uah: Decimal | None = None
+    eur_to_uah_date: str = ''
     # Customs rule used for the calculation (2.5, Q5): id and field values
     rule: dict = field(default_factory=dict)
     # Calculation date for choosing the bracket inside calculate_landed_cost
@@ -260,7 +263,8 @@ def calculate_landed_cost(inputs: LandedCostInputs, rates: RateSnapshot, pension
     else:
         excise_eur = (_d(rates.excise_eur_per_100cc) * _d(engine_cc) / Decimal('100') * _d(rates.age_coefficient)).quantize(TWO_PLACES, ROUND_HALF_UP)
 
-    eur_to_uah = _d(rates.usd_to_uah) / _d(rates.usd_to_eur)
+    eur_to_uah = (_d(rates.eur_to_uah) if rates.eur_to_uah is not None
+                  else _d(rates.usd_to_uah) / _d(rates.usd_to_eur))
     excise_uah = (excise_eur * eur_to_uah).quantize(TWO_PLACES, ROUND_HALF_UP)
 
     # 4. Duty: EV = 0%; US-origin ICE = 10% (EUR.1 preference does not apply to the US)
@@ -355,15 +359,15 @@ def build_rate_snapshot_from_db(
     excise_rate,
     vehicle_year: int,
     calculation_year: int,
-    pension_rate=None,
     rates_date: str = '',
     meta: dict = None,
     rule=None,
     on_date=None,
+    eur_to_uah_rate=None,
 ) -> RateSnapshot:
     """Builds a RateSnapshot from Django model objects (or stubs with the same attributes).
 
-    pension_rate=None: the bracket is chosen by calculate_landed_cost per the rule (2.5).
+    The pension rate is not set here: calculate_landed_cost chooses the bracket per the rule (2.5).
     """
     rule = rule or DEFAULT_RULE
     ev_kwh = excise_rate.ev_excise_eur_per_kwh
@@ -380,19 +384,12 @@ def build_rate_snapshot_from_db(
                                        rule.age_offset_years),
         duty_rate=_d(excise_rate.duty_rate),
         vat_rate=_d(excise_rate.vat_rate),
-        pension_fund_rate=_d(pension_rate.rate) if pension_rate is not None else ZERO,
         rates_date=rates_date,
-        meta=meta or {
-            'us_land_route_id': us_land_route.pk,
-            'ocean_freight_id': ocean_freight.pk,
-            'eu_to_ua_id': eu_to_ua.pk,
-            'usd_to_uah_rate_id': usd_to_uah_rate.pk,
-            'usd_to_eur_rate_id': usd_to_eur_rate.pk,
-            'excise_rate_id': excise_rate.pk,
-            **({'pension_bracket_id': pension_rate.pk} if pension_rate is not None else {}),
-        },
+        meta=meta or {},
         usd_to_uah_date=_iso(getattr(usd_to_uah_rate, 'date', '')),
         usd_to_eur_date=_iso(getattr(usd_to_eur_rate, 'date', '')),
+        eur_to_uah=_d(eur_to_uah_rate.rate) if eur_to_uah_rate is not None else None,
+        eur_to_uah_date=_iso(getattr(eur_to_uah_rate, 'date', '')),
         rule=rule_to_dict(rule),
         rates_on_date=on_date,
     )
@@ -411,6 +408,7 @@ def rate_snapshot_to_dict(rates: RateSnapshot) -> dict:
         'eu_to_ua_cost_usd': str(rates.eu_to_ua_cost_usd),
         'usd_to_uah': str(rates.usd_to_uah),
         'usd_to_eur': str(rates.usd_to_eur),
+        'eur_to_uah': str(rates.eur_to_uah) if rates.eur_to_uah is not None else None,
         'excise_eur_per_100cc': str(rates.excise_eur_per_100cc),
         'ev_excise_eur_per_kwh': str(rates.ev_excise_eur_per_kwh),
         'age_coefficient': str(rates.age_coefficient),
@@ -420,6 +418,7 @@ def rate_snapshot_to_dict(rates: RateSnapshot) -> dict:
         'rates_date': rates.rates_date,
         'usd_to_uah_date': rates.usd_to_uah_date,
         'usd_to_eur_date': rates.usd_to_eur_date,
+        'eur_to_uah_date': rates.eur_to_uah_date,
         'rule': rates.rule,
         'meta': rates.meta,
         'ua_delivery_cost_usd': str(rates.ua_delivery_cost_usd) if rates.ua_delivery_cost_usd is not None else None,
@@ -552,6 +551,19 @@ def pick_exchange_rate(rates, from_currency, to_currency, on_date):
     return max(candidates, key=lambda r: (r.date, r.pk or 0)) if candidates else None
 
 
+def pick_eur_to_uah(rates, usd_to_eur, on_date):
+    """The EUR/UAH rate as quoted: excise is set in euros and owed at that rate, not through the dollar.
+
+    None (the cross is used) when the quoted rate is older than the cross or is a seed rate beside a real one.
+    """
+    direct = pick_exchange_rate(rates, 'EUR', 'UAH', on_date)
+    if direct is None or usd_to_eur is None or direct.date < usd_to_eur.date:
+        return None
+    if getattr(direct, 'source', 'demo') == 'demo' and getattr(usd_to_eur, 'source', 'demo') != 'demo':
+        return None
+    return direct
+
+
 def pick_pension_bracket(brackets, base_uah, on_date):
     """Bracket: min <= base <= max; on a shared boundary - the upper bracket, then the most recent (02-Q2)."""
     base_uah = _d(base_uah)
@@ -589,6 +601,7 @@ class SelectedRates:
     eu_to_ua: object = None
     usd_to_uah: object = None
     usd_to_eur: object = None
+    eur_to_uah: object = None           # None - the cross of the two USD rates
     excise: object = None
     rule: object = None
     pension_brackets: list = field(default_factory=list)
@@ -645,6 +658,7 @@ kept)."""
     sel.eu_to_ua = pick_active(catalog.eu_to_ua, on_date, lambda r: r.eu_port == eu_port)
     sel.usd_to_uah = pick_exchange_rate(catalog.exchange_rates, 'USD', 'UAH', on_date)
     sel.usd_to_eur = pick_exchange_rate(catalog.exchange_rates, 'USD', 'EUR', on_date)
+    sel.eur_to_uah = pick_eur_to_uah(catalog.exchange_rates, sel.usd_to_eur, on_date)
     # A diesel hybrid pays the diesel excise: the «hybrid»/«phev» rows hold the petrol base.
     if fuel_type in HYBRID_FUEL_TYPES and params.get('hybrid_engine') == 'diesel':
         fuel_type = 'diesel'
@@ -764,9 +778,9 @@ def _uk_names(*pairs) -> dict:
     return names
 
 
-def _opt_uk(value, names: dict) -> dict:
+def _opt_uk(value, names: dict, labels: dict = None) -> dict:
     """An option with the Ukrainian name from the reference; no translation - the old name from the code."""
-    option = _opt(value)
+    option = _opt(value, labels)
     option['label'] = names.get(value.lower()) or option['label']
     return option
 
@@ -785,11 +799,23 @@ def region_for_state(catalog: RateCatalog, state: str, us_port: str, on_date) ->
     return region if has_route else None
 
 
+def _tier_combinations(tiers, title_values: list) -> list:
+    """The auction / member / payment / title choices lookup_tier has a rate for; an «any» tier serves every title."""
+    combinations = {
+        (t.auction, t.member_type, t.payment_type, title)
+        for t in tiers for title in (title_values if t.title_type == 'any' else [t.title_type])
+    }
+    keys = ('auction', 'member_type', 'payment_type', 'title_type')
+    return [dict(zip(keys, values)) for values in sorted(combinations)]
+
+
 def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: dict = None) -> dict:
     """Calculator form reference data without amounts (Q11): only values from active tariffs.
 
     us_ports[].eu_ports - EU ports that have freight from this US port and delivery to UA from there;
     auction_locations[].us_ports - US ports that have a land route.
+    combinations - the only auction/member_type/payment_type/title_type sets that have a fee tier; the separate
+    lists beside it are not a free choice of each.
     """
     labels = labels or {}
     tiers = [t for t in catalog.auction_fee_tiers if is_active(t, on_date)]
@@ -823,7 +849,7 @@ def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: di
     title_types, title_default = choice('title_type')
     options = {
         'auctions': [_opt(v, labels.get('auction')) for v in _uniq(t.auction for t in tiers)],
-        'auction_locations': [{**_opt_uk(loc, loc_names), 'us_ports': sorted(ports)} for loc, ports in sorted(us_by_loc.items())],
+        'auction_locations': [{**_opt_uk(loc, loc_names, labels.get('auction_location')), 'us_ports': sorted(ports)} for loc, ports in sorted(us_by_loc.items())],
         'us_ports': [{**_opt_uk(p, us_names), 'eu_ports': sorted(eu_by_us[p])} for p in us_ports],
         'eu_ports': [_opt_uk(p, eu_names) for p in _uniq(e for p in us_ports for e in eu_by_us[p])],
         'fuel_types': [{**_opt(v, labels.get('fuel_type')), 'requires_battery': v in EV_FUEL_TYPES}
@@ -832,7 +858,12 @@ def build_form_options(catalog: RateCatalog, on_date, defaults: dict, labels: di
         'member_types': member_types,
         'payment_types': payment_types,
         'title_types': title_types,
-        'defaults': {'member_type': member_default, 'payment_type': payment_default, 'title_type': title_default},
+        'combinations': _tier_combinations(tiers, [option['value'] for option in title_types]),
+        'defaults': {
+            'member_type': member_default, 'payment_type': payment_default, 'title_type': title_default,
+            # The form starts from these where an active route offers them.
+            **{key: defaults.get(key) for key in ('auction_location', 'us_port', 'eu_port')},
+        },
     }
     has_rates = all(pick_exchange_rate(catalog.exchange_rates, 'USD', cur, on_date) for cur in ('UAH', 'EUR'))
     regions = _state_regions(catalog)
@@ -864,6 +895,28 @@ def catalog_is_demo(catalog: RateCatalog, on_date) -> bool:
         return True
     latest = [pick_exchange_rate(catalog.exchange_rates, 'USD', cur, on_date) for cur in ('UAH', 'EUR')]
     return any(getattr(r, 'source', 'demo') == 'demo' for r in latest if r)
+
+
+# ─── «Not included in the calculation» ──────────────────────────────────────
+
+# The two default items of the owner's list that a calculation may include after all. The list is free text, so
+# they are recognised by their whole line: a reworded one stays shown.
+UA_DELIVERY_EXCLUSION = 'Доставка по Україні'
+BROKER_FEE_EXCLUSION = 'Комісія брокера'
+
+
+def _exclusion_key(line: str) -> str:
+    return line.strip().rstrip('.;,').casefold()
+
+
+def applicable_exclusions(lines: list, breakdown: dict) -> list:
+    """The list without what this breakdown already has in its sum. An old snapshot without the flags keeps all."""
+    included = set()
+    if not breakdown.get('ua_delivery_pending', True):
+        included.add(_exclusion_key(UA_DELIVERY_EXCLUSION))
+    if not breakdown.get('broker_services_pending', True):
+        included.add(_exclusion_key(BROKER_FEE_EXCLUSION))
+    return [line for line in lines if _exclusion_key(line) not in included]
 
 
 # ─── Delivery in Ukraine and broker services (task 2.7) ─────────────────────

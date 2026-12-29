@@ -124,10 +124,14 @@ function Honeypot({ initialToken, onToken, onHoneypot, resetKey, attempt, onFail
   initialToken: string; onHoneypot?: (v: string) => void;
 }) {
   // form_token is one-time: after each server response (resetKey++) we take a NEW one from /auth/config/.
-  const [formToken, setFormToken] = useState(initialToken);
+  // A widget mounted again after a response (the form reopens after «sent») must not reuse the config's token.
+  const [formToken, setFormToken] = useState(resetKey ? null : initialToken);
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (first.current) {
+      first.current = false;
+      if (!resetKey) return;
+    }
     let alive = true;
     onToken(null);
     apiGet<AuthConfig>('/api/v1/auth/config/')
@@ -137,6 +141,7 @@ function Honeypot({ initialToken, onToken, onHoneypot, resetKey, attempt, onFail
   }, [resetKey, attempt, onToken, onFail]);
   useEffect(() => {
     onToken(null);
+    if (formToken === null) return;
     const t = window.setTimeout(() => onToken(formToken), HONEYPOT_DELAY_MS);
     return () => window.clearTimeout(t);
   }, [formToken, onToken]);

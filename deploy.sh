@@ -308,6 +308,8 @@ prune_old_tags() {
             docker image rm "$ref" > /dev/null 2>&1 || warn "could not remove $ref (in use by a container?)"
         done
     docker image prune -f > /dev/null || warn "docker image prune failed"
+    # Layers of old builds are not images and survive both removals above; a week of cache keeps builds fast.
+    docker builder prune -f --filter until=168h > /dev/null || warn "docker builder prune failed"
 }
 
 smoke_check() { # $1 = path

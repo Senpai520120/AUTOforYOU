@@ -210,4 +210,4 @@ class CacheTimeoutTests(SimpleTestCase):
     def test_redis_cache_calls_cannot_hang(self):
         backend = RedisCache('redis://localhost:1/0', {'OPTIONS': settings.REDIS_CACHE_OPTIONS})
         options = backend.client.get_client().connection_pool.connection_kwargs  # no connection is opened
-        self.assertEqual((options['socket_timeout'], options['socket_connect_timeout']), (5, 5))
+        self.assertEqual((options['socket_timeout'], options['socket_connect_timeout']), (1, 1))

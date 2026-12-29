@@ -73,6 +73,8 @@ class InstagramPost(models.Model):
     media_id = models.CharField('ID поста', max_length=64, blank=True)
     caption = models.TextField('Підпис', blank=True)
     fingerprint = models.CharField('Знімок ціни та моделі', max_length=300, blank=True)
+    # db_default: the previous release still inserts rows while a deploy migrates the database
+    details = models.CharField('Знімок року, пробігу та міста', max_length=64, blank=True, default='', db_default='')
     attempts = models.PositiveSmallIntegerField('Невдалі спроби', default=0)
     polls = models.PositiveSmallIntegerField('Перевірки контейнера', default=0)
     next_step_at = models.DateTimeField('Наступний крок не раніше', null=True, blank=True)

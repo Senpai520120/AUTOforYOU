@@ -282,6 +282,7 @@ lacks "deploy: current tag is not removed" "$(docker_log)" "image rm autoforyou-
 lacks "deploy: previous tag (for rollback) is not removed" "$(docker_log)" "image rm autoforyou-backend:a1a1a1a"
 lacks "deploy: tag :local is not removed" "$(docker_log)" "image rm autoforyou-backend:local"
 lacks "deploy: foreign images are not touched" "$(docker_log)" "image rm other-app"
+contains "deploy: build cache older than a week is pruned" "$(docker_log)" "builder prune -f --filter until=168h"
 contains "deploy: waits for healthy services" "$(docker_log)" "--wait"
 contains "deploy: smoke goes to /healthz" "$(docker_log)" "/healthz"
 contains "deploy: smoke via --resolve on 127.0.0.1" "$(docker_log)" "--resolve shop.example.test:443:127.0.0.1"

@@ -88,12 +88,6 @@ export async function getHomeExample(list: LandingListItem[] | null): Promise<La
   return result.status === 'ok' ? result.data : null;
 }
 
-/** Slugs of the published pages (per the task: getLandingSlugs). */
-export async function getLandingSlugs(): Promise<string[] | null> {
-  const list = await getLandingList();
-  return list ? list.map((l) => l.slug) : null;
-}
-
 /** A request for the calculator with the inputs of the page (the same keys that app/calculator reads). */
 export function calculatorHref(inputs: LandingDetail['calculation']['inputs']): string {
   const p = new URLSearchParams();

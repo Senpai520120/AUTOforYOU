@@ -38,6 +38,14 @@ The code for the first wave (calculator, request to the broker, model pages) is 
 | Image vulnerabilities (Trivy) | Holes in the system, not in our code | No HIGH or CRITICAL with an available fix |
 | Broken links | 404 pages inside the site | 131 checked, 0 broken |
 
+### Run on pull requests that change the pages, and weekly (`.github/workflows/page-speed.yml`)
+
+| Check | What it does | Pass condition or result |
+|---|---|---|
+| Lighthouse budget, mobile (10.39) | Opens `/`, `/calculator`, `/ua`, a model page, a listing card and `/login` three times each and takes the median | LCP up to 2.5 s, CLS up to 0.1, TBT up to 300 ms, scripts up to 290 KiB, accessibility from 95 (`load/lighthouse-budget.json`). First run in CI (2026-12-29): `/login` failed (LCP 3.5 s, CLS 0.38), being fixed in the page; two single runs failed inside Lighthouse (`NO_NAVSTART`), such a run is now repeated, at most twice per page |
+
+Changes to the backend alone are measured by the weekly run.
+
 The load figures come from a shared runner; only the figures from the real server count.
 
 ### Done
@@ -59,7 +67,6 @@ The load figures come from a shared runner; only the figures from the real serve
 | Item | Pass condition | Task |
 |---|---|---|
 | Migration test from an older database with data | The older database upgrades without losses | 10.38 |
-| Lighthouse budget in CI | The main part of the screen renders in under 2.5 s | 10.39 |
 | Two ZAP findings on CSP `'unsafe-inline'` | Known, not blocking | — |
 
 Mutation tests do not need to reach 100%: the weekly run over the most important parts is enough.

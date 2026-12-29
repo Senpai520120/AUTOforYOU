@@ -19,6 +19,7 @@ class AuditAction(models.TextChoices):
     REPORT_DISMISS = 'report.dismiss', 'Скаргу відхилено'
     REPORT_REVIEW = 'report.review', 'Скаргу розглянуто'
     REPORT_DIALOGUE_VIEW = 'report.dialogue_view', 'Відкрито діалог за скаргою'
+    USER_ANONYMIZE = 'user.anonymize', 'Акаунт анонімізовано'
     USER_WARN = 'user.warn', 'Користувача попереджено'
     USER_BLOCK = 'user.block', 'Користувача заблоковано'
     USER_UNBLOCK = 'user.unblock', 'Користувача розблоковано'
