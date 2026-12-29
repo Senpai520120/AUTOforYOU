@@ -133,12 +133,11 @@ def set_blocked(user, conversation: Conversation, blocked: bool) -> None:
 
 
 def import_dialog_recipient():
-    """Recipient of an imported dialog: the first broker, otherwise the first admin."""
+    """Recipient of an imported dialog: the first broker, otherwise the first admin. Active accounts only."""
+    active = User.objects.filter(is_active=True).order_by('pk')
     return (
-        User.objects.filter(role=User.Role.BROKER).order_by('pk').first()
-        or User.objects.filter(
-            Q(role=User.Role.ADMIN, is_staff=True) | Q(is_superuser=True)
-        ).order_by('pk').first()
+        active.filter(role=User.Role.BROKER).first()
+        or active.filter(Q(role=User.Role.ADMIN, is_staff=True) | Q(is_superuser=True)).first()
     )
 
 
