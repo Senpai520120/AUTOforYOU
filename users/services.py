@@ -240,8 +240,8 @@ def block_user(target, actor, reason, request=None, expires_at=None):
     Returns UserBlock, or None if the user is already blocked. Staff, a superuser
     and oneself cannot be blocked (first remove the role). The reason is mandatory.
     ``expires_at`` (9.5): when the block ends by itself; None - permanent.
-    Agreement with 1.8: anonymization does not delete UserBlock and the user row, but hashes
-    the email to protect against re-registration (the hash implementation - in 1.8).
+    Anonymization (1.8) keeps UserBlock and the user row, but replaces the email with a random one and
+    keeps nothing of the old address: after deletion a blocked person can register with it again.
     """
     from django.core.exceptions import ValidationError
 
