@@ -181,6 +181,11 @@ def _finish_round(lead: Lead) -> None:
 attempt.
     If both channels are not configured, the attempts do not grow (the resend does not loop)."""
     lead.refresh_from_db(fields=['telegram_status', 'email_status'])
+    # A working mail must not hide a broken Telegram, and two switched-off channels must not pass unnoticed.
+    if lead.telegram_status == NotifyStatus.FAILED and lead.email_status == NotifyStatus.SENT:
+        notify.alert_owner_lead_channel(lead, 'telegram_failed')
+    elif lead.telegram_status == lead.email_status == NotifyStatus.SKIPPED:
+        notify.alert_owner_lead_channel(lead, 'no_channel')
     if NotifyStatus.SENT in (lead.telegram_status, lead.email_status):
         return
     if lead.telegram_status == lead.email_status == NotifyStatus.SKIPPED:

@@ -338,6 +338,23 @@ window (not per lead).
     return delivered
 
 
+OWNER_CHANNEL_SUBJECT = 'AUTOforYOU: канал заявок не працює'
+OWNER_CHANNEL_PROBLEMS = {
+    'telegram_failed': 'Telegram не прийняв заявку {id}, брокер отримав лише лист. Перевірте токен бота й chat_id.',
+    'no_channel': 'заявку {id} не надіслано нікуди: і Telegram, і email не налаштовані або вимкнені.',
+}
+
+
+def alert_owner_lead_channel(lead: Lead, problem: str) -> bool:
+    """One alert per problem and pause, not per lead. No personal data: only public_id. Does not raise."""
+    from core.tasks import send_owner_alert_once  # import inside: no cycles
+
+    text = (f'⚠ AUTOforYOU: {OWNER_CHANNEL_PROBLEMS[problem].format(id=lead.public_id)}\n'
+            f'Список в адмінці: {unanswered_list_url()}')
+    return send_owner_alert_once(f'leads:channel_alert:{problem}', text, OWNER_CHANNEL_SUBJECT,
+                                 int(settings.LEAD_UNANSWERED_ALERT_COOLDOWN_MINUTES) * 60)
+
+
 def unanswered_list_url() -> str:
     return site_url() + reverse('admin:leads_lead_changelist')
 
