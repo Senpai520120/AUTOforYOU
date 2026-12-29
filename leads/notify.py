@@ -18,7 +18,7 @@ from notifications.models import Notification
 from notifications.services import create_notification
 
 from .models import ContactMethod, Lead, LeadNotificationSettings
-from .services import _journal_safe, lead_total_usd_full
+from .services import journal_safe, lead_total_usd_full
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +125,7 @@ def client_wishes(lead: Lead, city: str) -> list[str]:
     if lead.needed_when:
         lines.append(f'🗓 Коли потрібне авто: {lead.get_needed_when_display()}')
     if city:
-        lines.append(f'📍 Місто: {city}')
+        lines.append(f'📍 Місто: {_LINE_BREAKS.sub(" ", city)}')  # one line: it must not forge others
     return lines
 
 
@@ -244,7 +244,7 @@ html.escape.
     subject = _LINE_BREAKS.sub(' ', subject_tpl.format_map(raw)).strip()
     body = body_tpl.format_map(raw)
     # The city is free text: in the mail it must not carry a phone number or an address (9.56).
-    wishes = client_wishes(lead, _journal_safe(lead.city) if lead.city else '')
+    wishes = client_wishes(lead, journal_safe(lead.city) if lead.city else '')
     if wishes:
         body = body.rstrip(chr(10)) + chr(10) * 2 + chr(10).join(wishes) + chr(10)
     note = duplicate_note(lead)

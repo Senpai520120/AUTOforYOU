@@ -30,5 +30,12 @@ class NoticeWishesTests(CleanCacheTestCase):
         self.assertIn('Коли потрібне авто: Протягом місяця', body)
         self.assertNotIn('380671112233', body)
 
+    def test_city_cannot_add_lines_to_the_notice(self):
+        lead = make_lead(city='Київ\r\nТелефон: інший\u2028кінець')
+        line = 'Місто: Київ Телефон: інший кінець'
+        self.assertIn(line, notify.render_new_lead_text(lead, '{id}'))
+        _subject, body = notify.render_new_lead_email(lead, LeadNotificationSettings(email_body_template='{id}'))
+        self.assertIn(line, body)
+
     def test_journal_to_the_partner_group_does_not_gain_the_wanted_time(self):
         self.assertNotIn('Протягом місяця', journal_text(make_lead(**WISHES)))
