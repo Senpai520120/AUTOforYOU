@@ -144,7 +144,7 @@ class ConversationPagination(PageNumberPagination):
     page_size = settings.REST_FRAMEWORK['PAGE_SIZE']
 
 
-class ConversationListView(APIView):
+class ConversationListView(PageDataMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(responses=ConversationListSerializer(many=True))

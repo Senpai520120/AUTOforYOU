@@ -281,9 +281,9 @@ services:
     # the webhook mode (the backend takes the updates) bot_entrypoint.sh sleeps instead of exiting.
     # No healthcheck: the entrypoint ends together with the bot, so a container that runs is a bot that runs.
     # Photos of ads for the moderation card; without the volumes a file kept on the server is «not found» here.
+    # private_media (photos of dialogues and containers) is not here: the bot has no use for it.
     volumes:
       - media:/app/media
-      - private_media:/app/private_media
     mem_limit: ${MEM_LIMIT_BOT:-256m}
     memswap_limit: ${MEM_LIMIT_BOT:-256m}
     restart: unless-stopped

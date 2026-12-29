@@ -84,7 +84,7 @@ export default function UnsubscribePage() {
         {phase === 'failed' && (
           <>
             <h1 className="text-2xl font-medium text-foreground mb-3">Не вдалося відписатися</h1>
-            <p className="text-muted-foreground text-sm mb-4">Сервер зараз не відповідає. Посилання ще дійсне.</p>
+            <p className="text-muted-foreground text-sm mb-4">Зараз не вийшло. Посилання ще дійсне: спробуйте трохи пізніше.</p>
             <Button type="button" onClick={() => void open()}>Спробувати ще раз</Button>
           </>
         )}

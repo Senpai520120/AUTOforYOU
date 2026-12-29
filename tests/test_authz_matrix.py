@@ -1253,10 +1253,10 @@ class InfraExposureTests(CleanCacheTestCase):
         import yaml
 
         services = yaml.safe_load((Path(settings.BASE_DIR) / 'docker-compose.yml').read_text(encoding='utf-8'))['services']
-        for name in ('backend', 'celery_worker', 'bot'):
+        media, private = 'media:/app/media', 'private_media:/app/private_media'
+        for name, expected in (('backend', {media, private}), ('celery_worker', {media, private}), ('bot', {media})):
             with self.subTest(service=name):
-                self.assertLessEqual({'media:/app/media', 'private_media:/app/private_media'},
-                                     set(services[name].get('volumes', [])))
+                self.assertEqual({media, private} & set(services[name].get('volumes', [])), expected)
 
 
 class ErrorTextsNotLeakedTests(CleanCacheTestCase):
