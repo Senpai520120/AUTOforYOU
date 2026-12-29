@@ -41,7 +41,7 @@ def html_links(text):
 
 def sitemap_links(text):
     """Addresses of a sitemap or a sitemap index; a map that cannot be parsed raises ParseError."""
-    root = ElementTree.fromstring(text)
+    root = ElementTree.fromstring(text)  # noqa: S314 - the sitemap of our own stand, not a foreign file
     return [el.text.strip() for el in root.iter() if el.tag.rsplit('}', 1)[-1] == 'loc' and el.text]
 
 
