@@ -1,9 +1,10 @@
 import asyncio
 import logging
 
-from asgiref.sync import async_to_sync
+from asgiref.sync import async_to_sync, sync_to_async
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db import close_old_connections
 
 from telegram_bot.bot_commands import install_bot_commands
 from telegram_bot.provider import get_telegram_provider, telegram_real_ready
@@ -19,6 +20,15 @@ async def _install_commands(bot) -> None:
     except Exception as exc:  # noqa: BLE001
         logger.warning('run_bot: failed to set the command menu (%s); repeat manage.py set_bot_commands',
                        type(exc).__name__)
+
+
+async def fresh_db_connection(handler, event, data):
+    """Polling has no request cycle, so nothing else drops a connection that a PostgreSQL restart has killed.
+
+    sync_to_async is thread sensitive: this runs in the thread of the handlers' database calls.
+    """
+    await sync_to_async(close_old_connections)()
+    return await handler(event, data)
 
 
 class Command(BaseCommand):
@@ -86,7 +96,10 @@ class Command(BaseCommand):
 
         dp = get_dispatcher()
 
+        # Polling only: the webhook runs inside a Django request, which manages its connection itself.
+        dp.update.outer_middleware.register(fresh_db_connection)
         try:
             await dp.start_polling(bot)
         finally:
+            dp.update.outer_middleware.unregister(fresh_db_connection)
             await bot.session.close()

@@ -31,6 +31,13 @@ def numbers(values: dict) -> dict:
     return {name: value for name, value in values.items() if name in READ and type(value) is int}
 
 
+class DatabaseConnectionTests(SimpleTestCase):
+    def test_a_kept_connection_is_checked_before_reuse(self):
+        """Without the check a restarted PostgreSQL leaves web and bot with a dead connection."""
+        database = load(DATABASE_URL='postgres://u:p@db:5432/app')['DATABASES']['default']
+        self.assertEqual((database['CONN_MAX_AGE'], database['CONN_HEALTH_CHECKS']), (600, True))
+
+
 class DefaultTests(SimpleTestCase):
     maxDiff = None
 

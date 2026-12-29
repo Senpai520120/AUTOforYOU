@@ -5,6 +5,10 @@ x-logging: &default-logging
     max-size: "${LOG_MAX_SIZE:-10m}"
     max-file: "${LOG_MAX_FILES:-5}"
 
+# No process of a service gains privileges through setuid binaries. Dropping from root (gosu, nginx workers) still works.
+x-no-new-privileges: &no-new-privileges
+  - no-new-privileges:true
+
 # Healthcheck of Python processes without curl (the slim image has none). The request goes to gunicorn itself: Host is taken
 # from ALLOWED_HOSTS (first host, no leading dot), X-Forwarded-Proto=https - so that SECURE_SSL_REDIRECT
 # (empty TLS_MODE) does not answer 301. This way /healthz passes ALLOWED_HOSTS without adding "backend" to the list.
@@ -30,6 +34,7 @@ services:
   # (a repeat run is almost instant) and exits; backend waits for it to finish. Volumes are not deleted.
   volume_init:
     logging: *default-logging
+    security_opt: *no-new-privileges
     image: nginx:1.31-alpine
     user: "0:0"
     entrypoint: ["/bin/sh", "-c"]
@@ -48,6 +53,7 @@ services:
   # ─── PostgreSQL database ─────────────────────────────────────────────────────
   db:
     logging: *default-logging
+    security_opt: *no-new-privileges
     image: postgres:18.4-alpine
     ports:
       # Localhost only — external access via an SSH tunnel; not visible from outside.
@@ -114,6 +120,7 @@ services:
       BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
       BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
       BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-3}
+      BACKUP_KEEP_MEDIA: ${BACKUP_KEEP_MEDIA:-2}
       # If media is in S3, no archive is made for it (the volumes are empty / unused).
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-}
       PRIVATE_S3_BUCKET_NAME: ${PRIVATE_S3_BUCKET_NAME:-}
@@ -164,6 +171,7 @@ services:
   # ─── Redis (cache + Celery broker) ───────────────────────────────────────────
   redis:
     logging: *default-logging
+    security_opt: *no-new-privileges
     image: redis:7.4-alpine
     # Password required (audit C9): without it any container on the network reads the cache and the Celery queue.
     # volatile-lru: only keys with a TTL are evicted (cache); the Celery queue without TTL is not affected.
@@ -197,6 +205,7 @@ services:
   # ─── Django backend (Gunicorn) ────────────────────────────────────────────────
   backend:
     logging: *default-logging
+    security_opt: *no-new-privileges
     image: autoforyou-backend:${IMAGE_TAG:-local}
     build:
       context: .
@@ -222,6 +231,8 @@ services:
     # Gunicorn starts only after migrate+collectstatic finish; nginx and workers wait for this (service_healthy).
     # GET /healthz: DB (SELECT 1) and cache. Gunicorn parameters - GUNICORN_* in .env (docker/entrypoint.sh).
     healthcheck: *backend-health
+    # Above gunicorn's --graceful-timeout 30 (docker/entrypoint.sh): requests in flight finish.
+    stop_grace_period: 40s
     mem_limit: ${MEM_LIMIT_BACKEND:-640m}
     memswap_limit: ${MEM_LIMIT_BACKEND:-640m}
     restart: unless-stopped
@@ -229,6 +240,7 @@ services:
   # ─── Next.js frontend ─────────────────────────────────────────────────────────
   frontend:
     logging: *default-logging
+    security_opt: *no-new-privileges
     image: autoforyou-frontend:${IMAGE_TAG:-local}
     build:
       context: ./frontend
@@ -271,8 +283,10 @@ services:
   # ─── Telegram bot (disabled if TELEGRAM_BOT_TOKEN is not set) ────────────────
   bot:
     logging: *default-logging
+    security_opt: *no-new-privileges
     image: autoforyou-backend:${IMAGE_TAG:-local}
     entrypoint: ["/app/docker/bot_entrypoint.sh"]
+    stop_grace_period: 30s
     env_file: .env
     depends_on:
       backend:
@@ -291,8 +305,12 @@ services:
   # ─── Celery worker ────────────────────────────────────────────────────────────
   celery_worker:
     logging: *default-logging
+    security_opt: *no-new-privileges
     image: autoforyou-backend:${IMAGE_TAG:-local}
     command: ["celery", "-A", "core", "worker", "-l", "info", "--concurrency", "${CELERY_CONCURRENCY:-2}", "--max-tasks-per-child=${CELERY_MAX_TASKS_PER_CHILD:-200}"]
+    # A warm shutdown waits for the running tasks: above CELERY_TASK_TIME_LIMIT (180 s). Nightly batch tasks with
+    # longer limits of their own can still be cut off.
+    stop_grace_period: 200s
     # media: nightly tasks delete the photos of closed ads and of erased people, and the bot's ads get their photos
     # here. Deleting a file that is absent reports nothing, so without the volumes it stayed public for ever.
     # backup_status: only the mark of the last successful backup, for the watchdog (9.34). Dumps are not mounted.
@@ -321,6 +339,7 @@ services:
   # ─── Celery beat (scheduler) ──────────────────────────────────────────────────
   celery_beat:
     logging: *default-logging
+    security_opt: *no-new-privileges
     image: autoforyou-backend:${IMAGE_TAG:-local}
     command:
       - celery
@@ -331,6 +350,7 @@ services:
       - info
       - --scheduler
       - django_celery_beat.schedulers:DatabaseScheduler
+    stop_grace_period: 30s
     env_file: .env
     environment:
       # Force DEBUG=false so settings.py uses Redis broker (not memory://).
@@ -353,6 +373,7 @@ services:
   # ─── Nginx reverse proxy ──────────────────────────────────────────────────────
   nginx:
     logging: *default-logging
+    security_opt: *no-new-privileges
     image: nginx:1.31-alpine
     # The config is built from nginx/templates by .env (task 7.1): TLS_MODE, DOMAIN, CSP_*, HSTS_*.
     # The script is sourced via `.`, not via /docker-entrypoint.d: does not depend on the file's executable bit.
@@ -413,7 +434,8 @@ services:
   # The first certificate is obtained by scripts/init-letsencrypt.sh. Run: docker compose --profile letsencrypt up -d
   certbot:
     logging: *default-logging
-    image: certbot/certbot
+    security_opt: *no-new-privileges
+    image: certbot/certbot:v5.12.1@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
     profiles: ["letsencrypt"]
     entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
     volumes:

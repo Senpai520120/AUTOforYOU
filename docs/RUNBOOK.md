@@ -22,6 +22,15 @@ export IMAGE_TAG=$(cat .deploy/current_tag)
 
 Code rollback: `./deploy.sh --rollback` brings up the images of the previous deploy. It does not roll back the database data.
 
+A rollback returns the images only: `docker-compose.yml` and `nginx/` stay as in the current checkout (the same is true for the automatic rollback after a failed deploy). If the broken release changed them, return the files too, then roll back:
+
+```bash
+git restore --source="$(cat .deploy/previous_tag)" --staged --worktree docker-compose.yml nginx
+./deploy.sh --rollback
+```
+
+Before the next deploy put them back with `git restore --source=HEAD --staged --worktree docker-compose.yml nginx`, otherwise `git pull` refuses to run over the local changes. A variable that only the newer release needs can stay in `.env`.
+
 Rollback limitation: tasks of the new version that are still in the Redis queue, and the old worker with unknown names or arguments, will not run them and will lose them. After a rollback, check the `celery_worker` logs for unregistered/TypeError errors.
 
 After a deploy, run `docker compose exec backend python manage.py repeat_lead_erasure`: it finishes erasing the leads that the old worker erased during the deploy (running it again is harmless).
@@ -124,6 +133,7 @@ By default the log is off: values (name, phone, email) are substituted directly 
 
 - **Alert:** the task `core.tasks.alert_disk_usage` every 30 minutes sends a message to Telegram/email (`FAILED_TASK_ALERT_*`) when the disk is filled to `DISK_ALERT_THRESHOLD_PERCENT` (85%) or more; a repeat no more often than once per `DISK_ALERT_COOLDOWN_MINUTES` (360).
 - **Check:** `df -h`, `docker system df`, `du -sh backups`.
+- **Media archives** (`backups/autoforyou-media_*`): `BACKUP_KEEP_MEDIA` (2) newest are kept locally. They are not deleted while the off-server copy fails, so check the `backup` log first.
 - **Action:** `docker image prune` (do not delete the tags of the current and previous deploy: they are needed for rollback), `journalctl --vacuum-size=200M`.
 - **Then:** `docker compose restart db backend`.
 
