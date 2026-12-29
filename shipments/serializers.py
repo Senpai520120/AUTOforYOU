@@ -1,6 +1,8 @@
+from django.db.models import Q
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from users.models import CustomUser
 from vehicles.serializers import VehicleSerializer
 
 from .models import Shipment, TrackingEvent
@@ -24,6 +26,12 @@ def _sees_every_car(user) -> bool:
     return user.is_staff or user.is_broker or user.is_admin_role
 
 
+def _has_several_clients(shipment) -> bool:
+    """The database side of ``_sees_every_car``: two watchers it does not cover."""
+    clients = shipment.watchers.exclude(Q(is_staff=True) | Q(is_superuser=True) | Q(role=CustomUser.Role.BROKER))
+    return len(clients.values_list('pk', flat=True)[:2]) > 1
+
+
 class ShipmentSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     arrival_port_eu_display = serializers.CharField(source='get_arrival_port_eu_display', read_only=True)
@@ -45,7 +53,9 @@ class ShipmentSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         # Nothing ties a car to a client, so in a shared container none of them can be shown as the reader's own.
-        if len(data['vehicles']) > 1 and not _sees_every_car(self.context['request'].user):
+        cars = len(data['vehicles'])
+        if (cars and not _sees_every_car(self.context['request'].user)
+                and (cars > 1 or _has_several_clients(instance))):
             for car in data['vehicles']:
                 car.update(vin=None, lot_number=None, images=[])
         return data
