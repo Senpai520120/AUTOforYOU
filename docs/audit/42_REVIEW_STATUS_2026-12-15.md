@@ -1,593 +1,593 @@
-# Статус всех разборов и штурмов на 2026-12-15
+# Status of all reviews and brainstorms as of 2026-12-15
 
-Прошлые аудиты, обзоры и мозговые штурмы сверены с кодом `main` (`c0bb834`). Висящее записано в `ROADMAP.md`.
+Past audits, reviews and brainstorms are checked against the code of `main` (`c0bb834`). Open items are recorded in `ROADMAP.md`.
 
-## Главное
+## Main points
 
-- **Бэкенд готов на 98% к запуску ВОЛНЫ-1, на 66% по задачам ВОЛНЫ-2 и на 56% по всему плану** с этапами 9–12. Метод — ниже.
-- **Запуск держит не код.** Нужны сервер, домен, ключи, тексты, ставки от брокера и прайс экспедитора.
-- **ВОЛНУ-2 держит код:** 4.9, 5.2, 5.3, 8.1, 8.3, 4.11, 4.12, 8.8, 7.7b и хвосты 10.26, 10.32.
-- **Штурм сайта почти весь не в `main`.** Часть кода лежит в открытом PR #109, который конфликтует с `main`.
+- **The backend is 98% ready for the launch of WAVE-1, 66% for the tasks of WAVE-2 and 56% for the whole plan** with stages 9–12. Method — below.
+- **The launch is not held up by the code.** It needs a server, a domain, keys, texts, rates from the broker and the forwarder's price list.
+- **WAVE-2 is held up by the code:** 4.9, 5.2, 5.3, 8.1, 8.3, 4.11, 4.12, 8.8, 7.7b and the tails of 10.26, 10.32.
+- **The site brainstorm is almost entirely not in `main`.** Part of the code is in the open PR #109, which conflicts with `main`.
 
-## Как проверялось
+## How it was checked
 
-- Статус «сделано» поставлен по коду, тесту или коммиту. Исключение — действия вне кода (учения на сервере, перевыпуск токена): там доказательство — запись в `PROGRESS.md` или слова владельца.
-- Код искали агенты `code-scout`; спорные пункты перепроверены отдельно. Это чтение кода: тесты и e2e заново не запускались.
-- CI последнего коммита `main` зелёный: run 49445921756, 2026-12-15.
-- Источники пересекаются, поэтому одна проблема может стоять в нескольких таблицах. Сумма строк — число проверенных пунктов, а не разных проблем.
-- Два локальных документа владельца в git не входят. По ним здесь только темы, для которых в публичном `ROADMAP.md` есть задача; остальное не перенесено и в суммы не вошло.
+- The status "done" is set by code, a test or a commit. The exception is actions outside the code (drills on the server, reissuing the token): there the proof is an entry in `PROGRESS.md` or the owner's words.
+- The code was searched by `code-scout` agents; disputed items were re-checked separately. This is reading of the code: tests and e2e were not run again.
+- CI of the last commit of `main` is green: run 49445921756, 2026-12-15.
+- Sources overlap, so one problem can stand in several tables. The sum of the rows is the number of checked items, not of different problems.
+- Two local owner's documents are not in git. For them only the topics that have a task in the public `ROADMAP.md` are listed here; the rest is not transferred and is not included in the totals.
 
-Статусы:
+Statuses:
 
-- **сделано**;
-- **частично**;
-- **частично (закрыто флагом)** — не исправлено, но модуль выключен и людям недоступен;
-- **висит** — можно делать;
-- **ждёт владельца** — нужно решение, данные или внешнее условие;
-- **отклонено или устарело**.
+- **done**;
+- **partial**;
+- **partial (closed by flag)** — not fixed, but the module is off and unavailable to people;
+- **open** — can be done;
+- **waiting for owner** — a decision, data or an external condition is needed;
+- **rejected or outdated**.
 
-## Сводка
+## Summary
 
-| Источник | Всего | Сделано | Частично | Закрыто флагом | Висит | Ждёт владельца | Отклонено или устарело |
+| Source | Total | Done | Partial | Closed by flag | Open | Waiting for owner | Rejected or outdated |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 1. Реестр аудита, критично и важно (`24_TRACEABILITY.md`, отчёты 01–13) | 166 | 143 | 3 | 15 | 3 | 2 | 0 |
-| 2. Аудит безопасности (`SECURITY_AUDIT_2026-10-25.md`) | 78 | 74 | 1 | 2 | 1 | 0 | 0 |
-| 3. Обзор проекта (`41_REVIEW_2026-11-11.md`, 30 задач этапа 10) | 30 | 25 | 2 | 0 | 0 | 3 | 0 |
-| 4. Ревью проекта (`REVIEW_2026-11-16.md`) | 41 | 27 | 1 | 0 | 9 | 1 | 3 |
-| 5. Аудит фронтенда (`FRONTEND_MODERN_WEB_2026-11.md`) | 18 | 1 | 4 | 0 | 13 | 0 | 0 |
-| 6. Найденные баги (`BUGS_FOUND.md`) | 8 | 2 | 1 | 0 | 2 | 2 | 1 |
-| 7. Закрытый бизнес-штурм 2026-11 (локальный документ владельца) | 23 | 8 | 1 | 0 | 3 | 11 | 0 |
-| 8. Закрытый штурм инструментов 2026-11 (локальный документ владельца) | 16 | 6 | 1 | 0 | 5 | 4 | 0 |
-| 9. Штурм сайта 2026-11 (`2026-11-brainstorm/01–05`, сводка и план) | 38 | 1 | 2 | 0 | 16 | 18 | 1 |
-| 10. ТЗ каталога пригона (`SPEC_IMPORT_CATALOG_2026-11.md`) | 8 | 1 | 0 | 0 | 0 | 7 | 0 |
-| 11. Вопросы (`QUESTIONS.md`, `ANSWERS.md`) | 4 | 3 | 0 | 0 | 0 | 0 | 1 |
-| **Итого** | **430** | **291** | **16** | **17** | **52** | **48** | **6** |
+| 1. Audit register, critical and important (`24_TRACEABILITY.md`, reports 01–13) | 166 | 143 | 3 | 15 | 3 | 2 | 0 |
+| 2. Security audit (`SECURITY_AUDIT_2026-10-25.md`) | 78 | 74 | 1 | 2 | 1 | 0 | 0 |
+| 3. Project review (`41_REVIEW_2026-11-11.md`, 30 tasks of stage 10) | 30 | 25 | 2 | 0 | 0 | 3 | 0 |
+| 4. Project review (`REVIEW_2026-11-16.md`) | 41 | 27 | 1 | 0 | 9 | 1 | 3 |
+| 5. Frontend audit (`FRONTEND_MODERN_WEB_2026-11.md`) | 18 | 1 | 4 | 0 | 13 | 0 | 0 |
+| 6. Bugs found (`BUGS_FOUND.md`) | 8 | 2 | 1 | 0 | 2 | 2 | 1 |
+| 7. Closed business brainstorm 2026-11 (local owner's document) | 23 | 8 | 1 | 0 | 3 | 11 | 0 |
+| 8. Closed tools brainstorm 2026-11 (local owner's document) | 16 | 6 | 1 | 0 | 5 | 4 | 0 |
+| 9. Site brainstorm 2026-11 (`2026-11-brainstorm/01–05`, summary and plan) | 38 | 1 | 2 | 0 | 16 | 18 | 1 |
+| 10. Spec of the import catalogue (`SPEC_IMPORT_CATALOG_2026-11.md`) | 8 | 1 | 0 | 0 | 0 | 7 | 0 |
+| 11. Questions (`QUESTIONS.md`, `ANSWERS.md`) | 4 | 3 | 0 | 0 | 0 | 0 | 1 |
+| **Total** | **430** | **291** | **16** | **17** | **52** | **48** | **6** |
 
-### Проверено только по привязке к задачам
+### Checked only by linking to tasks
 
-Эти пункты поштучно в коде не сверялись и в сумму выше не входят.
+These items were not checked one by one in the code and are not included in the sum above.
 
-| Источник | Всего | Задача закрыта | Задача открыта, частично или заморожена | Остальное |
+| Source | Total | Task closed | Task open, partial or frozen | Other |
 |---|---:|---:|---:|---|
-| Желательные и C-находки (`31_LEFTOVERS.md`) | 282 | ≈215 | ≈40 | 14 — этап 9, 13 — решено не делать |
-| Пункты эталона уровня «Запуск» (`31_PARITY_A_B.md` … `39_PARITY_Q_R.md`) | 207 | 174 | 31 | 2 — задача не нужна |
+| Desirable and C findings (`31_LEFTOVERS.md`) | 282 | ≈215 | ≈40 | 14 — stage 9, 13 — decided not to do |
+| Reference items of the level «Запуск» (`31_PARITY_A_B.md` … `39_PARITY_Q_R.md`) | 207 | 174 | 31 | 2 — task not needed |
 
-Пункты эталона уровня «Рост» перенесены в этап 9 (9.1–9.48) и отдельно не считались. Отчёты 20–23, 30 и 40 — сводные: их находки вошли в реестр, задачи или решения владельца. `docs/archive/` — устаревшие версии, не разбирались.
+Reference items of the level «Рост» were moved to stage 9 (9.1–9.48) and were not counted separately. Reports 20–23, 30 and 40 are summaries: their findings went into the register, tasks or owner's decisions. `docs/archive/` — outdated versions, were not analysed.
 
-## Готовность бэкенда
+## Backend readiness
 
-**Метод.** Взяты задачи ROADMAP с серверной частью: Django, Celery, бот, база, сервер и деплой.
+**Method.** Taken are the ROADMAP tasks with a server part: Django, Celery, bot, database, server and deploy.
 
-1. Вес задачи = размер × доля бэкенда.
-2. Размер этапов 0–8 — колонка «Сесс.». В этапах 10–12: S = 0,5, S–M = 0,75, M = 1, M–L = 1,5, L = 2.
-3. В этапе 9 размеров нет, они оценены здесь, по умолчанию 1.
-4. Доля бэкенда: 1 — в основном сервер, 0,5 — сервер и фронтенд, 0 — только фронтенд, тексты или решения.
-5. Готовая задача — 100%, не начатая — 0%. Частичные: 9.55 — 80%; 7.5, 9.51, 9.57, 10.20, 10.26 — по 75%.
+1. Weight of a task = size × backend share.
+2. Size of stages 0–8 — the "Sess." column. In stages 10–12: S = 0.5, S–M = 0.75, M = 1, M–L = 1.5, L = 2.
+3. In stage 9 there are no sizes; they were estimated here, default 1.
+4. Backend share: 1 — mostly server, 0.5 — server and frontend, 0 — only frontend, texts or decisions.
+5. Done task — 100%, not started — 0%. Partial: 9.55 — 80%; 7.5, 9.51, 9.57, 10.20, 10.26 — 75% each.
 
-Доли, размеры этапа 9 и частичные проценты — экспертная оценка, поэтому точность итогов — несколько процентов. Этап 13 почти весь про фронтенд и в расчёт не входит.
+Shares, stage 9 sizes and partial percentages are expert estimates, so the accuracy of the totals is a few percent. Stage 13 is almost entirely frontend and is not included in the calculation.
 
-| Что считаем | Готово, ед. | Всего, ед. | Готовность | Задач закрыто |
+| What we count | Done, units | Total, units | Readiness | Tasks closed |
 |---|---:|---:|---:|---:|
-| (а) Запуск ВОЛНЫ-1 | 73,05 | 74,75 | **97,7%** | 59 из 62 |
-| (б) ВОЛНА-2, только её задачи | 21,50 | 32,50 | **66,2%** | 18 из 29 |
-| ВОЛНА-1 и ВОЛНА-2 вместе | 94,55 | 107,25 | 88,2% | 77 из 91 |
-| (в) Весь план с этапами 9–12 и замороженным | 103,49 | 184,38 | **56,1%** | 87 из 176 |
+| (a) Launch of WAVE-1 | 73.05 | 74.75 | **97.7%** | 59 of 62 |
+| (b) WAVE-2, its tasks only | 21.50 | 32.50 | **66.2%** | 18 of 29 |
+| WAVE-1 and WAVE-2 together | 94.55 | 107.25 | 88.2% | 77 of 91 |
+| (c) Whole plan with stages 9–12 and frozen | 103.49 | 184.38 | **56.1%** | 87 of 176 |
 
-Что держит остаток:
+What holds the remainder:
 
-| Остаток | Единиц | Тип |
+| Remainder | Units | Type |
 |---|---:|---|
-| ВОЛНА-1: 2.20 (1,0) — прайс экспедитора; 7.5 (0,5) и 9.55 (0,2) — сервер, домен, аккаунты | 1,70 | внешние условия |
-| ВОЛНА-2: 5.2 и 8.8 (по 2,0); 4.11, 4.12, 5.3, 8.1, 8.3 (по 1,0); 10.32 (0,75); 4.9 и 7.7b (по 0,5); 10.26 (0,25) | 11,00 | код |
-| Этап 11 | 14,50 | сначала решение владельца и юриста (11.1), затем код |
-| Заморожено: 2.9, 2.10, 2.11, 3.3 | 5,50 | решение владельца |
-| Этап 9 без 9.55, остаток этапа 10 и этап 12 | 48,19 | код после запуска; часть ждёт владельца |
+| WAVE-1: 2.20 (1.0) — forwarder's price list; 7.5 (0.5) and 9.55 (0.2) — server, domain, accounts | 1.70 | external conditions |
+| WAVE-2: 5.2 and 8.8 (2.0 each); 4.11, 4.12, 5.3, 8.1, 8.3 (1.0 each); 10.32 (0.75); 4.9 and 7.7b (0.5 each); 10.26 (0.25) | 11.00 | code |
+| Stage 11 | 14.50 | first the owner's and lawyer's decision (11.1), then code |
+| Frozen: 2.9, 2.10, 2.11, 3.3 | 5.50 | owner's decision |
+| Stage 9 without 9.55, the rest of stage 10 and stage 12 | 48.19 | code after launch; part waits for the owner |
 
-После расчёта в ROADMAP добавлены строки 9.60 и 10.35 и дополнены 4.11, 9.25, 9.52 и 12.2 (идеи из `docs/audit/43_COMPETITORS_2026-12-15.md`). В процентах они не учтены.
+After the calculation, rows 9.60 and 10.35 were added to ROADMAP, and 4.11, 9.25, 9.52 and 12.2 were supplemented (ideas from `docs/audit/43_COMPETITORS_2026-12-15.md`). They are not counted in the percentages.
 
-98% — это готовность кода и серверных скриптов. Открывать сайт всё ещё рано: пункты «Мінімум до запуску» в `docs/LAUNCH_CHECKLIST.md` делает владелец.
+98% is the readiness of the code and server scripts. It is still too early to open the site: the items «Мінімум до запуску» in `docs/LAUNCH_CHECKLIST.md` are done by the owner.
 
-## Что записано в ROADMAP
+## What is recorded in ROADMAP
 
-- **Новые строки:** 9.59, 10.31–10.34, 11.17, 13.27, 13.28. Строка 11.16 добавлена задним числом: палитра была сделана, но в плане её не было.
-- **Закрыто:** 10.4 (PR #38 слит 2026-11-17). **Частично:** 10.26.
-- **Дополнены:** 3.2b, 5.2, 9.16, 9.31, 9.34, 9.57, 10.27, 11.1, 11.10.
-- Порядок критического пути ВОЛНЫ-2 не менялся. 10.26 и 10.32 нужно закрыть до открытия C2C.
-- Вопросы владельцу — раздел «Вопросы владельцу (сверка разборов 2026-12-15)» в `ROADMAP.md`.
+- **New rows:** 9.59, 10.31–10.34, 11.17, 13.27, 13.28. Row 11.16 was added after the fact: the palette was made, but it was not in the plan.
+- **Closed:** 10.4 (PR #38 merged 2026-11-17). **Partial:** 10.26.
+- **Supplemented:** 3.2b, 5.2, 9.16, 9.31, 9.34, 9.57, 10.27, 11.1, 11.10.
+- The order of the WAVE-2 critical path was not changed. 10.26 and 10.32 must be closed before C2C is opened.
+- Questions to the owner — section "Questions to the owner (cross-check of the reviews of 2026-12-15)" in `ROADMAP.md`.
 
-### Топ-5 висящих
+### Top 5 open
 
-1. **10.26 и 10.32** — хвосты безопасности перед открытием C2C.
-2. **4.9** — отписка одной ссылкой и `/me/payments`.
-3. **5.2 → 5.3** — публикация в Telegram-канал: `message_id` не сохраняется, поэтому пост нельзя обновить или снять.
-4. **8.1 и 8.3** — справочник марок и поля объявления; от них зависят следующие задачи каталога.
-5. **10.31** — хвосты ревью бэкенда.
+1. **10.26 and 10.32** — security tails before opening C2C.
+2. **4.9** — unsubscribe with one link and `/me/payments`.
+3. **5.2 → 5.3** — posting to the Telegram channel: `message_id` is not saved, so the post cannot be updated or removed.
+4. **8.1 and 8.3** — the brand reference and the ad fields; the next catalogue tasks depend on them.
+5. **10.31** — tails of the backend review.
 
-## Таблицы
+## Tables
 
-Колонка «ROADMAP» — задача, в которой пункт сделан или записан.
+The "ROADMAP" column — the task in which the item is done or recorded.
 
-### 1. Реестр аудита, критично и важно (`24_TRACEABILITY.md`, отчёты 01–13)
+### 1. Audit register, critical and important (`24_TRACEABILITY.md`, reports 01–13)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| 12-Q8 | Два venv, в venv/ нет celery: manage.py test падает (важно) | сделано | `scripts/test-backend.sh` использует `.venv` | 0.1 |
-| 12-Q14 | CRLF в entrypoint.sh, нет .gitattributes: backend на Windows в цикле рестартов (важно) | сделано | .gitattributes:2-4 eol=lf для `*.sh` и docker/*; `\r` в `docker/entrypoint.sh` не найден | 0.1 |
-| 13-S9 | Тесты без мока платного API: при ключе в .env будут реальные запросы (важно) | сделано | `core/test_runner.py:69` | 0.2 |
-| 13-Q1 | Фальшиво-зелёный e2e «без згоди форма не відправляється» (важно) | сделано | `frontend/e2e/register.spec.ts:23` | 0.3 |
-| 13-Q2 | Фальшиво-зелёный e2e «порожня форма» калькулятора (важно) | сделано | `frontend/e2e/negative.spec.ts:166–177` | 0.3 |
-| 13-Q5 | Фальшиво-зелёный test_phone_not_in_list_response (важно) | сделано | `local_listings/tests.py:109-117` объявление создаётся ACTIVE напрямую, телефон проверяется | 0.3 |
-| 13-Q6 | TestAuctionFeeBoundary не проверяет границы тиров (важно) | сделано | `pricing/tests.py:574–584` | 0.3 |
-| 13-Q13 | Кэш тарифов переживает откат транзакции: скрытая зависимость от порядка (важно) | сделано | `pricing/tests.py:16,544` классы наследуют CleanCacheTestCase | 0.2 |
-| 13-Q18 | Нет авторизованных e2e, мобильного проекта, Firefox/WebKit (важно) | сделано | `frontend/playwright.config.ts:58–82`, `frontend/e2e/a11y.spec.ts:107` | 0.4, 0.5 |
-| 01-S1 | JWT access/refresh (7 дней) в localStorage, нет httpOnly cookie (критично) | сделано | `users/views.py:97-149` cookie-auth; `frontend/lib/auth-context.tsx:43-44` только removeItem | 1.3 |
-| 01-S2 | Нет лимита попыток входа по аккаунту и временной блокировки (критично) | сделано | `core/settings.py:277-279`; `users/views.py:112-145` lockout.is_locked/reserve_attempt | 1.5 |
-| 05-S1 | Тип фото только по content-type клиента: хранимый XSS через /media/ (критично) | сделано | `core/uploads.py:113-160`; `nginx/templates/media-location.conf.template:1-7` — тип по содержимому, nosniff, sandbox, вложение | 1.10 |
-| 05-S2 | EXIF/GPS не удаляется из фото объявлений (критично) | сделано | `core/uploads.py:153-159` — exif_transpose и пересохранение без EXIF | 1.10 |
-| 08-S1 | access и refresh JWT в localStorage (критично) | сделано | `frontend/api/client.ts:4`; `frontend/lib/auth-context.tsx:41-48` — httpOnly-cookie, legacy-токены очищаются | 1.4 |
-| 08-Q1 | Refresh не сохраняет ротированный токен и гоняется: выкидывает через 15–30 мин (критично) | сделано | `frontend/api/client.ts:54-84` — single-flight refresh и Web Lock между вкладками | 1.4 |
-| 11-S1 | Не указан владелец ПДн (название, ЄДРПОУ, адрес), issue #10 (критично) | сделано | `frontend/components/legal/LegalPage.tsx:20` (значения вносит владелец) | 1.12 |
-| 11-S2 | Права на удаление/выгрузку заявлены в privacy, механизма нет (критично) | сделано | `frontend/app/me/data/page.tsx:36–122`, `frontend/app/privacy/page.tsx:133` | 1.8 |
-| 12-S1 | Реальный токен Telegram-бота в публичном репозитории (критично) | сделано | файл не в git (`.gitignore:69`); токен перевыпущен владельцем | 1.1 |
-| 13-S1 | listing-buyers отдаёт email/ФИО покупателей, тестов нет вовсе (критично) | сделано | `deals/tests.py:343` ListingBuyersAPITest; `deals/serializers.py:16-23` без email | 1.9 |
-| 01-S3 | Нет сброса/смены пароля и отзыва всех сессий (важно) | сделано | `users/urls.py:37,42-44` logout-all, password-reset, password-change | 1.7 |
-| 01-S4 | Email не подтверждается, is_email_verified не используется (важно) | сделано | `core/settings.py:307` EMAIL_VERIFICATION_REQUIRED=true; `users/permissions.py:48-59` | 1.6 |
-| 01-S5 | Нет капчи/антибота на регистрации, входе, заявке дилера (важно) | сделано | `integrations/captcha.py:160` require_captcha; `users/views.py:118,243` | 1.6 |
-| 01-S6 | Нет удаления аккаунта и выгрузки данных (важно) | сделано | `users/urls.py:46,48` cancel-deletion, me/export; `users/services.py:247` schedule_account_deletion | 1.8 |
-| 01-S7 | Нет роли broker (важно) | сделано | `users/models.py:57,154-155` Role.BROKER, is_broker | 1.2 |
-| 01-S8 | DEFAULT_PERMISSION_CLASSES = AllowAny глобально (важно) | сделано | `core/settings.py:350-352` DEFAULT_PERMISSION_CLASSES=IsAuthenticated | 1.2 |
-| 01-Q1 | Нет очистки token_blacklist (flushexpiredtokens/clearsessions) (важно) | сделано | `core/settings.py:763-766` flush-expired-tokens-daily; `users/tasks.py:15` | 1.7 |
-| 01-Q2 | Одобрение дилера через форму админки обходит сервис (важно) | сделано | `users/admin.py:257` approve_application вместо прямой правки | 1.2 |
-| 01-Q3 | Роль выбирается при регистрации и декоративна: два источника истины о правах (важно) | сделано | `users/serializers.py:44`: роль из запроса игнорируется, меняет её только действие админки | 1.2 |
-| 02-S6 | Заявки некому видеть по роли: роли broker нет (важно) | сделано | `users/models.py:57` роль broker; `leads/views.py` использует IsBroker | 1.2, 2.4 |
-| 04-S4 | Фото VehicleImage/TrackingEvent: нет EXIF-очистки, лимита, безопасных имён; tracking-фото публичны (важно) | сделано | `core/uploads.py:7-8,153` EXIF/uuid/лимиты; `vehicles/models.py:45`; `shipments/models.py:94` private storage | 1.10 |
-| 05-S3 | owner_name раскрывает локальную часть email в публичном списке и SSR (важно) | сделано | `local_listings/serializers.py:156-157` — owner_name через public_display_name | 1.9 |
-| 06-S5 | Email контрагента в сделках, чате, списке покупателей, уведомлениях (важно) | сделано | `deals/serializers.py:17` — контрагент только публичное имя; email в messaging не найден | 1.9 |
-| 06-S9 | Все is_staff видят диалоги импортных лотов; роли broker нет (важно) | сделано | `messaging/services.py:32-37` — импортные диалоги только broker и admin | 1.2 |
-| 08-S2 | Выход не отзывает refresh (token/logout не вызывается) (важно) | сделано | `frontend/lib/auth-context.tsx:118-123` — logout вызывает /auth/token/logout/ | 1.4 |
-| 08-S3 | Нет CSRF-инфраструктуры для cookie-аутентификации (важно) | сделано | `frontend/api/client.ts:43-46` — X-CSRFToken на небезопасных методах | 1.3 |
-| 08-S4 | Регистрация без подтверждения email и без капчи (важно) | сделано | `frontend/app/register/page.tsx:9,67,172-173`; `users/views.py:257` — капча и письмо подтверждения | 1.6 |
-| 08-S5 | Нет UI сброса/смены пароля и выхода со всех устройств (важно) | сделано | `frontend/app/me/security/page.tsx:24,40`; `frontend/app/password-reset/page.tsx` — смена пароля, выход со всех устройств | 1.7 |
-| 08-S6 | Нет UI удаления аккаунта и выгрузки данных (важно) | сделано | `frontend/app/me/data/page.tsx:36-122` — удаление аккаунта и выгрузка данных | 1.8 |
-| 08-Q2 | apiFetch при любом 401 редиректит на /login, в т.ч. гостя (важно) | сделано | `frontend/api/client.ts:98-112` — 401 не редиректит, шлётся событие auth:expired | 1.4 |
-| 08-Q8 | Нет роли broker и кабинета брокера со статусами заявок (важно) | сделано | `frontend/app/me/MeDashboard.tsx:109-112`; `frontend/api/leads.ts:15-31` — кабинет брокера /broker/leads | 2.4 |
-| 08-Q9 | Нет редактирования профиля (имя, телефон), хотя API есть (важно) | сделано | `frontend/app/me/profile/page.tsx:50` — редактирование имени и телефона через meApi.profile.update | 1.8 |
-| 09-S1 | JWT в localStorage (фронт пригона) (важно) | сделано | `frontend/api/client.ts:1-12` сессия только в httpOnly-cookie, токенов в JS нет | 1.4 |
-| 09-Q7 | Протухший токен выкидывает анонима из калькулятора на /login (важно) | сделано | `frontend/api/client.ts:9` 401 не редиректит, кидает ApiError и auth:expired | 1.4 |
-| 10-S1 | owner_name с частью email попадает в SSR-HTML и каталог (важно) | сделано | `local_listings/serializers.py:156-157` owner_name через `users/display.py` public_display_name, без email | 1.9 |
-| 10-S2 | Токены в localStorage для всех вызовов C2C-пакета (важно) | сделано | `frontend/api/client.ts` cookie-only аутентификация, токенов в localStorage нет | 1.4 |
-| 10-S3 | listing-buyers отдаёт продавцу email покупателей (важно) | сделано | `deals/serializers.py:16-23` контрагент отдаёт только id и display_name | 1.9 |
-| 11-S3 | Перечень собираемых данных в privacy не соответствует моделям (важно) | сделано | `frontend/app/privacy/page.tsx:50–104` (юрист вычитывает) | 1.12 |
-| 11-S4 | Не названы третьи лица-получатели и трансграничная передача (важно) | сделано | `frontend/app/privacy/page.tsx:100–109` | 1.12 |
-| 11-S5 | Cookie-страница закрепляет хранение JWT в localStorage (важно) | сделано | `frontend/app/cookies/page.tsx:85-86` описаны httpOnly access/refresh, JWT в localStorage не описан | 1.4 |
-| 11-S6 | Нет срока хранения ПДн и права жалобы Омбудсмену (важно) | сделано | `frontend/app/privacy/page.tsx:129`, `:150` | 1.12 |
-| 13-S2 | me/calculations, me/shipments, me/trusted-shops, dealers/application без тестов 401/изоляции (важно) | сделано | `tests/test_authz_matrix.py:700` | 1.11 |
-| 13-S3 | confirm/cancel/review сделки посторонним через API не проверены (важно) | сделано | `deals/tests.py:315–355` | 1.11 |
-| 13-S4 | mark-read чужого id, чужой saved-search, DELETE telegram/link без тестов 401/403 (важно) | сделано | `tests/test_favorites_notifications_saved_searches.py:65`, `:138` | 1.11 |
-| 13-S7 | Нет тестов на требования §3 (cookie/CSRF, сброс пароля, лимит входа и т.д.) (важно) | сделано | `tests/test_authz_matrix.py:513–700` | 1.11 |
-| 13-S8 | Нет тестов лимита размера, подмены содержимого, EXIF при загрузке фото (важно) | сделано | `local_listings/tests.py:597` | 1.10 |
-| 02-Q1 | Нет заявки после расчёта, уведомления брокера и статусов (критично) | сделано | `leads/notify.py:46`, `leads/tasks.py:48` | 2.1 |
-| 04-S1 | listings/create открыт любому залогиненному: публикация на любой лот без модерации (критично) | сделано | `listings/views.py:91` ListingCreateView permission IsBrokerOrAdmin | 2.8 |
-| 07-Q2 | Заявок брокеру в Telegram нет: нет модели, роли, chat_id (критично) | сделано | `leads/notify.py:46`, `leads/tasks.py:48` | 2.2 |
-| 09-Q1 | Нет заявки после расчёта: ни формы, ни эндпоинта, ни модели (критично) | сделано | `frontend/components/calculator/CalcBreakdown.tsx:4,126,142` LeadCta и LeadForm после расчёта | 2.1, 2.3 |
-| 09-Q2 | Лоты с B2B-доски открываются 404 (SSR лота анонимный) (критично) | частично (закрыто флагом) | `frontend/app/listings/[id]/page.tsx:64` requireModule('lots'); LOTS_ENABLED=false в `core/settings.py:283` | 2.9 |
-| 02-S1 | Ответ 500 калькулятора отдаёт str(exc) клиенту (важно) | сделано | `pricing/views.py:145-150` общий ответ, str(exc) только в лог | 2.6 |
-| 02-S2 | Анонимный /calculate/ пишет Calculation без отдельного throttle и очистки (важно) | сделано | `pricing/views.py:138-139` scoped throttle; `pricing/tasks.py:35-51` purge; `core/settings.py:728` | 2.6 |
-| 02-Q2 | Брекет пенсионного сбора выбирается по цене аукциона, не по базе (важно) | ждёт владельца | правило в БД (`pricing/calculator.py:429`, `:528`); значения подтверждает брокер | 2.5 |
-| 02-Q3 | Акциз EV/PHEV всегда 0: нет battery_capacity_kwh (важно) | сделано | `pricing/serializers.py:68-72` обязательная ёмкость; `calculator.py:241` excise по kWh | 2.5 |
-| 02-Q4 | При перекрытии периодов тарифов побеждает старая/случайная запись, нет валидации (важно) | сделано | `pricing/calculator.py:465-470` приоритет по valid_from; `pricing/models.py:34-56` clean() проверяет пересечение | 2.5 |
-| 02-Q5 | Фоллбэк курса берёт самый новый курс, а не предыдущий (важно) | сделано | `pricing/calculator.py:521-525` курс не позже даты расчёта | 2.5 |
-| 02-Q6 | Подбор тарифов во view, а не в сервисе (CLAUDE.md §1) (важно) | сделано | `pricing/views.py:159` select_rates из `calculator.py` | 2.5 |
-| 02-Q7 | Таможенная стоимость без доставки до границы UA (юридически не проверено) (важно) | ждёт владельца | база пенсионного — настройка правила (`pricing/calculator.py:260–290`); подтверждает брокер | 2.5 |
-| 04-S2 | /api/v1/vehicles/ публично отдаёт VIN wholesale- и контейнерных авто (важно) | сделано | `vehicles/views.py:14-29` visible_vehicles: только авто с листингом | 2.8 |
-| 04-S3 | Legacy /api/calculate/ публичен, хардкод-ставки, float, без is_estimate (важно) | частично (закрыто флагом) | `core/urls.py:50-57` при LEGACY_CARS_API_ENABLED `(core/settings.py:290`, дефолт false); float и хардкод в `cars/views.py:29-37` остались | 2.8 |
-| 04-Q1 | max_price=abc роняет публичный каталог с 500 (важно) | сделано | `listings/views.py:18-20` фильтр через DRF; `listings/serializers.py:86` DecimalField | 2.8 |
-| 04-Q2 | Нет уведомлений о статусе контейнера; админка обходит VALID_TRANSITIONS (важно) | частично (закрыто флагом) | `core/settings.py:286` SHIPMENTS_ENABLED=false; `shipments/admin.py:57-62` админка меняет статус мимо can_transition_to | 2.10 |
-| 04-Q3 | Истёкший срочный выкуп остаётся вверху B2B-доски (важно) | частично (закрыто флагом) | `listings/views.py:110`; B2B выключен | 2.9 |
-| 09-S2 | B2B на клиенте проверяется по самовыбранной role, а не is_staff (важно) | сделано | `frontend/app/b2b/page.tsx:17` доступ по is_verified_dealer/is_admin_role, не по role | 1.2 |
-| 09-S3 | Фото Copart/IAAI проксируются и уходят в og:image без атрибуции (#11) (важно) | частично (закрыто флагом) | `frontend/app/listings/[id]/page.tsx:64` лоты 404 при выключенном LOTS_ENABLED | 2.11 |
-| 09-C1 | Справочники калькулятора (аукционы, порты, локации, топливо) зашиты во фронт (важно) | сделано | `frontend/app/calculator/page.tsx:305` справочники берутся через pricingApi.options() | 2.6 |
-| 09-C2 | Подписи «Пошлина 10%», «НДС 20%» зашиты во фронт (важно) | сделано | `frontend/components/calculator/CalcBreakdown.tsx`: строк «Пошлина 10%»/«НДС 20%» нет (grep) | 2.6 |
-| 09-C3 | Демо-баннер по build-флагу NEXT_PUBLIC_DEMO_MODE, не по данным (важно) | сделано | `frontend/components/ui/DemoBanner.tsx:4` и `calculator/page.tsx:203` показ по data.is_demo | 2.6 |
-| 09-Q3 | «Порахувати вартість» подставляет розничную цену как цену аукциона в USD (важно) | сделано | `frontend/components/listings/ListingDetail.tsx:139-145` в калькулятор не передаётся цена лота | 2.6 |
-| 09-Q4 | Нет поля ёмкости батареи: акциз EV всегда 0 (важно) | сделано | `frontend/app/calculator/page.tsx:92-94` поле ёмкости батареи с валидацией | 2.5 |
-| 09-Q5 | В разбивке нет доставки по UA, услуг брокера, дат курса и тарифов (важно) | сделано | `pricing/calculator.py:261`, `:264` | 2.7 |
-| 09-Q6 | Ошибки калькулятора сырым JSON, 422 не превращается в «не настроено» (важно) | сделано | `frontend/app/calculator/page.tsx:192-194` describeCalcError и подсветка полей вместо сырого JSON | 2.6 |
-| 09-Q8 | Заявка дилера читает err.detail вместо err.data: ошибки 409/полей не видны (важно) | частично (закрыто флагом) | DEALERS_ENABLED=false в `core/settings.py:285`; заявка дилера не открыта | 2.9 |
-| 09-Q10 | B2B: ошибки 403/500 показываются как «лотов нет», нет пагинации и фильтров (важно) | частично (закрыто флагом) | B2B_ENABLED=false в `core/settings.py:284`; страница B2B не отдаётся | 2.9 |
-| 13-S5 | Нет теста утечки VIN через /api/v1/vehicles/ (важно) | сделано | `vehicles/tests.py:204–223` | 2.8 |
-| 03-S1 | Ключ Opendatabot утекает в JSON-ответ и кэш БД через текст ошибки httpx (критично) | сделано | `integrations/providers.py:245,432` mask_secrets(str(exc)) в логе; `views.py:191-196` ошибки не кэшируются | 1.1 |
-| 03-S2 | Сырой ответ реестра (raw, owners) отдаётся всем залогиненным и хранится бессрочно (важно) | частично (закрыто флагом) | `integrations/views.py:33` VinReportsFlagMixin 404 при VIN_REPORTS_ENABLED=false; raw при включении не проверял | 3.2 |
-| 03-S3 | VIN/номер без regex: можно менять URL запроса к внешнему API (важно) | частично | VIN: `integrations/validators.py:5`; номер авто — нет, модуль выключен | 3.2b |
-| 03-S5 | upload_lot_photos: без лимита размера, проверки типа, удаления EXIF (важно) | сделано | `integrations/management/commands/upload_lot_photos.py:17` sanitize через `core/uploads.py` | 1.10 |
-| 03-C1 | Плейсхолдеры в .env.example включают real-режим с неверным ключом (важно) | сделано | .env.example:157-167 плейсхолдеры пустые, OPENDATABOT_MODE=off | 3.1 |
-| 03-Q1 | RegistryReport кэширует ошибки и demo-ответы навсегда (важно) | частично (закрыто флагом) | `integrations/views.py:191`: ошибки не кэшируются; модуль выключен | 3.2 |
-| 03-Q2 | Повторный импорт лота создаёт второе объявление на тот же Vehicle (важно) | частично (закрыто флагом) | `integrations/importer.py:35-48` update_or_create по VIN; импорт заморожен (LOTS_ENABLED) | 3.3 |
-| 03-Q3 | Нечисловой year/engine/mileage в лоте даёт 500 (важно) | частично (закрыто флагом) | `integrations/providers.py:359`; импорт заморожен | 3.3 |
-| 03-Q4 | VinReportView смешивает реальные данные Opendatabot со stub под demo:true (важно) | частично (закрыто флагом) | `integrations/views.py:33` флаг; `views.py:78-99` demo-stub пишется в VinReport | 3.2 |
-| 03-Q5 | autoretry_for не ловит ошибки httpx: ретраи не работают (важно) | частично | `integrations/tasks.py:87` готово; импорт лота (`:43`) заморожен | 3.3 |
-| 03-Q6 | Apify без токена даёт 400 «VIN обязателен» вместо «не настроено» (важно) | частично (закрыто флагом) | `integrations/providers.py:404`; импорт заморожен | 3.3 |
-| 06-S1 | При пустом LIQPAY_PRIVATE_KEY callback подделывается, платёж → completed (критично) | сделано | `payments/liqpay_client.py:104-106` — без LIQPAY_PRIVATE_KEY исключение, подделки не пройдут | 4.1 |
-| 06-S2 | Checkout: сумма и чужой listing_id от клиента, оплата 0.01 меняет статус (#24) (критично) | сделано | `payments/serializers.py:10-17`; `payments/views.py:70-78` — сумма и listing берутся на сервере | 4.1 |
-| 10-Q1 | Редактирование объявления стирает телефон продавца (критично) | сделано | `frontend/components/local/LocalListingForm.tsx:294,298-299` телефон не уходит при редактировании, шлются только изменённые поля | 4.2 |
-| 05-S4 | Обход модерации: правка expired + RENEW сразу делает объявление active (важно) | сделано | `local_listings/views.py:532-558` — правка expired/hidden уходит на ремодерацию | 4.3 |
-| 05-S5 | Жёсткое удаление объявления каскадно стирает сделки, отзывы и жалобы (важно) | сделано | `deals/models.py:22` PROTECT; `reports/models.py:28` PROTECT — сделки и жалобы не удаляются каскадом | 4.3 |
-| 05-S6 | Показ телефона не журналируется, массовый сбор номеров не обнаружить (важно) | сделано | `local_listings/views.py:606` — журнал контакта: record_contact_view, порядок проверок | 4.5 |
-| 05-S7 | Избранное раскрывает непубличные (pending/hidden) объявления (важно) | сделано | `favorites/serializers.py:15-22` — is_local_visible, скрытые не отдаются | 4.4 |
-| 05-Q1 | Сохранённый поиск теряет объявления, одобренные после запуска задачи (важно) | сделано | `saved_searches/tasks.py:64-71` — since по published_at (moderated_at или created_at) | 4.4 |
-| 05-Q2 | Кривой JSON фильтра сохранённого поиска роняет всю задачу рассылки (важно) | сделано | `saved_searches/serializers.py:12-30` — normalize_saved_filters валидирует JSON фильтра | 4.4 |
-| 05-Q3 | Фильтр и сортировка по цене сравнивают разные валюты (важно) | сделано | `local_listings/filters.py:91-96` — price_uah в одной валюте для фильтра и сортировки | 4.4 |
-| 05-Q4 | price_min=abc даёт 500 (ValidationError не ловится) (важно) | сделано | `local_listings/filters.py:106` — невалидный price даёт ValidationError (400), не 500 | 4.4 |
-| 05-Q5 | Промо можно оплатить для pending/hidden/sold объявления (важно) | сделано | `local_listings/views.py:768-771` — промо только для ACTIVE | 4.3 |
-| 05-Q6 | Продление истёкшего только платное, бесплатного нет (вопрос владельцу) (важно) | сделано | `local_listings/serializers.py:249-262` — бесплатные продления есть (free_renewals_limit) | 4.3 |
-| 05-Q7 | Владелец не может вернуть hidden-объявление в каталог (важно) | сделано | `local_listings/views.py:468`, 557-558 — владелец возвращает hidden в active | 4.3 |
-| 05-Q8 | Избранное: невалидный listing_id даёт 500, нет CHECK «ровно один FK» (важно) | сделано | `favorites/views.py:30-36` — 400 на мусор; `favorites/migrations/0002_favorite_one_target_check.py` | 4.4 |
-| 05-Q9 | Нет уведомлений о жалобах, новых pending и скрытии по жалобе (важно) | сделано | `reports/views.py:33`, `local_listings/tests_moderation_notify.py` | 4.5 |
-| 05-Q10 | Фронт определяет владельца по owner_name, API не отдаёт is_owner (важно) | сделано | `frontend/app/local/[id]/LocalListingDetail.tsx:68-78`; `local_listings/serializers.py:208` — is_owner из API | 4.2 |
-| 06-S3 | Callback не сверяет amount/currency с Payment (важно) | сделано | `payments/views.py:30-35` — _callback_matches сверяет action, currency, amount | 4.1 |
-| 06-S4 | Статус sandbox засчитывается как оплата в боевом режиме (важно) | сделано | `payments/liqpay_client.py:120` — sandbox засчитывается только при LIQPAY_SANDBOX (комментарий) | 4.1 |
-| 06-S6 | Нет спам-лимита на ответы в существующем диалоге (важно) | сделано | `messaging/views.py:120,128-133` — ScopedRateThrottle на ответы в диалоге | 4.7 |
-| 06-S7 | result_url/server_url задаёт клиент: открытый редирект, увод callback (важно) | сделано | `payments/serializers.py:10-12`; `payments/views.py:46` — result_url/server_url строит сервер | 4.1 |
-| 06-S8 | Callback без блокировки строки: повторное применение эффекта, reversed не откатывает (важно) | сделано | `payments/views.py:166` — select_for_update на платеже в callback | 4.1 |
-| 06-Q1 | ANTISPAM_MODE=hard: старт диалога падает с 500 (важно) | сделано | `messaging/services.py:192-193`; `messaging/views.py:177-178` — ContactsInTextError обрабатывается, не 500 | 4.7 |
-| 06-Q2 | confirm_deal без блокировки: можно подтвердить две сделки по объявлению (важно) | сделано | `deals/services.py:122-131` — лок листинга и проверка уже подтверждённой сделки | 4.6 |
-| 06-Q3 | propose_deal не проверяет статус объявления (sold/hidden/expired) (важно) | сделано | `deals/services.py:81-86` — только ACTIVE или модерированный HIDDEN | 4.6 |
-| 06-Q4 | Нельзя повторно предложить сделку после отмены (важно) | сделано | `deals/services.py:97`; `deals/models.py:53-56` — отменённая сделка не блокирует новую | 4.6 |
-| 06-Q5 | Ошибки уведомлений глушатся except Exception: pass (важно) | сделано | `deals/services.py:14-17` — нет except Exception: pass в deals и messaging | 4.7 |
-| 06-Q6 | N+1 и загрузка всех сообщений в списке диалогов без пагинации (важно) | сделано | `messaging/views.py:81-103` — пагинация и subquery для списка диалогов | 4.7 |
-| 10-Q2 | Владелец определяется по совпадению owner_name (важно) | сделано | `frontend/app/local/[id]/LocalListingDetail.tsx:70-78` владелец по API is_owner, не по owner_name | 4.2 |
-| 10-Q3 | Любое сохранение активного объявления отправляет его на модерацию (важно) | сделано | `frontend/components/local/LocalListingForm.tsx:297-299` diffPayload: без изменений модерация не запускается | 4.2 |
-| 10-Q4 | Ошибки description, contact_phone, detail, 429 не показываются в форме (важно) | сделано | `frontend/components/local/LocalListingForm.tsx:53-58` мапинг 429 и полей ошибок в форму | 4.2 |
-| 10-Q5 | Ошибка загрузки фото после создания теряется за экраном успеха (важно) | сделано | `frontend/components/local/LocalListingForm.tsx:314-316` ошибка загрузки фото показывается пользователю | 4.2 |
-| 10-Q6 | ReportButton читает err.detail вместо err.data: причины отказа не видны (важно) | сделано | `frontend/components/reports/ReportButton.tsx:56-58` причина из err.data через firstDataMessage | 4.2 |
-| 10-Q8 | Владелец не видит своё pending/hidden объявление, проданное даёт 404 (важно) | сделано | `frontend/app/me/local-listings/page.tsx:283`; публично только active и sold | 4.3 |
-| 13-S6 | Тесты закрепляют сумму checkout от клиента (#24) (важно) | сделано | `payments/tests_liqpay_security.py:94–273` | 4.1 |
-| 07-S1 | Любой Listing сразу публикуется в официальный канал без модерации (критично) | частично (закрыто флагом) | `telegram_bot/signals.py:10-14` — гейт module_enabled('lots'); проверки модерации нет | 5.2 |
-| 05-Q11 | C2C-объявления не публикуются в Telegram-канал (важно) | висит | `telegram_bot/tasks.py:79–110`: публикации объявлений в канал нет | 5.3 |
-| 07-S2 | Wholesale-лоты при пустом B2B-канале уходят в публичный канал (важно) | частично (закрыто флагом) | `telegram_bot/tasks.py:61–64`; лоты выключены | 5.2 |
-| 07-S3 | make/model без html.escape в HTML-сообщениях: 500 и подмена разметки (важно) | сделано | `telegram_bot/formatting.py:15-29` — значения экранируются через get_text (`texts.py` не перечитан) | 5.1 |
-| 07-Q1 | Занятый telegram_id: IntegrityError, webhook 500 и повторы апдейта (важно) | сделано | `telegram_bot/handlers.py:155`, 162-171 — проверка занятости и savepoint вместо IntegrityError | 5.1 |
-| 07-Q3 | C2C-объявления не публикуются в канал (важно) | висит | `telegram_bot/signals.py:7-21` — C2C (LocalListing) в канал не публикуется, как 05-Q11 | 5.3 |
-| 07-Q4 | Нет message_id поста: нельзя удалить, обновить, защититься от дублей (важно) | висит | `telegram_bot/tasks.py:79–110` не сохраняет `message_id` | 5.2 |
-| 07-Q5 | .delay() в post_save без on_commit; в eager-режиме sleep(3) в запросе (важно) | частично | `telegram_bot/signals.py:21` — on_commit есть; `telegram_bot/tasks.py:108` time.sleep(3) остался | 5.2 |
-| 07-Q6 | Webhook синхронный, без дедупликации update_id; исключение даёт 500 и повторы (важно) | сделано | `telegram_bot/views.py:122-139` — дедупликация update_id через cache.add, 200 при ошибке | 5.1 |
-| 08-Q4 | Мобильная шапка без бургер-меню, навигация скрыта (важно) | сделано | `frontend/components/layout/Header.tsx:48,100` — мобильное меню MobileNav | 6.1 |
-| 08-Q5 | Сообщения не адаптивны: список диалогов фиксированной ширины (важно) | сделано | `frontend/app/me/messages/page.tsx:216` — список диалогов w-full на мобильном | 6.1 |
-| 08-Q6 | Ошибки API в кабинете маскируются под пустое состояние (важно) | сделано | 9 файлов `frontend/app/me/*/page.tsx` — ErrorState вместо пустого состояния | 6.2 |
-| 08-Q7 | Оптимистичные изменения при ошибке, create/delete без try/catch (важно) | сделано | обработка ошибок во всех страницах `frontend/app/me/` | 6.2 |
-| 10-Q7 | Пустые и ошибочные состояния C2C молчат или рендерят null (важно) | сделано | `ErrorState` и `EmptyState` в `frontend/app/me/`, `frontend/app/local/[id]/edit` | 6.2 |
-| 11-Q1 | Sitemap берёт только первую страницу каждого списка (важно) | сделано | `frontend/app/sitemap.ts:19-38` fetchAll идёт по page=N до лимита | 6.3 |
-| 11-Q2 | URL лотов в sitemap не совпадают с canonical (важно) | сделано | `frontend/app/sitemap.ts:74` и `frontend/app/listings/[id]/page.tsx:69` оба через listingSlug | 6.3 |
-| 11-Q3 | Двойной суффикс «\ (важно) | сделано | `frontend/app/layout.tsx:31`, `frontend/lib/seo.ts:19` | 6.3 |
-| 11-Q4 | robots не закрывает /me, /b2b, /local/new; у них нет noindex (важно) | сделано | `frontend/app/robots.ts:17-22` disallow /me, /b2b, /local/new; noindex на страницах не проверял | 6.3 |
-| 12-S2 | HTTPS нет: nginx только :80, Django редиректит на несуществующий https (критично) | сделано | `nginx/templates/server-https.conf.template:3` | 7.1 |
-| 01-S9 | Нет CSP; HSTS в nginx закомментирован (важно) | сделано | `nginx/templates/security-headers.conf.template:8-9` HSTS и CSP; CSP_VALUE в `docker-entrypoint.d/15-afy-nginx-setup.sh:72-81` | 7.1 |
-| 01-S10 | DEBUG=true в проде отключает SECURE_* и включает известный SECRET_KEY (важно) | сделано | `core/settings.py:17-18` DEBUG по умолчанию false; `docker-compose.yml:281,312` DEBUG=false | 7.2 |
-| 01-C1 | S3 настроен удалёнными в Django 5.1 настройками, медиа в S3 не пойдут (важно) | сделано | `core/settings.py:177` STORAGES вместо удалённых настроек | 7.2 |
-| 12-S3 | На страницах Next нет HSTS, CSP и других security-заголовков (важно) | сделано | `nginx/docker-entrypoint.d/15-afy-nginx-setup.sh:72–81`, `frontend/e2e/security-headers.spec.ts` | 7.1 |
-| 12-S4 | .dockerignore пропускает .claude, pgdata, dump.sql в образ (важно) | сделано | .dockerignore:5,23,25 исключены .claude/, pgdata/, dump.sql | 7.3 |
-| 12-S5 | Все контейнеры работают от root (важно) | сделано | Dockerfile.backend:47 USER app; Dockerfile.frontend:44 USER node | 7.3 |
-| 12-S6 | Бэкапов Postgres нет вообще (важно) | сделано | `docker-compose.yml:81-84` сервис backup с ночным pg_dump | 7.4 |
-| 12-S8 | Access-логи с query-строкой (ПДн) и без ротации, нет LOGGING (важно) | сделано | `nginx/templates/default.conf.template:69–71` | 7.2 |
-| 12-S9 | Throttling обходится подменой X-Forwarded-For (нет NUM_PROXIES) (важно) | сделано | `nginx/docker-entrypoint.d/15-afy-nginx-setup.sh:92–115` | 1.5 |
-| 12-S13 | Нет мониторинга ошибок (Sentry/аналог) и алертов (важно) | сделано | `core/monitoring.py:150` (ключ подключает владелец) | 7.6 |
-| 12-C1 | Часть env-переменных, читаемых кодом, не описана в .env*.example (важно) | сделано | `core/tests_env_templates.py:176` | 7.7 |
-| 12-C2 | NEXT_PUBLIC_DEMO_MODE не пробрасывается в Docker-сборку фронта (важно) | сделано | `core/tests_env_templates.py:206-208` тест: NEXT_PUBLIC_DEMO_MODE нигде нет | 2.6, 7.7 |
-| 12-Q1 | deploy.sh не загружает .env, нет git pull, бэкапа, отката (важно) | сделано | `deploy.sh:21,247` читает .env, git pull --ff-only, --rollback | 7.5 |
-| 12-Q2 | Deploy-джоба красная на каждом push в main (важно) | сделано | `.github/workflows/ci-cd.yml:495`; main зелёный | 7.5 |
-| 12-Q4 | Неполные healthchecks, нет /healthz (важно) | сделано | `docker-compose.yml:138,171,377` healthcheck у сервисов, /healthz в `docker/entrypoint.sh:10` | 7.3 |
-| 12-Q11 | DEPLOY_NOTES.md устарел (SQLite, dumpdata) (важно) | сделано | `DEPLOY_NOTES.md`: упоминаний SQLite и dumpdata нет (grep) | 7.5 |
+| 12-Q8 | Two venvs, no celery in venv/: manage.py test fails (важно) | done | `scripts/test-backend.sh` uses `.venv` | 0.1 |
+| 12-Q14 | CRLF in entrypoint.sh, no .gitattributes: backend on Windows in a restart loop (важно) | done | .gitattributes:2-4 eol=lf for `*.sh` and docker/*; `\r` not found in `docker/entrypoint.sh` | 0.1 |
+| 13-S9 | Tests without a mock of the paid API: with a key in .env there will be real requests (важно) | done | `core/test_runner.py:69` | 0.2 |
+| 13-Q1 | False-green e2e "form is not sent without consent" (важно) | done | `frontend/e2e/register.spec.ts:23` | 0.3 |
+| 13-Q2 | False-green e2e "empty form" of the calculator (важно) | done | `frontend/e2e/negative.spec.ts:166–177` | 0.3 |
+| 13-Q5 | False-green test_phone_not_in_list_response (важно) | done | `local_listings/tests.py:109-117` the ad is created ACTIVE directly, the phone is checked | 0.3 |
+| 13-Q6 | TestAuctionFeeBoundary does not check the tier boundaries (важно) | done | `pricing/tests.py:574–584` | 0.3 |
+| 13-Q13 | The tariff cache survives a transaction rollback: hidden dependence on order (важно) | done | `pricing/tests.py:16,544` the classes inherit CleanCacheTestCase | 0.2 |
+| 13-Q18 | No authorized e2e, no mobile project, no Firefox/WebKit (важно) | done | `frontend/playwright.config.ts:58–82`, `frontend/e2e/a11y.spec.ts:107` | 0.4, 0.5 |
+| 01-S1 | JWT access/refresh (7 days) in localStorage, no httpOnly cookie (критично) | done | `users/views.py:97-149` cookie-auth; `frontend/lib/auth-context.tsx:43-44` only removeItem | 1.3 |
+| 01-S2 | No limit on sign-in attempts per account and no temporary lock (критично) | done | `core/settings.py:277-279`; `users/views.py:112-145` lockout.is_locked/reserve_attempt | 1.5 |
+| 05-S1 | Photo type only by the client's content-type: stored XSS via /media/ (критично) | done | `core/uploads.py:113-160`; `nginx/templates/media-location.conf.template:1-7` — type by content, nosniff, sandbox, attachment | 1.10 |
+| 05-S2 | EXIF/GPS not removed from ad photos (критично) | done | `core/uploads.py:153-159` — exif_transpose and re-save without EXIF | 1.10 |
+| 08-S1 | access and refresh JWT in localStorage (критично) | done | `frontend/api/client.ts:4`; `frontend/lib/auth-context.tsx:41-48` — httpOnly cookie, legacy tokens are cleared | 1.4 |
+| 08-Q1 | Refresh does not save the rotated token and races: logs out after 15–30 min (критично) | done | `frontend/api/client.ts:54-84` — single-flight refresh and Web Lock between tabs | 1.4 |
+| 11-S1 | The owner of PII is not specified (name, EDRPOU, address), issue #10 (критично) | done | `frontend/components/legal/LegalPage.tsx:20` (values entered by the owner) | 1.12 |
+| 11-S2 | Rights to deletion/export are declared in privacy, no mechanism (критично) | done | `frontend/app/me/data/page.tsx:36–122`, `frontend/app/privacy/page.tsx:133` | 1.8 |
+| 12-S1 | Real Telegram bot token in the public repository (критично) | done | file not in git (`.gitignore:69`); token reissued by the owner | 1.1 |
+| 13-S1 | listing-buyers returns buyers' email/full name, no tests at all (критично) | done | `deals/tests.py:343` ListingBuyersAPITest; `deals/serializers.py:16-23` without email | 1.9 |
+| 01-S3 | No password reset/change and no revocation of all sessions (важно) | done | `users/urls.py:37,42-44` logout-all, password-reset, password-change | 1.7 |
+| 01-S4 | Email is not confirmed, is_email_verified not used (важно) | done | `core/settings.py:307` EMAIL_VERIFICATION_REQUIRED=true; `users/permissions.py:48-59` | 1.6 |
+| 01-S5 | No captcha/anti-bot on registration, sign-in, dealer application (важно) | done | `integrations/captcha.py:160` require_captcha; `users/views.py:118,243` | 1.6 |
+| 01-S6 | No account deletion and no data export (важно) | done | `users/urls.py:46,48` cancel-deletion, me/export; `users/services.py:247` schedule_account_deletion | 1.8 |
+| 01-S7 | No broker role (важно) | done | `users/models.py:57,154-155` Role.BROKER, is_broker | 1.2 |
+| 01-S8 | DEFAULT_PERMISSION_CLASSES = AllowAny globally (важно) | done | `core/settings.py:350-352` DEFAULT_PERMISSION_CLASSES=IsAuthenticated | 1.2 |
+| 01-Q1 | token_blacklist is never cleaned (flushexpiredtokens/clearsessions) (важно) | done | `core/settings.py:763-766` flush-expired-tokens-daily; `users/tasks.py:15` | 1.7 |
+| 01-Q2 | Approving a dealer through the admin form bypasses the service (важно) | done | `users/admin.py:257` approve_application instead of a direct edit | 1.2 |
+| 01-Q3 | Role is chosen at registration and is decorative: two sources of truth for rights (важно) | done | `users/serializers.py:44`: the role from the request is ignored, only an admin action changes it | 1.2 |
+| 02-S6 | Leads have no viewer by role: there is no broker role (важно) | done | `users/models.py:57` broker role; `leads/views.py` uses IsBroker | 1.2, 2.4 |
+| 04-S4 | VehicleImage/TrackingEvent photos: no EXIF cleaning, no limit, no safe names; tracking photos are public (важно) | done | `core/uploads.py:7-8,153` EXIF/uuid/limits; `vehicles/models.py:45`; `shipments/models.py:94` private storage | 1.10 |
+| 05-S3 | owner_name reveals the local part of the email in the public list and SSR (важно) | done | `local_listings/serializers.py:156-157` — owner_name via public_display_name | 1.9 |
+| 06-S5 | Counterparty's email in deals, chat, buyers list, notifications (важно) | done | `deals/serializers.py:17` — the counterparty only shows a public name; no email found in messaging | 1.9 |
+| 06-S9 | All is_staff see the dialogues of import lots; there is no broker role (важно) | done | `messaging/services.py:32-37` — import dialogues only for broker and admin | 1.2 |
+| 08-S2 | Logout does not revoke refresh (token/logout is not called) (важно) | done | `frontend/lib/auth-context.tsx:118-123` — logout calls /auth/token/logout/ | 1.4 |
+| 08-S3 | No CSRF infrastructure for cookie authentication (важно) | done | `frontend/api/client.ts:43-46` — X-CSRFToken on unsafe methods | 1.3 |
+| 08-S4 | Registration without email confirmation and without captcha (важно) | done | `frontend/app/register/page.tsx:9,67,172-173`; `users/views.py:257` — captcha and confirmation email | 1.6 |
+| 08-S5 | No UI for password reset/change and logout from all devices (важно) | done | `frontend/app/me/security/page.tsx:24,40`; `frontend/app/password-reset/page.tsx` — password change, logout from all devices | 1.7 |
+| 08-S6 | No UI for account deletion and data export (важно) | done | `frontend/app/me/data/page.tsx:36-122` — account deletion and data export | 1.8 |
+| 08-Q2 | apiFetch redirects to /login on any 401, including for a guest (важно) | done | `frontend/api/client.ts:98-112` — 401 does not redirect, the auth:expired event is sent | 1.4 |
+| 08-Q8 | No broker role and no broker cabinet with lead statuses (важно) | done | `frontend/app/me/MeDashboard.tsx:109-112`; `frontend/api/leads.ts:15-31` — broker cabinet /broker/leads | 2.4 |
+| 08-Q9 | No profile editing (name, phone), although the API exists (важно) | done | `frontend/app/me/profile/page.tsx:50` — name and phone editing via meApi.profile.update | 1.8 |
+| 09-S1 | JWT in localStorage (import frontend) (важно) | done | `frontend/api/client.ts:1-12` session only in httpOnly cookie, no tokens in JS | 1.4 |
+| 09-Q7 | An expired token kicks an anonymous user out of the calculator to /login (важно) | done | `frontend/api/client.ts:9` 401 does not redirect, throws ApiError and auth:expired | 1.4 |
+| 10-S1 | owner_name with part of the email gets into the SSR HTML and the catalogue (важно) | done | `local_listings/serializers.py:156-157` owner_name via `users/display.py` public_display_name, without email | 1.9 |
+| 10-S2 | Tokens in localStorage for all calls of the C2C package (важно) | done | `frontend/api/client.ts` cookie-only authentication, no tokens in localStorage | 1.4 |
+| 10-S3 | listing-buyers gives the seller the buyers' emails (важно) | done | `deals/serializers.py:16-23` the counterparty gives only id and display_name | 1.9 |
+| 11-S3 | The list of collected data in privacy does not match the models (важно) | done | `frontend/app/privacy/page.tsx:50–104` (lawyer reviews it) | 1.12 |
+| 11-S4 | Third-party recipients and cross-border transfer are not named (важно) | done | `frontend/app/privacy/page.tsx:100–109` | 1.12 |
+| 11-S5 | The cookie page fixes storing JWT in localStorage (важно) | done | `frontend/app/cookies/page.tsx:85-86` describes httpOnly access/refresh; JWT in localStorage is not described | 1.4 |
+| 11-S6 | No retention period for PII and no right to complain to the Ombudsman (важно) | done | `frontend/app/privacy/page.tsx:129`, `:150` | 1.12 |
+| 13-S2 | me/calculations, me/shipments, me/trusted-shops, dealers/application without 401/isolation tests (важно) | done | `tests/test_authz_matrix.py:700` | 1.11 |
+| 13-S3 | confirm/cancel/review of a deal by outsiders via the API not checked (важно) | done | `deals/tests.py:315–355` | 1.11 |
+| 13-S4 | mark-read of someone else's id, someone else's saved search, DELETE telegram/link without 401/403 tests (важно) | done | `tests/test_favorites_notifications_saved_searches.py:65`, `:138` | 1.11 |
+| 13-S7 | No tests for the requirements of §3 (cookie/CSRF, password reset, sign-in limit, etc.) (важно) | done | `tests/test_authz_matrix.py:513–700` | 1.11 |
+| 13-S8 | No tests for the size limit, content substitution, EXIF on photo upload (важно) | done | `local_listings/tests.py:597` | 1.10 |
+| 02-Q1 | No lead after the calculation, no broker notification and statuses (критично) | done | `leads/notify.py:46`, `leads/tasks.py:48` | 2.1 |
+| 04-S1 | listings/create is open to any logged-in user: publication on any lot without moderation (критично) | done | `listings/views.py:91` ListingCreateView permission IsBrokerOrAdmin | 2.8 |
+| 07-Q2 | No leads to the broker in Telegram: no model, role, chat_id (критично) | done | `leads/notify.py:46`, `leads/tasks.py:48` | 2.2 |
+| 09-Q1 | No lead after the calculation: no form, no endpoint, no model (критично) | done | `frontend/components/calculator/CalcBreakdown.tsx:4,126,142` LeadCta and LeadForm after the calculation | 2.1, 2.3 |
+| 09-Q2 | Lots from the B2B board open as 404 (the SSR of a lot is anonymous) (критично) | partial (closed by flag) | `frontend/app/listings/[id]/page.tsx:64` requireModule('lots'); LOTS_ENABLED=false in `core/settings.py:283` | 2.9 |
+| 02-S1 | The calculator's 500 response gives str(exc) to the client (важно) | done | `pricing/views.py:145-150` generic response, str(exc) only in the log | 2.6 |
+| 02-S2 | Anonymous /calculate/ writes a Calculation without its own throttle and cleanup (важно) | done | `pricing/views.py:138-139` scoped throttle; `pricing/tasks.py:35-51` purge; `core/settings.py:728` | 2.6 |
+| 02-Q2 | The pension contribution bracket is chosen by the auction price, not by the base (важно) | waiting for owner | rule in the DB (`pricing/calculator.py:429`, `:528`); the values are confirmed by the broker | 2.5 |
+| 02-Q3 | EV/PHEV excise is always 0: no battery_capacity_kwh (важно) | done | `pricing/serializers.py:68-72` mandatory capacity; `calculator.py:241` excise by kWh | 2.5 |
+| 02-Q4 | When tariff periods overlap, an old/random record wins, no validation (важно) | done | `pricing/calculator.py:465-470` priority by valid_from; `pricing/models.py:34-56` clean() checks overlaps | 2.5 |
+| 02-Q5 | The rate fallback takes the newest rate, not the previous one (важно) | done | `pricing/calculator.py:521-525` the rate not later than the calculation date | 2.5 |
+| 02-Q6 | Tariff selection is in the view, not in the service (CLAUDE.md §1) (важно) | done | `pricing/views.py:159` select_rates from `calculator.py` | 2.5 |
+| 02-Q7 | Customs value without delivery to the UA border (legally not checked) (важно) | waiting for owner | the pension base — a rule setting (`pricing/calculator.py:260–290`); confirmed by the broker | 2.5 |
+| 04-S2 | /api/v1/vehicles/ publicly returns the VIN of wholesale and container cars (важно) | done | `vehicles/views.py:14-29` visible_vehicles: only cars with a listing | 2.8 |
+| 04-S3 | Legacy /api/calculate/ is public, hardcoded rates, float, no is_estimate (важно) | partial (closed by flag) | `core/urls.py:50-57` under LEGACY_CARS_API_ENABLED `(core/settings.py:290`, default false); float and hardcoding in `cars/views.py:29-37` remain | 2.8 |
+| 04-Q1 | max_price=abc drops the public catalogue with 500 (важно) | done | `listings/views.py:18-20` filter via DRF; `listings/serializers.py:86` DecimalField | 2.8 |
+| 04-Q2 | No notifications about container status; the admin bypasses VALID_TRANSITIONS (важно) | partial (closed by flag) | `core/settings.py:286` SHIPMENTS_ENABLED=false; `shipments/admin.py:57-62` the admin changes status bypassing can_transition_to | 2.10 |
+| 04-Q3 | An expired urgent buyout stays at the top of the B2B board (важно) | partial (closed by flag) | `listings/views.py:110`; B2B is off | 2.9 |
+| 09-S2 | B2B on the client is checked by the self-selected role, not is_staff (важно) | done | `frontend/app/b2b/page.tsx:17` access by is_verified_dealer/is_admin_role, not by role | 1.2 |
+| 09-S3 | Copart/IAAI photos are proxied and go into og:image without attribution (#11) (важно) | partial (closed by flag) | `frontend/app/listings/[id]/page.tsx:64` lots give 404 when LOTS_ENABLED is off | 2.11 |
+| 09-C1 | Calculator reference data (auctions, ports, locations, fuel) is hardcoded in the frontend (важно) | done | `frontend/app/calculator/page.tsx:305` reference data is taken via pricingApi.options() | 2.6 |
+| 09-C2 | Labels «Пошлина 10%», «НДС 20%» are hardcoded in the frontend (важно) | done | `frontend/components/calculator/CalcBreakdown.tsx`: no rows «Пошлина 10%»/«НДС 20%» (grep) | 2.6 |
+| 09-C3 | The demo banner is controlled by the build flag NEXT_PUBLIC_DEMO_MODE, not by the data (важно) | done | `frontend/components/ui/DemoBanner.tsx:4` and `calculator/page.tsx:203` shown by data.is_demo | 2.6 |
+| 09-Q3 | «Порахувати вартість» substitutes the retail price as the auction price in USD (важно) | done | `frontend/components/listings/ListingDetail.tsx:139-145` the lot price is not passed to the calculator | 2.6 |
+| 09-Q4 | No battery capacity field: EV excise is always 0 (важно) | done | `frontend/app/calculator/page.tsx:92-94` battery capacity field with validation | 2.5 |
+| 09-Q5 | The breakdown has no delivery in UA, no broker services, no rate dates and tariffs (важно) | done | `pricing/calculator.py:261`, `:264` | 2.7 |
+| 09-Q6 | Calculator errors as raw JSON, a 422 is not turned into "not configured" (важно) | done | `frontend/app/calculator/page.tsx:192-194` describeCalcError and field highlighting instead of raw JSON | 2.6 |
+| 09-Q8 | The dealer application reads err.detail instead of err.data: 409/field errors are not visible (важно) | partial (closed by flag) | DEALERS_ENABLED=false in `core/settings.py:285`; the dealer application is not open | 2.9 |
+| 09-Q10 | B2B: 403/500 errors are shown as "no lots", no pagination and filters (важно) | partial (closed by flag) | B2B_ENABLED=false in `core/settings.py:284`; the B2B page is not served | 2.9 |
+| 13-S5 | No test for a VIN leak through /api/v1/vehicles/ (важно) | done | `vehicles/tests.py:204–223` | 2.8 |
+| 03-S1 | The Opendatabot key leaks into the JSON response and the DB cache through the httpx error text (критично) | done | `integrations/providers.py:245,432` mask_secrets(str(exc)) in the log; `views.py:191-196` errors are not cached | 1.1 |
+| 03-S2 | The raw registry response (raw, owners) is given to all logged-in users and stored indefinitely (важно) | partial (closed by flag) | `integrations/views.py:33` VinReportsFlagMixin 404 when VIN_REPORTS_ENABLED=false; raw was not checked when enabled | 3.2 |
+| 03-S3 | VIN/number without regex: the external API request URL can be changed (важно) | partial | VIN: `integrations/validators.py:5`; car number — no, the module is off | 3.2b |
+| 03-S5 | upload_lot_photos: no size limit, no type check, no EXIF removal (важно) | done | `integrations/management/commands/upload_lot_photos.py:17` sanitize via `core/uploads.py` | 1.10 |
+| 03-C1 | Placeholders in .env.example include real mode with a wrong key (важно) | done | .env.example:157-167 placeholders are empty, OPENDATABOT_MODE=off | 3.1 |
+| 03-Q1 | RegistryReport caches errors and demo responses forever (важно) | partial (closed by flag) | `integrations/views.py:191`: errors are not cached; the module is off | 3.2 |
+| 03-Q2 | A repeated import of a lot creates a second ad for the same Vehicle (важно) | partial (closed by flag) | `integrations/importer.py:35-48` update_or_create by VIN; import is frozen (LOTS_ENABLED) | 3.3 |
+| 03-Q3 | A non-numeric year/engine/mileage in a lot gives 500 (важно) | partial (closed by flag) | `integrations/providers.py:359`; import is frozen | 3.3 |
+| 03-Q4 | VinReportView mixes real Opendatabot data with a stub under demo:true (важно) | partial (closed by flag) | `integrations/views.py:33` flag; `views.py:78-99` the demo stub is written to VinReport | 3.2 |
+| 03-Q5 | autoretry_for does not catch httpx errors: retries do not work (важно) | partial | `integrations/tasks.py:87` done; lot import (`:43`) is frozen | 3.3 |
+| 03-Q6 | Apify without a token gives 400 "VIN required" instead of "not configured" (важно) | partial (closed by flag) | `integrations/providers.py:404`; import is frozen | 3.3 |
+| 06-S1 | With an empty LIQPAY_PRIVATE_KEY the callback can be forged, payment → completed (критично) | done | `payments/liqpay_client.py:104-106` — without LIQPAY_PRIVATE_KEY an exception is raised, forgeries do not pass | 4.1 |
+| 06-S2 | Checkout: amount and someone else's listing_id come from the client, a 0.01 payment changes status (#24) (критично) | done | `payments/serializers.py:10-17`; `payments/views.py:70-78` — amount and listing are taken on the server | 4.1 |
+| 10-Q1 | Editing an ad erases the seller's phone (критично) | done | `frontend/components/local/LocalListingForm.tsx:294,298-299` the phone is not sent on editing; only changed fields are sent | 4.2 |
+| 05-S4 | Moderation bypass: editing an expired ad + RENEW makes it active at once (важно) | done | `local_listings/views.py:532-558` — editing an expired/hidden ad goes to re-moderation | 4.3 |
+| 05-S5 | Hard deletion of an ad cascades to deals, reviews and reports (важно) | done | `deals/models.py:22` PROTECT; `reports/models.py:28` PROTECT — deals and reports are not deleted by cascade | 4.3 |
+| 05-S6 | Showing the phone is not logged, mass collection of numbers cannot be detected (важно) | done | `local_listings/views.py:606` — contact log: record_contact_view, order of checks | 4.5 |
+| 05-S7 | Favorites reveal non-public (pending/hidden) ads (важно) | done | `favorites/serializers.py:15-22` — is_local_visible, hidden ones are not given | 4.4 |
+| 05-Q1 | A saved search loses ads approved after the task started (важно) | done | `saved_searches/tasks.py:64-71` — since by published_at (moderated_at or created_at) | 4.4 |
+| 05-Q2 | A malformed saved-search filter JSON breaks the whole mailing task (важно) | done | `saved_searches/serializers.py:12-30` — normalize_saved_filters validates the filter JSON | 4.4 |
+| 05-Q3 | The price filter and sort compare different currencies (важно) | done | `local_listings/filters.py:91-96` — price_uah in one currency for both the filter and the sort | 4.4 |
+| 05-Q4 | price_min=abc gives 500 (ValidationError is not caught) (важно) | done | `local_listings/filters.py:106` — an invalid price gives ValidationError (400), not 500 | 4.4 |
+| 05-Q5 | Promo can be paid for a pending/hidden/sold ad (важно) | done | `local_listings/views.py:768-771` — promo only for ACTIVE | 4.3 |
+| 05-Q6 | Renewal of an expired ad is only paid, there is no free one (question to the owner) (важно) | done | `local_listings/serializers.py:249-262` — free renewals exist (free_renewals_limit) | 4.3 |
+| 05-Q7 | The owner cannot return a hidden ad to the catalogue (важно) | done | `local_listings/views.py:468`, 557-558 — the owner returns hidden to active | 4.3 |
+| 05-Q8 | Favorites: an invalid listing_id gives 500, no CHECK "exactly one FK" (важно) | done | `favorites/views.py:30-36` — 400 on garbage; `favorites/migrations/0002_favorite_one_target_check.py` | 4.4 |
+| 05-Q9 | No notifications about reports, new pending ads and hiding by report (важно) | done | `reports/views.py:33`, `local_listings/tests_moderation_notify.py` | 4.5 |
+| 05-Q10 | The frontend determines the owner by owner_name, the API does not return is_owner (важно) | done | `frontend/app/local/[id]/LocalListingDetail.tsx:68-78`; `local_listings/serializers.py:208` — is_owner from the API | 4.2 |
+| 06-S3 | The callback does not check amount/currency against Payment (важно) | done | `payments/views.py:30-35` — _callback_matches checks action, currency, amount | 4.1 |
+| 06-S4 | The sandbox status counts as a payment in live mode (важно) | done | `payments/liqpay_client.py:120` — sandbox counts only with LIQPAY_SANDBOX (comment) | 4.1 |
+| 06-S6 | No anti-spam limit on replies in an existing dialogue (важно) | done | `messaging/views.py:120,128-133` — ScopedRateThrottle on replies in the dialogue | 4.7 |
+| 06-S7 | result_url/server_url are set by the client: open redirect, callback diversion (важно) | done | `payments/serializers.py:10-12`; `payments/views.py:46` — result_url/server_url are built by the server | 4.1 |
+| 06-S8 | The callback without a row lock: repeated application of the effect, reversed does not roll back (важно) | done | `payments/views.py:166` — select_for_update on the payment in the callback | 4.1 |
+| 06-Q1 | ANTISPAM_MODE=hard: starting a dialogue fails with 500 (важно) | done | `messaging/services.py:192-193`; `messaging/views.py:177-178` — ContactsInTextError is handled, not 500 | 4.7 |
+| 06-Q2 | confirm_deal without a lock: two deals on one ad can be confirmed (важно) | done | `deals/services.py:122-131` — lock on the listing and check of an already confirmed deal | 4.6 |
+| 06-Q3 | propose_deal does not check the ad's status (sold/hidden/expired) (важно) | done | `deals/services.py:81-86` — only ACTIVE or moderated HIDDEN | 4.6 |
+| 06-Q4 | A deal cannot be proposed again after cancellation (важно) | done | `deals/services.py:97`; `deals/models.py:53-56` — a cancelled deal does not block a new one | 4.6 |
+| 06-Q5 | Notification errors are swallowed by except Exception: pass (важно) | done | `deals/services.py:14-17` — no except Exception: pass in deals and messaging | 4.7 |
+| 06-Q6 | N+1 and loading of all messages in the dialogue list without pagination (важно) | done | `messaging/views.py:81-103` — pagination and subquery for the dialogue list | 4.7 |
+| 10-Q2 | The owner is determined by a match of owner_name (важно) | done | `frontend/app/local/[id]/LocalListingDetail.tsx:70-78` owner by the API is_owner, not by owner_name | 4.2 |
+| 10-Q3 | Any saving of an active ad sends it to moderation (важно) | done | `frontend/components/local/LocalListingForm.tsx:297-299` diffPayload: without changes moderation is not started | 4.2 |
+| 10-Q4 | Errors of description, contact_phone, detail, 429 are not shown in the form (важно) | done | `frontend/components/local/LocalListingForm.tsx:53-58` mapping of 429 and field errors to the form | 4.2 |
+| 10-Q5 | An error of photo upload after creation is lost behind the success screen (важно) | done | `frontend/components/local/LocalListingForm.tsx:314-316` the photo upload error is shown to the user | 4.2 |
+| 10-Q6 | ReportButton reads err.detail instead of err.data: the reasons for refusal are not visible (важно) | done | `frontend/components/reports/ReportButton.tsx:56-58` the reason is taken from err.data via firstDataMessage | 4.2 |
+| 10-Q8 | The owner does not see their own pending/hidden ad; a sold one gives 404 (важно) | done | `frontend/app/me/local-listings/page.tsx:283`; publicly only active and sold | 4.3 |
+| 13-S6 | Tests fix the checkout amount from the client (#24) (важно) | done | `payments/tests_liqpay_security.py:94–273` | 4.1 |
+| 07-S1 | Any Listing is published at once to the official channel without moderation (критично) | partial (closed by flag) | `telegram_bot/signals.py:10-14` — gate module_enabled('lots'); no moderation check | 5.2 |
+| 05-Q11 | C2C ads are not published to the Telegram channel (важно) | open | `telegram_bot/tasks.py:79–110`: there is no publication of ads to the channel | 5.3 |
+| 07-S2 | Wholesale lots go into the public channel when the B2B channel is empty (важно) | partial (closed by flag) | `telegram_bot/tasks.py:61–64`; lots are off | 5.2 |
+| 07-S3 | make/model without html.escape in HTML messages: 500 and markup substitution (важно) | done | `telegram_bot/formatting.py:15-29` — values are escaped via get_text (`texts.py` not re-read) | 5.1 |
+| 07-Q1 | An occupied telegram_id: IntegrityError, webhook 500 and repeats of the update (важно) | done | `telegram_bot/handlers.py:155`, 162-171 — occupancy check and savepoint instead of IntegrityError | 5.1 |
+| 07-Q3 | C2C ads are not published to the channel (важно) | open | `telegram_bot/signals.py:7-21` — C2C (LocalListing) is not published to the channel, as 05-Q11 | 5.3 |
+| 07-Q4 | No message_id of the post: it cannot be deleted or updated, duplicates cannot be prevented (важно) | open | `telegram_bot/tasks.py:79–110` does not save `message_id` | 5.2 |
+| 07-Q5 | .delay() in post_save without on_commit; in eager mode sleep(3) inside the request (важно) | partial | `telegram_bot/signals.py:21` — on_commit is there; `telegram_bot/tasks.py:108` time.sleep(3) remains | 5.2 |
+| 07-Q6 | The webhook is synchronous, without update_id deduplication; an exception gives 500 and repeats (важно) | done | `telegram_bot/views.py:122-139` — update_id deduplication via cache.add, 200 on error | 5.1 |
+| 08-Q4 | The mobile header has no hamburger menu, navigation is hidden (важно) | done | `frontend/components/layout/Header.tsx:48,100` — mobile menu MobileNav | 6.1 |
+| 08-Q5 | Messages are not adaptive: the dialogue list has a fixed width (важно) | done | `frontend/app/me/messages/page.tsx:216` — the dialogue list is w-full on mobile | 6.1 |
+| 08-Q6 | API errors in the cabinet are disguised as an empty state (важно) | done | 9 files `frontend/app/me/*/page.tsx` — ErrorState instead of the empty state | 6.2 |
+| 08-Q7 | Optimistic changes on error, create/delete without try/catch (важно) | done | error handling on all pages of `frontend/app/me/` | 6.2 |
+| 10-Q7 | Empty and error states of C2C are silent or render null (важно) | done | `ErrorState` and `EmptyState` in `frontend/app/me/`, `frontend/app/local/[id]/edit` | 6.2 |
+| 11-Q1 | The sitemap takes only the first page of each list (важно) | done | `frontend/app/sitemap.ts:19-38` fetchAll goes through page=N up to the limit | 6.3 |
+| 11-Q2 | The lot URLs in the sitemap do not match the canonical (важно) | done | `frontend/app/sitemap.ts:74` and `frontend/app/listings/[id]/page.tsx:69` both via listingSlug | 6.3 |
+| 11-Q3 | Double suffix «\ (важно) | done | `frontend/app/layout.tsx:31`, `frontend/lib/seo.ts:19` | 6.3 |
+| 11-Q4 | robots does not close /me, /b2b, /local/new; they have no noindex (важно) | done | `frontend/app/robots.ts:17-22` disallow /me, /b2b, /local/new; noindex on the pages was not checked | 6.3 |
+| 12-S2 | No HTTPS: nginx only on :80, Django redirects to a non-existent https (критично) | done | `nginx/templates/server-https.conf.template:3` | 7.1 |
+| 01-S9 | No CSP; HSTS in nginx is commented out (важно) | done | `nginx/templates/security-headers.conf.template:8-9` HSTS and CSP; CSP_VALUE in `docker-entrypoint.d/15-afy-nginx-setup.sh:72-81` | 7.1 |
+| 01-S10 | DEBUG=true in production disables SECURE_* and enables the known SECRET_KEY (важно) | done | `core/settings.py:17-18` DEBUG defaults to false; `docker-compose.yml:281,312` DEBUG=false | 7.2 |
+| 01-C1 | S3 is configured with settings removed in Django 5.1, media will not go to S3 (важно) | done | `core/settings.py:177` STORAGES instead of the removed settings | 7.2 |
+| 12-S3 | Next pages have no HSTS, CSP and other security headers (важно) | done | `nginx/docker-entrypoint.d/15-afy-nginx-setup.sh:72–81`, `frontend/e2e/security-headers.spec.ts` | 7.1 |
+| 12-S4 | .dockerignore lets .claude, pgdata, dump.sql into the image (важно) | done | .dockerignore:5,23,25 excludes .claude/, pgdata/, dump.sql | 7.3 |
+| 12-S5 | All containers run as root (важно) | done | Dockerfile.backend:47 USER app; Dockerfile.frontend:44 USER node | 7.3 |
+| 12-S6 | No Postgres backups at all (важно) | done | `docker-compose.yml:81-84` backup service with nightly pg_dump | 7.4 |
+| 12-S8 | Access logs with a query string (PII) and without rotation, no LOGGING (важно) | done | `nginx/templates/default.conf.template:69–71` | 7.2 |
+| 12-S9 | Throttling is bypassed by spoofing X-Forwarded-For (no NUM_PROXIES) (важно) | done | `nginx/docker-entrypoint.d/15-afy-nginx-setup.sh:92–115` | 1.5 |
+| 12-S13 | No error monitoring (Sentry or similar) and alerts (важно) | done | `core/monitoring.py:150` (the key is connected by the owner) | 7.6 |
+| 12-C1 | Some env variables read by the code are not described in .env*.example (важно) | done | `core/tests_env_templates.py:176` | 7.7 |
+| 12-C2 | NEXT_PUBLIC_DEMO_MODE is not passed into the Docker build of the frontend (важно) | done | `core/tests_env_templates.py:206-208` test: NEXT_PUBLIC_DEMO_MODE is nowhere | 2.6, 7.7 |
+| 12-Q1 | deploy.sh does not load .env, no git pull, backup, rollback (важно) | done | `deploy.sh:21,247` reads .env, git pull --ff-only, --rollback | 7.5 |
+| 12-Q2 | The deploy job is red on every push to main (важно) | done | `.github/workflows/ci-cd.yml:495`; main is green | 7.5 |
+| 12-Q4 | Incomplete healthchecks, no /healthz (важно) | done | `docker-compose.yml:138,171,377` healthcheck on services, /healthz in `docker/entrypoint.sh:10` | 7.3 |
+| 12-Q11 | DEPLOY_NOTES.md is outdated (SQLite, dumpdata) (важно) | done | `DEPLOY_NOTES.md`: no mentions of SQLite or dumpdata (grep) | 7.5 |
 
-### 2. Аудит безопасности (`SECURITY_AUDIT_2026-10-25.md`)
+### 2. Security audit (`SECURITY_AUDIT_2026-10-25.md`)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| A1 | extend_schema отделён от класса (функции между ними нет) | сделано | `pricing/views.py:80` декоратор, :136 class CalculateView, между ними def нет | 3.4 |
-| A2 | smtp без хоста не «Налаштовано» в real | сделано | `integrations/email.py:79-88,101-104` _smtp_ok проверяет EMAIL_HOST | 3.4 |
-| A3 | backoff/повторы почты | сделано | `core/settings.py:617-619` backoff 60, max 900, retries 6 | 3.4 |
-| A4 | курс НБУ ловит сетевые ошибки | сделано | `pricing/tasks.py:11,17` NBU_RETRYABLE включает RETRYABLE_EXCEPTIONS | 3.4 |
-| A5 | заглушка From / noreply@localhost | сделано | .env.docker.example:129 пусто; `integrations/email.py:69-77` _from_ok отсекает localhost/example | 3.4 |
-| A6 | ссылки сброса в demo/логах | сделано | `integrations/email.py:123-131` тело маскируется, в лог тема; `integrations/checks.py:28-34` E002 Error при DEBUG=False | 3.4 |
-| A7 | кнопки НБУ/тест-письмо без отдельного права | сделано | `integrations/admin.py:88-91` _check_status_perm: superuser и право на страницу | 3.4 |
-| A8 | 201 без email_sent | сделано | `users/views.py:262-267` body['email_sent'] в ответе 201 | 3.4 |
-| A9 | skipped без record_error | сделано | `integrations/email.py:141-145` record_error и logger.warning | 3.4 |
-| A10 | пустой NBU_API_URL | сделано | `core/settings.py:626-627` os.environ.get(...) or default | 3.4 |
-| A11 | давность курса только по USD/UAH | сделано | `pricing/calculator.py:679-683` oldest по USD/UAH и USD/EUR | 3.4 |
-| A12 | «оновлено» по полученным, без транзакции | сделано | `pricing/nbu.py:66-67` transaction.atomic и список changed | 3.4 |
-| A13 | логика курса во views | сделано | `pricing/calculator.py:673` exchange_rate_info; `views.py:247` только вызывает | 3.4 |
-| A14 | слабый _redact | сделано | `integrations/email.py:53-55` scrub(mask_secrets(text)) | 3.4 |
-| A15 | нет assertNotIn и тестов на A2/A4 | сделано | `integrations/tests_email.py:285`, `pricing/tests_rates_provider.py:236` assertNotIn; мутацию не гонял | 3.4 |
-| B1 | продление/правка expired обходит модерацию | сделано | `local_listings/serializers.py:533-536` правка → PENDING; `services.py:190` EXPIRED в REMODERATED_STATUSES | 4.3 |
-| B2 | фото в active без модерации | сделано | `local_listings/views.py:524,564,576` send_back_to_moderation на добавление, удаление, is_primary | 4.3 |
-| B3 | скрытые объявления в избранном | сделано | `favorites/views.py:78-81` проверка видимости до get_or_create, иначе 404 | 4.4 |
-| B4 | listing_id мусор → 500 | сделано | `favorites/views.py:31-36` сериализатор, 400; :80 404 для отсутствующего | 4.4 |
-| B5 | filters не валидируются, падает рассылка | сделано | `saved_searches/serializers.py:12-31,48-52` схема и лимит; `saved_searches/tasks.py:33` try на поиск | 4.4 |
-| B6 | price_min=abc → 500 | сделано | `local_listings/serializers.py:617` DecimalField, валидация до фильтра (`filters.py:109`) | 2.17 |
-| B7 | алерт по created_at, а не по публикации | сделано | `saved_searches/tasks.py:70-71` published_at=Coalesce(moderated_at, created_at) | 4.4 |
-| B8 | жалобы без троттлинга/IsEmailVerified/max_length | сделано | `reports/views.py:16-18` IsEmailVerified и scope reports; `reports/serializers.py:31-33` длина comment | 4.13 |
-| B9 | reported_user от клиента, чужое pending | сделано | `reports/serializers.py:21,41` нарушитель из объявления; выбор только ACTIVE | 4.13 |
-| B10 | promote без проверки статуса | сделано | `local_listings/views.py:771` не ACTIVE или expired → 400 | 4.3 |
-| B11 | pending → sold/hidden выводит из очереди | сделано | `local_listings/serializers.py:485-490` из pending разрешён только hidden; sold не из pending | 4.3 |
-| B12 | списки без пагинации/лимита | сделано | `favorites/views.py:69-72` пагинация; `saved_searches/views.py:17-18` пагинация; `serializers.py:52` лимит | 4.4 |
-| B13 | seller публично в каталоге лотов | частично (закрыто флагом) | `listings/serializers.py:18`; лоты выключены | 3.3 |
-| B14 | флаг C2C_ENABLED отсутствовал | сделано | `core/c2c.py` и `core/settings.py` ссылаются на C2C_ENABLED; `core/tests_c2c_flag.py` есть | 6.7 |
-| B15 | тесты на B1–B6 | сделано | `local_listings/tests_moderation_notify.py:107`, `tests/test_favorites_notifications_saved_searches.py` | 4.3 |
-| C1 | next < 16.4.3 (RCE) | сделано | `frontend/package.json:23` next 16.4.6, :41 eslint-config-next 16.5.1; lock и пересборку образа не смотрел | 1.16 |
-| C2 | токен бота в истории git | сделано | файл не в git; токен перевыпущен владельцем | владелец |
-| C3 | Pillow 12.2.0 | сделано | `requirements.txt:6` Pillow==13.0.0 | 1.16 |
-| C4 | PyJWT 2.13.0 | сделано | `requirements.txt:8` PyJWT==2.15.1 | 1.16 |
-| C5 | Django/DRF устарели; нет audit в CI | сделано | `requirements.txt:2-3` Django 6.0.11, DRF 3.18.3; `.github/workflows/ci-cd.yml:175-185` pip-audit и npm audit | 1.16 |
-| C6 | dump.sql, pgdata и др. в образ | сделано | .dockerignore:5,17-18,23,25,27,36 исключены .claude, .env.*, pgdata, dump.sql, private_media, .coverage | 7.3 |
-| C7 | нет CSP, frame-ancestors; HTTPS закомментирован | сделано | `nginx/docker-entrypoint.d/15-afy-nginx-setup.sh:72–81` | 7.1 |
-| C8 | root в образах, dev-deps в runtime | сделано | Dockerfile.backend:47 USER app; Dockerfile.frontend:36-44 standalone и USER node | 7.3 |
-| C9 | Redis без пароля | сделано | `docker-compose.yml:156-158` redis-server --requirepass ${REDIS_PASSWORD} обязательный | 7.3 |
-| C10 | /admin открыт в интернет | сделано | `nginx/docker-entrypoint.d/15-afy-nginx-setup.sh:179-181` allow по списку и deny all; `locations.conf.template:79-83` limit_req на /admin | 7.1 |
-| C11 | нет permissions, actions не по SHA, нет fingerprint | сделано | `.github/workflows/ci-cd.yml:11-12` permissions contents read; actions по SHA; :533 fingerprint | 7.5 |
-| C12 | мёртвый Dockerfile в корне | сделано | корневого Dockerfile нет (Glob нашёл только docker/backup/Dockerfile) | 7.3 |
-| C13 | слабый дефолтный пароль БД | сделано | .env.docker.example:23 POSTGRES_PASSWORD пустой | 7.3 |
-| D1 | смена пароля отзывает сессии (admin, changepassword) | сделано | `users/models.py:106-146` set_password→revoke_all_sessions on save; `admin.py:195-199`; `tests_hardening.py:75-88` | 1.17 |
-| D2 | регистр email при входе/регистрации | сделано | `users/models.py:44` iexact, :100 UniqueConstraint(Lower('email')), `serializers.py:59` lower(), `views.py:249` iexact | 1.17 |
-| D3 | validate_password без user (similarity) | сделано | `users/serializers.py:65-70` CustomUser(email=…) передан в validate_password | 1.17 |
-| D4 | лимит писем сброса/«уже есть аккаунт» только по IP | сделано | `users/throttles.py:4,22` HMAC адреса; `views.py:260` и :356 consume_email_slot | 1.17 |
-| D5 | _TESTING по 'test' in argv | сделано | `core/settings.py:21-29` argv[1:2]==['test'] | 1.17 |
-| D6 | staff правит is_superuser/groups и т.п. | сделано | `users/admin.py:140-144` PRIVILEGE_FIELDS readonly для не-superuser | 1.17 |
-| D7 | телефон при регистрации без валидатора | сделано | `users/serializers.py:56` phone validators=[UA_PHONE_VALIDATOR] в RegisterSerializer | 1.17 |
-| D8 | гонка двух pending-заявок дилера | сделано | `users/models.py:252-253` UniqueConstraint condition pending; `services.py:53-54` IntegrityError→duplicate | 1.17 |
-| D9 | предохранитель не ловит connect_ex/sendto | сделано | `core/test_runner.py:69-81` guarded_connect_ex и guarded_sendto | 1.17 |
-| E1 | демо-курс при каждом старте | сделано | `pricing/management/commands/seed_rates.py:138` демо только при force/demo/пустой ExchangeRate | 1.18 |
-| E2 | get_or_create-сиды воскрешают удалённые ставки | сделано | `pricing/management/commands/seed_rates.py:78,84-88` _should_seed пустая таблица + exists по ключу; `seed_auction_fees.py:61-62` | 1.18 |
-| E3 | брокер помечает чужие сообщения прочитанными | сделано | `messaging/services.py:118-128` incoming_q; :159-167 mark_as_read | 4.7 |
-| E4 | список диалогов без пагинации, N+1, DoS | сделано | `messaging/views.py:97-115` Subquery, пагинация; :153 порции MESSAGES_PAGE_SIZE | 4.7 |
-| E5 | ответ в закрытый диалог и удалённому получателю | сделано | `messaging/services.py:146–155`, `notifications/services.py:64` | 4.7 |
-| E6 | двойной клик «Написати» → 500 | сделано | `messaging/services.py:103-115` IntegrityError → существующий диалог | 4.7 |
-| E7 | mark-read {"id":"abc"} → 500 | сделано | `notifications/views.py:25` IntegerField(min_value=1), :44 is_valid | 4.7 |
-| E8 | наблюдатель видит VIN/фото чужих авто | сделано | `shipments/serializers.py:31-39` явный fields; `views.py:16-28` _visible_to(watchers) | 2.10 |
-| E9 | перекрывающиеся тиры аукциона проходят clean() | сделано | `pricing/models.py:59-71` tiers_overlap; :129-141 clean() ValidationError | 2.17 |
-| E10 | calculation_date без ограничения (будущие тарифы) | сделано | `pricing/serializers.py:55–59` | 2.17 |
-| E11 | короткие строки открыто в task_ledger | сделано | `task_ledger/sanitize.py:17-19` SAFE_ARG_NAMES; :60-66 _arg маскирует вне allowlist | 2.17 |
-| E12 | нет тестов доступа к импортным диалогам | висит | недостающий тест записан в ROADMAP | 10.32 |
-| F1 | пустой LIQPAY_PRIVATE_KEY → подделка callback | сделано | `payments/liqpay_client.py:106` LiqPayNotConfigured; `payments/views.py:145,153` 503 | 1.15 |
-| F2 | сумма/листинг от клиента, чужой Listing | сделано | `payments/views.py:70` seller=request.user, :74-78 цена сервера; `payments/services.py:74` seller_id check | 1.15 |
-| F3 | callback без atomic, переход из COMPLETED | сделано | `payments/views.py:164-166` atomic+select_for_update; :180 COMPLETED терминален | 1.15 |
-| F4 | не сверяются amount/currency/action | сделано | `payments/views.py:31-35` проверка; :214 warning, FAILED | 1.15 |
-| F5 | server_url/result_url от клиента | сделано | `payments/services.py:20-25` build_liqpay_urls из SITE_URL; `views.py:46` клиентские игнорируются | 1.15 |
-| F6 | LIQPAY_SANDBOX по умолчанию true | сделано | `core/settings.py:486-488` default 'false'; ветки ImproperlyConfigured при not DEBUG не проверены | 1.15 |
-| F7 | несколько CONFIRMED сделок на одно объявление | сделано | `deals/services.py:124-131` select_for_update, SOLD/CONFIRMED → ValueError | 4.6 |
-| F8 | vin/plate в URL Opendatabot без quote, raw/owners наружу | частично (закрыто флагом) | `integrations/providers.py:233–235`; `VIN_REPORTS_ENABLED=false` | 3.2b |
-| F9 | привязка Telegram → IntegrityError → 500 | сделано | `telegram_bot/handlers.py:140-171` atomic, select_for_update, except IntegrityError | 5.5 |
-| F10 | сетевые ошибки Telegram не повторяются | сделано | `integrations/tasks.py:43` autoretry_for OSError/ConnectionError; :97 сетевой сбой через ResilientTask | 5.5 |
-| F11 | retry глотается, time.sleep держит воркер | частично | `telegram_bot/tasks.py:98-99` Retry пробрасывается; :108 time.sleep(_CHANNEL_THROTTLE_SECONDS) висит | 5.2 |
-| F12 | сравнение подписи и секрета через != | сделано | `payments/liqpay_client.py:108` compare_digest; `telegram_bot/views.py:105` compare_digest | 1.15, 5.5 |
-| F13 | cancel/confirm сделки без блокировки | сделано | `deals/services.py:124,156,174` select_for_update в confirm/cancel | 4.6 |
-| F14 | нет тестов на пустой ключ, чужой listing, mismatch, откат из COMPLETED | сделано | `payments/tests_liqpay_security.py:94–273` | 1.15 |
+| A1 | extend_schema is separated from the class (no function between them) | done | `pricing/views.py:80` decorator, :136 class CalculateView, no def between them | 3.4 |
+| A2 | smtp without a host is not «Налаштовано» in real mode | done | `integrations/email.py:79-88,101-104` _smtp_ok checks EMAIL_HOST | 3.4 |
+| A3 | email backoff/retries | done | `core/settings.py:617-619` backoff 60, max 900, retries 6 | 3.4 |
+| A4 | NBU rate catches network errors | done | `pricing/tasks.py:11,17` NBU_RETRYABLE includes RETRYABLE_EXCEPTIONS | 3.4 |
+| A5 | stub From / noreply@localhost | done | .env.docker.example:129 empty; `integrations/email.py:69-77` _from_ok rejects localhost/example | 3.4 |
+| A6 | reset links in demo/logs | done | `integrations/email.py:123-131` body is masked, subject goes to the log; `integrations/checks.py:28-34` E002 Error when DEBUG=False | 3.4 |
+| A7 | NBU buttons/test letter without a separate right | done | `integrations/admin.py:88-91` _check_status_perm: superuser and the right to the page | 3.4 |
+| A8 | 201 without email_sent | done | `users/views.py:262-267` body['email_sent'] in the 201 response | 3.4 |
+| A9 | skipped without record_error | done | `integrations/email.py:141-145` record_error and logger.warning | 3.4 |
+| A10 | empty NBU_API_URL | done | `core/settings.py:626-627` os.environ.get(...) or default | 3.4 |
+| A11 | rate staleness only by USD/UAH | done | `pricing/calculator.py:679-683` oldest by USD/UAH and USD/EUR | 3.4 |
+| A12 | «оновлено» by received rates, without a transaction | done | `pricing/nbu.py:66-67` transaction.atomic and the list of changed rows | 3.4 |
+| A13 | rate logic in views | done | `pricing/calculator.py:673` exchange_rate_info; `views.py:247` only calls it | 3.4 |
+| A14 | weak _redact | done | `integrations/email.py:53-55` scrub(mask_secrets(text)) | 3.4 |
+| A15 | no assertNotIn and no tests for A2/A4 | done | `integrations/tests_email.py:285`, `pricing/tests_rates_provider.py:236` assertNotIn; the mutation was not run | 3.4 |
+| B1 | renewal/editing of an expired ad bypasses moderation | done | `local_listings/serializers.py:533-536` edit → PENDING; `services.py:190` EXPIRED in REMODERATED_STATUSES | 4.3 |
+| B2 | photos in active without moderation | done | `local_listings/views.py:524,564,576` send_back_to_moderation on add, delete, is_primary | 4.3 |
+| B3 | hidden ads in favorites | done | `favorites/views.py:78-81` visibility check before get_or_create, otherwise 404 | 4.4 |
+| B4 | listing_id garbage → 500 | done | `favorites/views.py:31-36` serializer, 400; :80 404 for a missing one | 4.4 |
+| B5 | filters not validated, mailing fails | done | `saved_searches/serializers.py:12-31,48-52` schema and limit; `saved_searches/tasks.py:33` try per search | 4.4 |
+| B6 | price_min=abc → 500 | done | `local_listings/serializers.py:617` DecimalField, validation before the filter (`filters.py:109`) | 2.17 |
+| B7 | alert by created_at, not by publication | done | `saved_searches/tasks.py:70-71` published_at=Coalesce(moderated_at, created_at) | 4.4 |
+| B8 | reports without throttling/IsEmailVerified/max_length | done | `reports/views.py:16-18` IsEmailVerified and scope reports; `reports/serializers.py:31-33` comment length | 4.13 |
+| B9 | reported_user from the client, someone else's pending | done | `reports/serializers.py:21,41` the violator comes from the ad; only ACTIVE is chosen | 4.13 |
+| B10 | promote without a status check | done | `local_listings/views.py:771` not ACTIVE or expired → 400 | 4.3 |
+| B11 | pending → sold/hidden removes from the queue | done | `local_listings/serializers.py:485-490` from pending only hidden is allowed; sold is not allowed from pending | 4.3 |
+| B12 | lists without pagination/limit | done | `favorites/views.py:69-72` pagination; `saved_searches/views.py:17-18` pagination; `serializers.py:52` limit | 4.4 |
+| B13 | seller publicly in the lot catalogue | partial (closed by flag) | `listings/serializers.py:18`; lots are off | 3.3 |
+| B14 | C2C_ENABLED flag was missing | done | `core/c2c.py` and `core/settings.py` refer to C2C_ENABLED; `core/tests_c2c_flag.py` exists | 6.7 |
+| B15 | tests for B1–B6 | done | `local_listings/tests_moderation_notify.py:107`, `tests/test_favorites_notifications_saved_searches.py` | 4.3 |
+| C1 | next < 16.4.3 (RCE) | done | `frontend/package.json:23` next 16.4.6, :41 eslint-config-next 16.5.1; the lock file and image rebuild were not checked | 1.16 |
+| C2 | bot token in git history | done | file not in git; token reissued by the owner | owner |
+| C3 | Pillow 12.2.0 | done | `requirements.txt:6` Pillow==13.0.0 | 1.16 |
+| C4 | PyJWT 2.13.0 | done | `requirements.txt:8` PyJWT==2.15.1 | 1.16 |
+| C5 | Django/DRF outdated; no audit in CI | done | `requirements.txt:2-3` Django 6.0.11, DRF 3.18.3; `.github/workflows/ci-cd.yml:175-185` pip-audit and npm audit | 1.16 |
+| C6 | dump.sql, pgdata, etc. in the image | done | .dockerignore:5,17-18,23,25,27,36 excludes .claude, .env.*, pgdata, dump.sql, private_media, .coverage | 7.3 |
+| C7 | no CSP, frame-ancestors; HTTPS commented out | done | `nginx/docker-entrypoint.d/15-afy-nginx-setup.sh:72–81` | 7.1 |
+| C8 | root in images, dev-deps in runtime | done | Dockerfile.backend:47 USER app; Dockerfile.frontend:36-44 standalone and USER node | 7.3 |
+| C9 | Redis without a password | done | `docker-compose.yml:156-158` redis-server --requirepass ${REDIS_PASSWORD} mandatory | 7.3 |
+| C10 | /admin open to the internet | done | `nginx/docker-entrypoint.d/15-afy-nginx-setup.sh:179-181` allow by list and deny all; `locations.conf.template:79-83` limit_req on /admin | 7.1 |
+| C11 | no permissions, actions not pinned by SHA, no fingerprint | done | `.github/workflows/ci-cd.yml:11-12` permissions contents read; actions by SHA; :533 fingerprint | 7.5 |
+| C12 | dead Dockerfile in the root | done | no root Dockerfile (Glob found only docker/backup/Dockerfile) | 7.3 |
+| C13 | weak default DB password | done | .env.docker.example:23 POSTGRES_PASSWORD is empty | 7.3 |
+| D1 | password change revokes sessions (admin, changepassword) | done | `users/models.py:106-146` set_password → revoke_all_sessions on save; `admin.py:195-199`; `tests_hardening.py:75-88` | 1.17 |
+| D2 | email case at sign-in/registration | done | `users/models.py:44` iexact, :100 UniqueConstraint(Lower('email')), `serializers.py:59` lower(), `views.py:249` iexact | 1.17 |
+| D3 | validate_password without user (similarity) | done | `users/serializers.py:65-70` CustomUser(email=…) passed to validate_password | 1.17 |
+| D4 | reset letters limit / "account already exists" only by IP | done | `users/throttles.py:4,22` HMAC of the address; `views.py:260` and :356 consume_email_slot | 1.17 |
+| D5 | _TESTING by 'test' in argv | done | `core/settings.py:21-29` argv[1:2]==['test'] | 1.17 |
+| D6 | staff edits is_superuser/groups etc. | done | `users/admin.py:140-144` PRIVILEGE_FIELDS readonly for non-superuser | 1.17 |
+| D7 | phone at registration without validator | done | `users/serializers.py:56` phone validators=[UA_PHONE_VALIDATOR] in RegisterSerializer | 1.17 |
+| D8 | race of two pending dealer applications | done | `users/models.py:252-253` UniqueConstraint condition pending; `services.py:53-54` IntegrityError→duplicate | 1.17 |
+| D9 | safeguard does not catch connect_ex/sendto | done | `core/test_runner.py:69-81` guarded_connect_ex and guarded_sendto | 1.17 |
+| E1 | demo rate at every start | done | `pricing/management/commands/seed_rates.py:138` demo only with force/demo/empty ExchangeRate | 1.18 |
+| E2 | get_or_create seeds resurrect deleted rates | done | `seed_rates.py:78,84-88` _should_seed: empty table + exists by key; `seed_auction_fees.py:61-62` | 1.18 |
+| E3 | broker marks others' messages as read | done | `messaging/services.py:118-128` incoming_q; :159-167 mark_as_read | 4.7 |
+| E4 | dialogue list without pagination, N+1, DoS | done | `messaging/views.py:97-115` Subquery, pagination; :153 portions MESSAGES_PAGE_SIZE | 4.7 |
+| E5 | reply to a closed dialogue and to a deleted recipient | done | `messaging/services.py:146–155`, `notifications/services.py:64` | 4.7 |
+| E6 | double click «Написати» → 500 | done | `messaging/services.py:103-115` IntegrityError → existing dialogue | 4.7 |
+| E7 | mark-read {"id":"abc"} → 500 | done | `notifications/views.py:25` IntegerField(min_value=1), :44 is_valid | 4.7 |
+| E8 | watcher sees VIN/photos of someone else's cars | done | `shipments/serializers.py:31-39` explicit fields; `views.py:16-28` _visible_to(watchers) | 2.10 |
+| E9 | overlapping auction tiers pass clean() | done | `pricing/models.py:59-71` tiers_overlap; :129-141 clean() ValidationError | 2.17 |
+| E10 | calculation_date without a limit (future tariffs) | done | `pricing/serializers.py:55–59` | 2.17 |
+| E11 | short strings stored openly in task_ledger | done | `task_ledger/sanitize.py:17-19` SAFE_ARG_NAMES; :60-66 _arg masks everything outside the allowlist | 2.17 |
+| E12 | no tests for access to import dialogues | open | the missing test is recorded in ROADMAP | 10.32 |
+| F1 | empty LIQPAY_PRIVATE_KEY → callback forgery | done | `payments/liqpay_client.py:106` LiqPayNotConfigured; `payments/views.py:145,153` 503 | 1.15 |
+| F2 | amount/listing from the client, someone else's Listing | done | `payments/views.py:70` seller=request.user, :74-78 server price; `payments/services.py:74` seller_id check | 1.15 |
+| F3 | callback without atomic, transition from COMPLETED | done | `payments/views.py:164-166` atomic+select_for_update; :180 COMPLETED is terminal | 1.15 |
+| F4 | amount/currency/action not compared | done | `payments/views.py:31-35` check; :214 warning, FAILED | 1.15 |
+| F5 | server_url/result_url from the client | done | `payments/services.py:20-25` build_liqpay_urls from SITE_URL; `views.py:46` client values are ignored | 1.15 |
+| F6 | LIQPAY_SANDBOX defaults to true | done | `core/settings.py:486-488` default 'false'; ImproperlyConfigured branches for not DEBUG were not checked | 1.15 |
+| F7 | several CONFIRMED deals on one ad | done | `deals/services.py:124-131` select_for_update, SOLD/CONFIRMED → ValueError | 4.6 |
+| F8 | vin/plate in the Opendatabot URL without quote, raw/owners outward | partial (closed by flag) | `integrations/providers.py:233–235`; `VIN_REPORTS_ENABLED=false` | 3.2b |
+| F9 | Telegram linking → IntegrityError → 500 | done | `telegram_bot/handlers.py:140-171` atomic, select_for_update, except IntegrityError | 5.5 |
+| F10 | Telegram network errors are not retried | done | `integrations/tasks.py:43` autoretry_for OSError/ConnectionError; :97 network failure via ResilientTask | 5.5 |
+| F11 | retry swallowed, time.sleep holds the worker | partial | `telegram_bot/tasks.py:98-99` Retry is re-raised; :108 time.sleep(_CHANNEL_THROTTLE_SECONDS) remains | 5.2 |
+| F12 | comparison of signature and secret via != | done | `payments/liqpay_client.py:108` compare_digest; `telegram_bot/views.py:105` compare_digest | 1.15, 5.5 |
+| F13 | cancel/confirm of deals without a lock | done | `deals/services.py:124,156,174` select_for_update in confirm/cancel | 4.6 |
+| F14 | no tests for empty key, someone else's listing, mismatch, rollback from COMPLETED | done | `payments/tests_liqpay_security.py:94–273` | 1.15 |
 
-### 3. Обзор проекта (`41_REVIEW_2026-11-11.md`, 30 задач этапа 10)
+### 3. Project review (`41_REVIEW_2026-11-11.md`, 30 tasks of stage 10)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| 10.1 | Полный итог в USD | сделано | `pricing/calculator.py:265-315` total_usd_full с акцизом/ПДВ; `landings/services.py:168`; `frontend/components/calculator/CalcBreakdown.tsx:111,117` «РАЗОМ»; `frontend/components/landing/LandingCalc.tsx:66`; `frontend/app/prigon/[slug]/page.tsx:109` (в ROADMAP строка :88, сдвиг) | 10.1 |
-| 10.2 | Каталог /ua без скелетона в HTML | сделано | `frontend/app/ua/loading.tsx` отсутствует (путь не существует); `ssr.spec.ts` не запускал | 10.2 |
-| 10.3 | Фото с публичного адреса | сделано | `frontend/lib/server-api.ts:26` publicMedia(); использование: `frontend/app/listings/[id]/page.tsx:25`, `frontend/lib/landings.ts:34` | 10.3 |
-| 10.4 | Слияние ветки и боевой путь | сделано | PR #38 слит 2026-11-17 | 10.4 |
-| 10.5 | Минимум до запуска | сделано | `docs/LAUNCH_CHECKLIST.md:12` «Мінімум до запуску», :847 «Після запуску» | 10.5 |
-| 10.6 | Алерты о заявках | сделано | `leads/tasks.py:329`, коммит `1f33b05` | 10.6 |
-| 10.7 | Тупики перед заявкой | сделано | `frontend/components/ui/FallbackContact.tsx` существует; текст «Спробувати ще раз» в файле не сверял | 10.7 |
-| 10.8 | Доверие | сделано | `site_settings/migrations/0004_trust_fields.py`; `frontend/app/about/page.tsx`; `LeadSuccess.tsx` | 10.8 |
-| 10.9 | Ссылки на лендинги | сделано | `frontend/components/landing/PopularModels.tsx`, `SimilarModels.tsx`; hasLandings в `frontend/lib/landings.ts`, используется `frontend/app/layout.tsx:49` | 10.9 |
-| 10.10 | Лендинги без тонкого контента | сделано | `landings/models.py:132` min_text_chars; `landings/services.py:188-194` проверка порога | 10.10 |
-| 10.11 | Учёт комиссии | ждёт владельца | полей комиссии нет: `leads/models.py`, `deals/models.py` | 10.11 |
-| 10.12 | Форма заявки в два шага | сделано | `frontend/components/leads/LeadForm.tsx`, коммит `024caac` | 10.12 |
-| 10.13 | Дубли заявок | сделано | `leads/views.py:55-60` Idempotency-Key; `leads/migrations/0012_lead_idempotency_duplicates.py`; `core/settings.py:837` LEAD_DUPLICATE_WINDOW_MINUTES | 10.13 |
-| 10.14 | Второй шанс | ждёт владельца | нет ссылки на расчёт и текста согласия | 10.14 |
-| 10.15 | События воронки | сделано | `metrics/migrations/0003_funnel_event_keys.py:16` lead_form_start, lead_submit_error | 10.15 |
-| 10.16 | Устойчивость API | сделано | `core/throttles.py:45`, коммит `05020b2` | 10.16 |
-| 10.17 | Удобство калькулятора | сделано | `pricing/migrations/0012_place_names_uk.py`; `frontend/lib/format.ts` (formatUsd/formatUah по ROADMAP); e2e не запускал | 10.17 |
-| 10.18 | Шапка и мобильные мелочи | сделано | `frontend/lib/plural.ts`, `frontend/lib/labels.ts` существуют | 10.18 |
-| 10.19 | Запасной получатель | сделано | `leads/migrations/0013_lead_backup_chat_id.py`; `leads/tests_backup_recipient.py` | 10.19 |
-| 10.20 | Обязательные оповещения | частично | `core/launch.py:140` BACKUP_HEARTBEAT_URL; `docker/backup/backup.sh:199-200` пинг только при успехе; `docs/RUNBOOK.md:43` redis-cli исправлен; алерт TLS нет | 10.20 |
-| 10.21 | Уборка | сделано | файлов «nginx;C» и kompas.html в корне нет (Glob) | 10.21 |
-| 10.22 | Сохранённые поиски | сделано | `saved_searches/tasks.py:32-41` try/except на каждую запись, SoftTimeLimitExceeded отдельно | 10.22 |
-| 10.23 | Телефон в объявлении | сделано | `local_listings/serializers.py:267` effective_contact_phone/verified_phone; `telegram_bot/handlers.py:47-60` /unlink; `handlers.py:166-168` сброс verified_phone | 10.23 |
-| 10.24 | Каталог на мобильном | сделано | коммит `b723837` | 10.24 |
-| 10.25 | Подача объявления | сделано | коммит `8e6024a` | 10.25 |
-| 10.26 | Ворота C2C | частично | готовы 4.3a, 4.4, 4.6; остались `local_listings/views.py:483`, `users/oidc_views.py:139` | 10.26 |
-| 10.27 | Очистка по сроку | ждёт владельца | чистятся только анонимные расчёты (`pricing/tasks.py:49`); сроки — владелец | 10.27 |
-| 10.28 | Axe на публичных страницах | сделано | `frontend/e2e/a11y.spec.ts`, коммит `d9cce8c` | 10.28 |
-| 10.29 | Советы и место под VIN | сделано | `site_settings/migrations/0005_listing_check_tips.py`; `frontend/components/calculator/PartnerVinLink.tsx:27` место под VIN-проверку | 10.29 |
-| 10.30 | Ревью безопасности | сделано | коммит `57787ef` | 10.30 |
+| 10.1 | Full total in USD | done | `pricing/calculator.py:265-315` total_usd_full with excise/VAT; `landings/services.py:168`; `frontend/components/calculator/CalcBreakdown.tsx:111,117` «РАЗОМ»; `frontend/components/landing/LandingCalc.tsx:66`; `frontend/app/prigon/[slug]/page.tsx:109` (in ROADMAP the row is at :88, shifted) | 10.1 |
+| 10.2 | /ua catalogue without a skeleton in HTML | done | `frontend/app/ua/loading.tsx` is absent (the path does not exist); `ssr.spec.ts` was not run | 10.2 |
+| 10.3 | Photos from the public address | done | `frontend/lib/server-api.ts:26` publicMedia(); used in `frontend/app/listings/[id]/page.tsx:25`, `frontend/lib/landings.ts:34` | 10.3 |
+| 10.4 | Merge of the branch and the production path | done | PR #38 merged 2026-11-17 | 10.4 |
+| 10.5 | Minimum before launch | done | `docs/LAUNCH_CHECKLIST.md:12` «Мінімум до запуску», :847 «Після запуску» | 10.5 |
+| 10.6 | Alerts about leads | done | `leads/tasks.py:329`, commit `1f33b05` | 10.6 |
+| 10.7 | Dead ends before the lead | done | `frontend/components/ui/FallbackContact.tsx` exists; the text «Спробувати ще раз» in the file was not checked | 10.7 |
+| 10.8 | Trust | done | `site_settings/migrations/0004_trust_fields.py`; `frontend/app/about/page.tsx`; `LeadSuccess.tsx` | 10.8 |
+| 10.9 | Links to landings | done | `frontend/components/landing/PopularModels.tsx`, `SimilarModels.tsx`; hasLandings in `frontend/lib/landings.ts`, used by `frontend/app/layout.tsx:49` | 10.9 |
+| 10.10 | Landings without thin content | done | `landings/models.py:132` min_text_chars; `landings/services.py:188-194` threshold check | 10.10 |
+| 10.11 | Accounting of the commission | waiting for owner | there are no commission fields: `leads/models.py`, `deals/models.py` | 10.11 |
+| 10.12 | Lead form in two steps | done | `frontend/components/leads/LeadForm.tsx`, commit `024caac` | 10.12 |
+| 10.13 | Duplicate leads | done | `leads/views.py:55-60` Idempotency-Key; `leads/migrations/0012_lead_idempotency_duplicates.py`; `core/settings.py:837` LEAD_DUPLICATE_WINDOW_MINUTES | 10.13 |
+| 10.14 | Second chance | waiting for owner | no link to the calculation and no consent text | 10.14 |
+| 10.15 | Funnel events | done | `metrics/migrations/0003_funnel_event_keys.py:16` lead_form_start, lead_submit_error | 10.15 |
+| 10.16 | API resilience | done | `core/throttles.py:45`, commit `05020b2` | 10.16 |
+| 10.17 | Calculator convenience | done | `pricing/migrations/0012_place_names_uk.py`; `frontend/lib/format.ts` (formatUsd/formatUah per ROADMAP); e2e not run | 10.17 |
+| 10.18 | Header and mobile details | done | `frontend/lib/plural.ts`, `frontend/lib/labels.ts` exist | 10.18 |
+| 10.19 | Backup recipient | done | `leads/migrations/0013_lead_backup_chat_id.py`; `leads/tests_backup_recipient.py` | 10.19 |
+| 10.20 | Mandatory alerts | partial | `core/launch.py:140` BACKUP_HEARTBEAT_URL; `docker/backup/backup.sh:199-200` ping only on success; `docs/RUNBOOK.md:43` redis-cli fixed; TLS alert — none | 10.20 |
+| 10.21 | Cleanup | done | files "nginx;C" and kompas.html in the root do not exist (Glob) | 10.21 |
+| 10.22 | Saved searches | done | `saved_searches/tasks.py:32-41` try/except per record, SoftTimeLimitExceeded separately | 10.22 |
+| 10.23 | Phone in the ad | done | `local_listings/serializers.py:267` effective_contact_phone/verified_phone; `telegram_bot/handlers.py:47-60` /unlink; `handlers.py:166-168` reset of verified_phone | 10.23 |
+| 10.24 | Catalogue on mobile | done | commit `b723837` | 10.24 |
+| 10.25 | Ad submission | done | commit `8e6024a` | 10.25 |
+| 10.26 | C2C gate | partial | ready: 4.3a, 4.4, 4.6; remaining `local_listings/views.py:483`, `users/oidc_views.py:139` | 10.26 |
+| 10.27 | Cleanup by term | waiting for owner | only anonymous calculations are cleaned (`pricing/tasks.py:49`); the terms are the owner's | 10.27 |
+| 10.28 | Axe on public pages | done | `frontend/e2e/a11y.spec.ts`, commit `d9cce8c` | 10.28 |
+| 10.29 | Tips and a place for VIN | done | `site_settings/migrations/0005_listing_check_tips.py`; `frontend/components/calculator/PartnerVinLink.tsx:27` place for the VIN check | 10.29 |
+| 10.30 | Security review | done | commit `57787ef` | 10.30 |
 
-### 4. Ревью проекта (`REVIEW_2026-11-16.md`)
+### 4. Project review (`REVIEW_2026-11-16.md`)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| 1 | expires→expire_seconds в CELERY_BEAT_SCHEDULE | сделано | `core/settings.py:703-725` только expire_seconds; `core/tests_celery_config.py:7-18` | — |
-| 2 | кэш тарифов сброс через on_commit | сделано | `pricing/cache.py:141-150` _delete_on_commit через transaction.on_commit | — |
-| 3 | callback не переводит COMPLETED в FAILED | сделано | `payments/views.py:178-180` COMPLETED конечный, не-REVERSED игнорится | — |
-| 4 | удалённые объявление/тариф до callback: лог, без applied_at | сделано | `payments/services.py:91` logger.error; :172,:188 applied_at не ставится | — |
-| 5 | ExchangeRate.rate > 0 | сделано | `pricing/models.py:382` CheckConstraint rate__gt=0 | — |
-| 6 | устаревший курс: пробросить exchange_rate_info | сделано | `pricing/calculator.py:673-691`; `landings/services.py:167` пробрасывает; блокировки нет, только флаг | — |
-| 7 | engine_cc=0 для ДВС | сделано | `pricing/serializers.py:64-66` engine_cc<1 для не-EV (EV_FUEL_TYPES `calculator.py:418`); `tests_review_1116.py:68` | — |
-| 8 | сетевые ошибки в telegram задаче пробрасываются | сделано | `telegram_bot/tasks.py:89-90` и 100-101 raise | — |
-| 9 | telegram signal .delay без on_commit | сделано | `telegram_bot/signals.py:21` transaction.on_commit | — |
-| 10 | лимиты времени и max-tasks-per-child | сделано | `core/settings.py:699-700`; `docker-compose.yml:277` --max-tasks-per-child | — |
-| 11 | saved_searches дубли при acks_late | сделано | `saved_searches/tasks.py:94-133` атомарно на поиск, select_for_update:96, курсор:127 | — |
-| 12 | expire_listings перезаписывает продлённое | сделано | `local_listings/tasks.py:85-89` условный update по status и expires_at | — |
-| 13 | previous_tag до up_stack | сделано | `deploy.sh:443-445` запись previous_tag после smoke | — |
-| 14 | ua ?page без нормализации, canonical /ua для page>1 | отклонено или устарело | решение 6.3a: `frontend/app/ua/page.tsx:31–35` | — |
-| а | тема алерта диска «ростуть невдалі завдання» | сделано | отдельная тема `DISK_ALERT_SUBJECT` в `core/tasks.py` | — |
-| б | пауза алерта до проверки каналов | сделано | `core/tasks.py:162-169` проверка канала до cache.add | — |
-| в | publicMedia как пластырь | отклонено или устарело | принятое решение 10.3: `frontend/lib/server-api.ts:26` | — |
-| г | заглушка LocalListingCard не сбрасывается | сделано | `frontend/components/local/LocalListingCard.tsx:25-26` заглушка привязана к адресу, сбрасывается при смене src | — |
-| д | .deploy продублирован в lib-image-tag.sh | сделано | `scripts/lib-image-tag.sh:18` | — |
-| е | тег из .deploy при чужом COMPOSE_CMD | сделано | `scripts/lib-image-tag.sh:18` условие с -z COMPOSE_CMD | — |
-| ж | ssr.spec.ts тест без 404 | сделано | `frontend/e2e/ssr.spec.ts:91-95` page.route с status 404 | — |
-| з | S3_REGION без проверки формата | висит | `core/storage_settings.py:43` region = env.get('S3_REGION') без валидации | 10.31 |
-| и | used/total в алерте не учитывает резерв ext4 | сделано | `core/tasks.py:158` | — |
-| j | 403 vs 404 раскрывает чужие объявления | висит | `local_listings/views.py:265-267` и :451-452 BLOCKED отдаёт 403 любому; чужие в :757-758 и :847 дают 404 | 10.31 |
-| м | id в /local/[id] без проверки | сделано | `frontend/app/local/[id]/page.tsx:25` regex ^/d{1,10}$ | — |
-| н | useRequireAuth теряет query | сделано | `frontend/lib/use-require-auth.ts:20` next включает window.location.search | — |
-| о | HeartButton без отмены эффекта | сделано | `frontend/components/favorites/HeartButton.tsx:28-36` флаг cancelled и cleanup | — |
-| п | миниатюры галереи без onError | сделано | `frontend/app/local/[id]/LocalListingDetail.tsx:146,167` onError → markFailed | — |
-| р | калькулятор не сбрасывает результат при правке полей | отклонено или устарело | результат на отдельном экране: `frontend/app/calculator/page.tsx:181`, `:283` | — |
-| с | calculate_landed_cost мутирует входной снимок | висит | `pricing/calculator.py:283-284` rates.pension_fund_rate и rates.meta присваиваются | 10.31 |
-| т | порядок округления пошлины/НДС | ждёт владельца | порядок округления сверяется по инвойсам брокера | 9.52 |
-| у | курсы USD→UAH и USD→EUR с разных дат | частично | `pricing/calculator.py:105-106` даты добавлены в снимок; eur_to_uah (:245) считается без сверки дат | 10.31 |
-| ф | перекрытия акциза/пенсионных брекетов не ловит clean() | сделано | `pricing/models.py:32` базовый clean по overlap_key_fields; используют excise (:412) и pension (:430) | — |
-| х | date.today() вместо timezone.localdate() | висит | `pricing/fee_tables.py:100`; `pricing/management/commands/fetch_nbu_rates.py:37`; `integrations/providers.py:60` | 10.31 |
-| ц | валидация PromotionTariff | висит | `local_listings/models.py:97-118` нет clean(), только MinValueValidator на price | 10.31, 9.16 |
-| ч | нет дедупликации pending-платежей | висит | `payments/views.py:94` создаётся новый PENDING без проверки существующих | 10.31 |
-| ш | нет flock от параллельных деплоев | сделано | `deploy.sh:73-76` flock -n 9 и die | — |
-| щ | collectstatic --clear даёт окно 404 | висит | `docker/entrypoint.sh:45` collectstatic --noinput --clear | 10.31 |
-| ы | CELERY_TASK_IGNORE_RESULT | висит | `core/settings.py`: поиска по IGNORE_RESULT нет (ignore_result только у отдельных задач, `metrics/tasks.py:17`) | 10.31 |
-| э | алерт на длину очереди при maxmemory 128mb | висит | core/: поиск maxmemory/llen/queue_len без результатов | 9.34 |
-| ю | сброс SENDING без проверки возраста | сделано | `leads/services.py:426` SENDING_STALE=5 мин, :442 фильтр journal_sending_at__lt | — |
+| 1 | expires→expire_seconds in CELERY_BEAT_SCHEDULE | done | `core/settings.py:703-725` only expire_seconds; `core/tests_celery_config.py:7-18` | — |
+| 2 | tariff cache reset via on_commit | done | `pricing/cache.py:141-150` _delete_on_commit via transaction.on_commit | — |
+| 3 | callback does not move COMPLETED to FAILED | done | `payments/views.py:178-180` COMPLETED is final, non-REVERSED is ignored | — |
+| 4 | deleted ad/tariff before the callback: log, no applied_at | done | `payments/services.py:91` logger.error; :172,:188 applied_at is not set | — |
+| 5 | ExchangeRate.rate > 0 | done | `pricing/models.py:382` CheckConstraint rate__gt=0 | — |
+| 6 | outdated rate: pass exchange_rate_info | done | `pricing/calculator.py:673-691`; `landings/services.py:167` passes it on; no block, only a flag | — |
+| 7 | engine_cc=0 for ICE | done | `pricing/serializers.py:64-66` engine_cc<1 for non-EV (EV_FUEL_TYPES `calculator.py:418`); `tests_review_1116.py:68` | — |
+| 8 | network errors in the telegram task are re-raised | done | `telegram_bot/tasks.py:89-90` and 100-101 raise | — |
+| 9 | telegram signal .delay without on_commit | done | `telegram_bot/signals.py:21` transaction.on_commit | — |
+| 10 | time limits and max-tasks-per-child | done | `core/settings.py:699-700`; `docker-compose.yml:277` --max-tasks-per-child | — |
+| 11 | saved_searches duplicates with acks_late | done | `saved_searches/tasks.py:94-133` atomic per search, select_for_update:96, cursor:127 | — |
+| 12 | expire_listings overwrites a renewed ad | done | `local_listings/tasks.py:85-89` conditional update by status and expires_at | — |
+| 13 | previous_tag before up_stack | done | `deploy.sh:443-445` previous_tag is written after smoke | — |
+| 14 | ua ?page without normalisation, canonical /ua for page>1 | rejected or outdated | decision 6.3a: `frontend/app/ua/page.tsx:31–35` | — |
+| а | disk alert subject «ростуть невдалі завдання» | done | separate subject `DISK_ALERT_SUBJECT` in `core/tasks.py` | — |
+| б | alert pause before the channels are checked | done | `core/tasks.py:162-169` channel check before cache.add | — |
+| в | publicMedia as a stopgap | rejected or outdated | accepted decision 10.3: `frontend/lib/server-api.ts:26` | — |
+| г | LocalListingCard placeholder is not reset | done | `frontend/components/local/LocalListingCard.tsx:25-26` placeholder is tied to the address, reset when src changes | — |
+| д | .deploy duplicated in lib-image-tag.sh | done | `scripts/lib-image-tag.sh:18` | — |
+| е | tag from .deploy with a foreign COMPOSE_CMD | done | `scripts/lib-image-tag.sh:18` condition with -z COMPOSE_CMD | — |
+| ж | ssr.spec.ts test without a 404 | done | `frontend/e2e/ssr.spec.ts:91-95` page.route with status 404 | — |
+| з | S3_REGION without format check | open | `core/storage_settings.py:43` region = env.get('S3_REGION') without validation | 10.31 |
+| и | used/total in the alert does not account for the ext4 reserve | done | `core/tasks.py:158` | — |
+| j | 403 vs 404 reveals others' ads | open | `local_listings/views.py:265-267` and :451-452 BLOCKED gives 403 to anyone; others' ads at :757-758 and :847 give 404 | 10.31 |
+| м | id in /local/[id] without a check | done | `frontend/app/local/[id]/page.tsx:25` regex ^/d{1,10}$ | — |
+| н | useRequireAuth loses the query | done | `frontend/lib/use-require-auth.ts:20` next includes window.location.search | — |
+| о | HeartButton without effect cancellation | done | `frontend/components/favorites/HeartButton.tsx:28-36` cancelled flag and cleanup | — |
+| п | gallery thumbnails without onError | done | `frontend/app/local/[id]/LocalListingDetail.tsx:146,167` onError → markFailed | — |
+| р | calculator does not reset the result when fields are edited | rejected or outdated | the result is on a separate screen: `frontend/app/calculator/page.tsx:181`, `:283` | — |
+| с | calculate_landed_cost mutates the input snapshot | open | `pricing/calculator.py:283-284` rates.pension_fund_rate and rates.meta are assigned | 10.31 |
+| т | rounding order of duty/VAT | waiting for owner | the rounding order is checked against the broker's invoices | 9.52 |
+| у | USD→UAH and USD→EUR rates from different dates | partial | `pricing/calculator.py:105-106` dates added to the snapshot; eur_to_uah (:245) is computed without a date check | 10.31 |
+| ф | overlaps of excise/pension brackets not caught by clean() | done | `pricing/models.py:32` base clean by overlap_key_fields; used by excise (:412) and pension (:430) | — |
+| х | date.today() instead of timezone.localdate() | open | `pricing/fee_tables.py:100`; `pricing/management/commands/fetch_nbu_rates.py:37`; `integrations/providers.py:60` | 10.31 |
+| ц | validation of PromotionTariff | open | `local_listings/models.py:97-118` no clean(), only MinValueValidator on price | 10.31, 9.16 |
+| ч | no deduplication of pending payments | open | `payments/views.py:94` a new PENDING is created without checking existing ones | 10.31 |
+| ш | no flock against parallel deploys | done | `deploy.sh:73-76` flock -n 9 and die | — |
+| щ | collectstatic --clear gives a 404 window | open | `docker/entrypoint.sh:45` collectstatic --noinput --clear | 10.31 |
+| ы | CELERY_TASK_IGNORE_RESULT | open | `core/settings.py`: no search for IGNORE_RESULT (ignore_result only on individual tasks, `metrics/tasks.py:17`) | 10.31 |
+| э | queue-length alert with maxmemory 128mb | open | core/: search for maxmemory/llen/queue_len gave no results | 9.34 |
+| ю | reset of SENDING without an age check | done | `leads/services.py:426` SENDING_STALE=5 min, :442 filter journal_sending_at__lt | — |
 
-### 5. Аудит фронтенда (`FRONTEND_MODERN_WEB_2026-11.md`)
+### 5. Frontend audit (`FRONTEND_MODERN_WEB_2026-11.md`)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| 1 | Модалка на div role=dialog, не <dialog> | висит | `frontend/components/ui/Modal.tsx:82-83` role/aria-modal, :35-73 свой focus-trap и Esc | 10.33 |
-| 2 | priority у next/image в деталях | висит | `frontend/app/local/[id]/LocalListingDetail.tsx:144` и `components/listings/ListingDetail.tsx:43` — priority остался; в карточках eager+fetchPriority сделано | 10.33 |
-| 3 | toLocaleString без локали, нет общего форматера | частично | `frontend/lib/format.ts:13-23` formatNumber добавлен, CalcBreakdown использует его; голый toLocaleString() в `LocalListingDetail.tsx:91`, `LocalListingCard.tsx:34`, `me/local-listings/page.tsx:308` | 10.33 |
-| 4 | sellers: дата без timeZone | висит | `frontend/app/sellers/[id]/page.tsx:135` toLocaleDateString('uk-UA') без timeZone | 10.33 |
-| 5 | даты в клиентских компонентах без общего formatDate | висит | `me/calculations/page.tsx:47`, `me/leads/page.tsx:57`, `me/local-listings/page.tsx:315,353`, `me/saved-searches/page.tsx:122`, `components/leads/BrokerLeadCard.tsx:13`, `BrokerLeadList.tsx:16`; `format.ts` без formatDate | 10.33 |
-| 6 | /86400000 для дней до срока | висит | `frontend/app/me/local-listings/page.tsx:36` Math.ceil(... / 86400000) | 10.33 |
-| 7 | register: autocomplete полей | частично | `frontend/app/register/page.tsx:116-120` given-name, tel+inputMode, new-password сделаны; email:117 autoComplete='email', не 'username' | 10.33 |
-| 8 | login/password-reset: email autocomplete | висит | `frontend/app/login/page.tsx:73` autoComplete="email"; `app/password-reset/page.tsx:50` то же | 10.33 |
-| 9 | dealers/apply и телефон в объявлении без autocomplete | висит | `frontend/app/dealers/apply/page.tsx:99-135` без autoComplete; `components/local/LocalListingForm.tsx` без autocomplete | 10.33 |
-| 10 | Enter без проверки IME | висит | `frontend/app/me/messages/page.tsx:185` нет isComposing/keyCode 229; `components/listings/ListingFilters.tsx:61` onKeyDown без проверки | 10.33 |
-| 11 | type=number для сумм/пробега | висит | `app/calculator/page.tsx:208-235`; `components/local/LocalListingFilters.tsx:188-268`; `LocalListingForm.tsx:436-478`; `ListingFilters.tsx:46` | 10.33 |
-| 12 | :user-invalid для невалидных полей | висит | :user-invalid нигде нет; noValidate остался `app/me/profile/page.tsx:76`, `app/calculator/page.tsx:204` | 10.33 |
-| 13 | MobileNav: закрытие только Esc и маршрутом | висит | `components/layout/MobileNav.tsx:55-57` keydown Escape на document; popover-атрибутов нет | 10.33 |
-| 14 | CookieBanner role=dialog без фокуса | висит | `components/ui/CookieBanner.tsx:85` role="dialog" | 10.33 |
-| 15 | focus:outline-none поверх :focus-visible | частично | сделано: `app/page.tsx` focus:* убраны, HeartButton на focus-visible; ВИСИТ: `app/dealers/apply/page.tsx:99-135`, `app/register/page.tsx:128,177`, `components/listings/ListingCard.tsx:24`, `ListingDetail.tsx:28,64,116,121` | 10.33 |
-| 16 | reduced-motion, transition-all, spinner | частично | сделано: `app/page.tsx` motion-safe, `LeadCta.tsx:10` matchMedia; ВИСИТ: `components/ui/Spinner.tsx:5` animate-spin без motion-safe; `components/shadcn/skeleton.tsx:7` animate-pulse; `app/me/messages/page.tsx:154` smooth без проверки; `ListingCard.tsx:25` transition-all | 10.33 |
-| 17 | color-scheme | сделано | `frontend/app/globals.css:9` color-scheme: light, :43 color-scheme: dark; тёмная тема уже есть (:48) | — |
-| 18 | content-visibility на длинных каталогах | висит | content-visibility во frontend нигде не найден | 10.33 |
+| 1 | Modal on a div role=dialog, not <dialog> | open | `frontend/components/ui/Modal.tsx:82-83` role/aria-modal, :35-73 own focus trap and Esc | 10.33 |
+| 2 | priority on next/image in the details | open | `frontend/app/local/[id]/LocalListingDetail.tsx:144` and `components/listings/ListingDetail.tsx:43` — priority remains; in the cards eager+fetchPriority is done | 10.33 |
+| 3 | toLocaleString without a locale, no shared formatter | partial | `frontend/lib/format.ts:13-23` formatNumber added, CalcBreakdown uses it; bare toLocaleString() in `LocalListingDetail.tsx:91`, `LocalListingCard.tsx:34`, `me/local-listings/page.tsx:308` | 10.33 |
+| 4 | sellers: date without timeZone | open | `frontend/app/sellers/[id]/page.tsx:135` toLocaleDateString('uk-UA') without timeZone | 10.33 |
+| 5 | dates in client components without a shared formatDate | open | `me/calculations/page.tsx:47`, `me/leads/page.tsx:57`, `me/local-listings/page.tsx:315,353`, `me/saved-searches/page.tsx:122`, `components/leads/BrokerLeadCard.tsx:13`, `BrokerLeadList.tsx:16`; `format.ts` has no formatDate | 10.33 |
+| 6 | /86400000 for days until the deadline | open | `frontend/app/me/local-listings/page.tsx:36` Math.ceil(... / 86400000) | 10.33 |
+| 7 | register: autocomplete of fields | partial | `frontend/app/register/page.tsx:116-120` given-name, tel+inputMode, new-password done; email:117 autoComplete='email', not 'username' | 10.33 |
+| 8 | login/password-reset: email autocomplete | open | `frontend/app/login/page.tsx:73` autoComplete="email"; `app/password-reset/page.tsx:50` the same | 10.33 |
+| 9 | dealers/apply and the phone in the ad without autocomplete | open | `frontend/app/dealers/apply/page.tsx:99-135` without autoComplete; `components/local/LocalListingForm.tsx` without autocomplete | 10.33 |
+| 10 | Enter without an IME check | open | `frontend/app/me/messages/page.tsx:185` no isComposing/keyCode 229; `components/listings/ListingFilters.tsx:61` onKeyDown without a check | 10.33 |
+| 11 | type=number for sums/mileage | open | `app/calculator/page.tsx:208-235`; `components/local/LocalListingFilters.tsx:188-268`; `LocalListingForm.tsx:436-478`; `ListingFilters.tsx:46` | 10.33 |
+| 12 | :user-invalid for invalid fields | open | :user-invalid is nowhere; noValidate remains in `app/me/profile/page.tsx:76`, `app/calculator/page.tsx:204` | 10.33 |
+| 13 | MobileNav: closes only by Esc and by route | open | `components/layout/MobileNav.tsx:55-57` keydown Escape on document; no popover attributes | 10.33 |
+| 14 | CookieBanner role=dialog without focus | open | `components/ui/CookieBanner.tsx:85` role="dialog" | 10.33 |
+| 15 | focus:outline-none over :focus-visible | partial | done: `app/page.tsx` focus:* removed, HeartButton on focus-visible; OPEN: `app/dealers/apply/page.tsx:99-135`, `app/register/page.tsx:128,177`, `components/listings/ListingCard.tsx:24`, `ListingDetail.tsx:28,64,116,121` | 10.33 |
+| 16 | reduced-motion, transition-all, spinner | partial | done: `app/page.tsx` motion-safe, `LeadCta.tsx:10` matchMedia; OPEN: `components/ui/Spinner.tsx:5` animate-spin without motion-safe; `components/shadcn/skeleton.tsx:7` animate-pulse; `app/me/messages/page.tsx:154` smooth without a check; `ListingCard.tsx:25` transition-all | 10.33 |
+| 17 | color-scheme | done | `frontend/app/globals.css:9` color-scheme: light, :43 color-scheme: dark; a dark theme already exists (:48) | — |
+| 18 | content-visibility on long catalogues | open | content-visibility is not found anywhere in the frontend | 10.33 |
 
-### 6. Найденные баги (`BUGS_FOUND.md`)
+### 6. Bugs found (`BUGS_FOUND.md`)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| B1 | telegram_bot/models.py:12 | висит | token = models.UUIDField(default=uuid.uuid4) — хранится открытым текстом, хэша нет | 10.32 |
-| B2 | telegram_bot/models.py:53 unlink не сбрасывает verified_phone | сделано | `telegram_bot/models.py:55` | — |
-| B3 | telegram_bot/phone_verify.py:58 нет проверки is_banned/удаления | висит | `telegram_bot/phone_verify.py:58` | 10.32 |
-| B4 | pricing/views.py FORM_DEFAULTS member_type=broker | ждёт владельца | сетки обновлены (2.18, 9.51), тариф брокера аукциона даёт брокер; `pricing/views.py:56` | 9.51 |
-| B5 | pricing/calculator.py:188 age_offset_years=0 | ждёт владельца | настройка правила `pricing/models.py:478`; значение — по ответу брокера | 2.19 |
-| B6 | record_price_change обходится импортом из Telegram | отклонено или устарело | отдельного импорта нет, staff вносит через админку: `local_listings/admin.py:252–255` | — |
-| B7 | Review.text без проверки контактов | частично | публично скрывается (`local_listings/views.py:681`); остальное — в ROADMAP | 10.32 |
-| B8 | ua/loading.tsx скелетон в hidden | сделано | `frontend/app/ua/loading.tsx` отсутствует (glob пуст); `listings/loading.tsx` остался (риск по документу, тест fixme НЕ ПРОВЕРЕНО) | — |
+| B1 | telegram_bot/models.py:12 | open | token = models.UUIDField(default=uuid.uuid4) — stored as plain text, no hash | 10.32 |
+| B2 | telegram_bot/models.py:53 unlink does not reset verified_phone | done | `telegram_bot/models.py:55` | — |
+| B3 | telegram_bot/phone_verify.py:58 no check of is_banned/deletion | open | `telegram_bot/phone_verify.py:58` | 10.32 |
+| B4 | pricing/views.py FORM_DEFAULTS member_type=broker | waiting for owner | grids updated (2.18, 9.51), the auction broker tariff gives the broker; `pricing/views.py:56` | 9.51 |
+| B5 | pricing/calculator.py:188 age_offset_years=0 | waiting for owner | setting of the rule `pricing/models.py:478`; the value — by the broker's answer | 2.19 |
+| B6 | record_price_change is bypassed by import from Telegram | rejected or outdated | there is no separate import; staff enter data via the admin: `local_listings/admin.py:252–255` | — |
+| B7 | Review.text without a contact check | partial | publicly hidden (`local_listings/views.py:681`); the rest is in ROADMAP | 10.32 |
+| B8 | ua/loading.tsx skeleton in hidden | done | `frontend/app/ua/loading.tsx` is absent (glob is empty); `listings/loading.tsx` remains (risk per the document, fixme test NOT CHECKED) | — |
 
-### 7. Закрытый бизнес-штурм 2026-11 (локальный документ владельца)
+### 7. Closed business brainstorm 2026-11 (local owner's document)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| Партнёр | Учёт комиссии и подтверждение результата клиентом | ждёт владельца | полей комиссии и опроса клиента в коде нет | 9.49, 10.11 |
-| Воронка | Визиты лендингов, еженедельный отчёт, медиана ответа | сделано | `metrics/reports.py:90`, `metrics/tasks.py:18`, `core/settings.py:723` | 9.50 |
-| Ставки: сверка | Сверка акциза, ПДВ и пенсионного с брокером | ждёт владельца | `pricing/models.py:478` — значения ставит владелец | 2.19 |
-| Ставки: сборы | Сетки сборов с источником и датой, команда сверки | сделано | `pricing/models.py:76`, команда `check_fee_tables` | 9.51 |
-| Ставки: диапазон | Диапазон «від–до» в расчёте | висит | `calculate_range` в `pricing/` нет | 9.51 |
-| Ставки: логистика | Прайс доставки по регионам США | ждёт владельца | регионов в `pricing/models.py` нет | 2.20 |
-| Сверка с фактом | Модель факта и эталонные примеры | ждёт владельца | `DealActual` в коде нет; нужны инвойсы | 9.52 |
-| Сервер | Боевой сервер, домен, автодеплой | частично | EC2 пройден 2026-11-16 (`PROGRESS.md`); боевого сервера и домена нет | 7.5 |
-| Доверие | «Про нас», срок ответа, «Що далі» | сделано | `site_settings/migrations/0004_trust_fields.py`, `frontend/app/about/page.tsx` | 10.8 |
-| Кейсы | Кейсы клиентов | ждёт владельца | `ImportCase` в коде нет | 9.25, 13.23 |
-| Консультации | Заявка «консультація» | ждёт владельца | такого типа в `leads/models.py` нет | 9.53 |
-| SEO: разметка | Organization, WebSite, BreadcrumbList, Vehicle и Offer | сделано | `frontend/lib/jsonld-core.ts:52–82` | 9.54, 12.1 |
-| SEO: калькулятор | Снять `noindex` с `/calculator` | ждёт владельца | `frontend/app/calculator/layout.tsx:12`; после сверки ставок | 9.54 |
-| SEO: статьи | Статьи и гайды | висит | маршрутов блога в `frontend/app` нет | 9.31, 13.21 |
-| Runbook | Runbook, heartbeat Celery и бэкапа | сделано | `core/tasks.py:49`, `docker/backup/backup.sh:199`, `docs/RUNBOOK.md` | 9.55 |
-| Оповещения | Внешние мониторы вживую | ждёт владельца | нужны аккаунты владельца | 9.55, 10.20 |
-| Email | Письмо брокеру без ПДн | сделано | `leads/tasks.py:184` | 9.56 |
-| Каналы | Поле источника и отчёт по каналам | сделано | `local_listings/models.py:307`, `leads/management/commands/channel_report.py` | 9.57 |
-| Каналы: правила | Абзац о сторонних данных | ждёт владельца | в `frontend/app/rules/page.tsx` абзаца нет | 9.57 |
-| E2E | Скрипт прогона и единый флаг лимитов | сделано | `scripts/e2e-run.sh` | 9.58 |
-| Расчёт себе | Ссылка на расчёт, «надіслати собі» | ждёт владельца | нужен текст согласия | 9.24, 10.14 |
-| Подборки | Рассылки и ежедневная подборка в канал | висит | зависит от 5.2 и 5.3 | 9.43, 9.44 |
-| Юридический минимум | Тексты документов | ждёт владельца | владелец и юрист | 9.27 |
+| Partner | Accounting of the commission and confirmation of the result by the client | waiting for owner | no commission fields or client survey in the code | 9.49, 10.11 |
+| Funnel | Landing visits, weekly report, median response | done | `metrics/reports.py:90`, `metrics/tasks.py:18`, `core/settings.py:723` | 9.50 |
+| Rates: cross-check | Cross-check of excise, VAT and pension with the broker | waiting for owner | `pricing/models.py:478` — values are set by the owner | 2.19 |
+| Rates: fees | Fee grids with source and date, cross-check command | done | `pricing/models.py:76`, command `check_fee_tables` | 9.51 |
+| Rates: range | Range «від–до» in the calculation | open | `calculate_range` in `pricing/` does not exist | 9.51 |
+| Rates: logistics | Price list of delivery by US regions | waiting for owner | no regions in `pricing/models.py` | 2.20 |
+| Cross-check with actuals | Model of the fact and reference examples | waiting for owner | `DealActual` does not exist in the code; invoices are needed | 9.52 |
+| Server | Production server, domain, auto-deploy | partial | EC2 passed 2026-11-16 (`PROGRESS.md`); there is no production server and no domain | 7.5 |
+| Trust | «Про нас», response time, «Що далі» | done | `site_settings/migrations/0004_trust_fields.py`, `frontend/app/about/page.tsx` | 10.8 |
+| Cases | Client cases | waiting for owner | `ImportCase` does not exist in the code | 9.25, 13.23 |
+| Consultations | Lead «консультація» | waiting for owner | no such type in `leads/models.py` | 9.53 |
+| SEO: markup | Organization, WebSite, BreadcrumbList, Vehicle and Offer | done | `frontend/lib/jsonld-core.ts:52–82` | 9.54, 12.1 |
+| SEO: calculator | Remove `noindex` from `/calculator` | waiting for owner | `frontend/app/calculator/layout.tsx:12`; after the rate cross-check | 9.54 |
+| SEO: articles | Articles and guides | open | there are no blog routes in `frontend/app` | 9.31, 13.21 |
+| Runbook | Runbook, heartbeat of Celery and backup | done | `core/tasks.py:49`, `docker/backup/backup.sh:199`, `docs/RUNBOOK.md` | 9.55 |
+| Alerts | External monitors live | waiting for owner | the owner's accounts are needed | 9.55, 10.20 |
+| Email | Letter to the broker without PII | done | `leads/tasks.py:184` | 9.56 |
+| Channels | Source field and channel report | done | `local_listings/models.py:307`, `leads/management/commands/channel_report.py` | 9.57 |
+| Channels: rules | Paragraph about third-party data | waiting for owner | the paragraph is absent in `frontend/app/rules/page.tsx` | 9.57 |
+| E2E | Run script and a single limits flag | done | `scripts/e2e-run.sh` | 9.58 |
+| Calculation for oneself | Link to the calculation, «надіслати собі» | waiting for owner | the consent text is needed | 9.24, 10.14 |
+| Digests | Mailings and a daily selection to the channel | open | depends on 5.2 and 5.3 | 9.43, 9.44 |
+| Legal minimum | Texts of the documents | waiting for owner | owner and lawyer | 9.27 |
 
-### 8. Закрытый штурм инструментов 2026-11 (локальный документ владельца)
+### 8. Closed tools brainstorm 2026-11 (local owner's document)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| Restore drill | Восстановление из удалённой копии | сделано | `scripts/backup-verify.sh`; EC2 2026-11-16 (`PROGRESS.md`), на боевом сервере повторить | 10.20 |
-| Uptime и TLS | Внешний монитор и срок сертификата | ждёт владельца | проверки срока TLS в коде нет; нужен домен | 10.20 |
-| Антибот | Ключи Turnstile и правила Cloudflare | ждёт владельца | код готов: `integrations/captcha.py:160` | LAUNCH_CHECKLIST |
-| Обновления ОС | Автоматические обновления безопасности | сделано | `scripts/server-setup.sh:96` | 7.5 |
-| Dependabot | Группы и задержка обновлений | частично | группы: `.github/dependabot.yml:17`; `cooldown` нет | 10.34 |
-| Защита ветки | Защита `main` | ждёт владельца | настройка GitHub, из кода не видна | LAUNCH_CHECKLIST |
-| Набор лотов | Проверка калькулятора на реальных лотах | ждёт владельца | нужны инвойсы | 9.52 |
-| Файлы окружения | Запрет чтения `.env` для агентов | висит | в `.claude/settings.json` запрета нет | 10.34 |
-| zizmor | Аудит GitHub Actions | висит | в `.github/workflows` нет | 10.34 |
-| Медленные запросы | Лог медленных запросов | висит | в `docker-compose.yml` нет | 10.34 |
-| Первые 15 минут | Короткий раздел в runbook | висит | раздела в `docs/RUNBOOK.md` нет | 10.34 |
-| Инцидент с данными | Порядок действий и сроки | висит | регламента в `docs/` нет | 10.34 |
-| Откат | Репетиция отката на сервере | сделано | EC2 2026-11-16 (`PROGRESS.md`), `scripts/deploy.sh` | 7.5 |
-| Миграции | Правило обратно совместимых миграций | сделано | `DEPLOY_NOTES.md:113` | 7.5 |
-| HSTS | Удалить старый `nginx.conf` | сделано | коммит `0a076e6` | 10.21 |
-| Тесты параллельно | Параллельный прогон с предохранителем сети | сделано | `core/test_runner.py:69` | 9.47 |
+| Restore drill | Restore from a deleted copy | done | `scripts/backup-verify.sh`; EC2 2026-11-16 (`PROGRESS.md`), to be repeated on the production server | 10.20 |
+| Uptime and TLS | External monitor and certificate expiry | waiting for owner | checks of the TLS expiry are not in the code; a domain is needed | 10.20 |
+| Anti-bot | Turnstile keys and Cloudflare rules | waiting for owner | the code is ready: `integrations/captcha.py:160` | LAUNCH_CHECKLIST |
+| OS updates | Automatic security updates | done | `scripts/server-setup.sh:96` | 7.5 |
+| Dependabot | Update groups and delay | partial | groups: `.github/dependabot.yml:17`; no `cooldown` | 10.34 |
+| Branch protection | Protection of `main` | waiting for owner | a GitHub setting, not visible from the code | LAUNCH_CHECKLIST |
+| Lot set | Calculator check on real lots | waiting for owner | invoices are needed | 9.52 |
+| Environment files | Ban on agents reading `.env` | open | no ban in `.claude/settings.json` | 10.34 |
+| zizmor | Audit of GitHub Actions | open | not in `.github/workflows` | 10.34 |
+| Slow queries | Slow-query log | open | not in `docker-compose.yml` | 10.34 |
+| First 15 minutes | Short section in the runbook | open | no such section in `docs/RUNBOOK.md` | 10.34 |
+| Data incident | Order of actions and deadlines | open | no procedure in `docs/` | 10.34 |
+| Rollback | Rollback drill on the server | done | EC2 2026-11-16 (`PROGRESS.md`), `scripts/deploy.sh` | 7.5 |
+| Migrations | Rule for backward-compatible migrations | done | `DEPLOY_NOTES.md:113` | 7.5 |
+| HSTS | Delete the old `nginx.conf` | done | commit `0a076e6` | 10.21 |
+| Parallel tests | Parallel run with the network safeguard | done | `core/test_runner.py:69` | 9.47 |
 
-### 9. Штурм сайта 2026-11 (`2026-11-brainstorm/01–05`, сводка и план)
+### 9. Site brainstorm 2026-11 (`2026-11-brainstorm/01–05`, summary and plan)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| CTA | Один калькулятор в шапке, третий CTA, карточка «Імпорт» | висит | `frontend/app/page.tsx:140`, `:229`; код в PR #109 | 13.2, 13.3 |
-| Метрики | `home_visit`, `home_cta_*`, `telegram_click` | висит | ключей нет: `metrics/models.py:4–16`; код в PR #109 | 13.1 |
-| Трекинг | Убрать обещание отслеживания | висит | `frontend/app/page.tsx:67`; код в PR #109 | 13.4 |
-| Демо-плашка | Вынести из hero и футера | висит | `frontend/app/page.tsx:126`; код в PR #109 | 13.5 |
-| Мобильная шапка | Одна строка на узком экране | висит | `Header.tsx:42`, `:96`; код в PR #109 | 13.6 |
-| Заголовки | H2 с запросами, «Детальніше», description | висит | `frontend/app/page.tsx:137`, `:183`; код в PR #109 | 13.7 |
-| Тупик каталога | «Незабаром» без ссылки | висит | `frontend/app/page.tsx:169–175`; код в PR #109 | 13.8 |
-| Продать авто | Страница `/sell` | висит | маршрута нет; код в PR #109 | 13.9 |
-| Контакты | Страница `/contacts` | ждёт владельца | маршрута нет; нужны реквизиты | 13.10 |
-| Сироты | Единые видимые разделы и тест | висит | `frontend/lib/sections.ts` нет; код в PR #109 | 13.11 |
-| Шапка | Меню по намерениям и аватар | ждёт владельца | `MobileNav.tsx:27–36`; названия пунктов | 13.12 |
-| Футер | Колонки по ролям | висит | `Footer.tsx:30–78`; код в PR #109 | 13.13 |
-| Кабинет | Плитки по флагам и ролям | висит | `MeDashboard.tsx:83`; код в PR #109 | 13.14 |
-| Заявка | Форма менеджеру на главной | висит | источника `home` нет: `leads/models.py:36–39` | 13.15 |
-| Hero | Два сценария во вкладках | ждёт владельца | `frontend/app/page.tsx:118–124`; вкладка и фото | 13.16 |
-| Цифры | Полоса цифр и пример расчёта | частично | курс НБУ есть (`frontend/app/page.tsx:231`), примера нет | 13.17 |
-| Объявления | Свежие объявления на главной | ждёт владельца | блока нет; порог и `[DEMO]` | 13.18 |
-| Telegram | Блок Telegram и тизер кабинета | висит | только ссылка: `Footer.tsx:24` | 13.19 |
-| Хаб моделей | Цены «від» в `/prigon` | частично | список есть (`frontend/app/prigon/page.tsx:45`), цен нет | 13.20 |
-| Растаможка | Страница «з чого складається сума» | висит | маршрута нет | 13.21 |
-| Viber | Второй канал связи | ждёт владельца | `leads/models.py:45` есть, в `site_settings` нет | 13.22 |
-| Отзывы | Кейсы «план против факта» | ждёт владельца | нужны согласия клиентов | 13.23 |
-| Бюджет и электро | Посадочные по бюджету | ждёт владельца | маршрутов нет | 13.24 |
-| Три цены | Ставка, под ключ, медиана рынка | ждёт владельца | медианы в коде нет | 13.25 |
-| Марки и города | Хабы марка, модель, город | висит | маршрутов нет | 9.9 |
-| Лоты на главной | Лоты и каталог пригона | ждёт владельца | лоты выключены, ждёт 11.1 | 13.26, 11.1 |
-| Фильтры аукциона | Повреждение, документ, Buy It Now | ждёт владельца | фильтров нет; ждёт 11.1 | 11.10 |
-| Алерт с расчётом | Бот сразу шлёт цену под ключ | ждёт владельца | бот-алертов нет; ждёт 11.1 | 11.10 |
-| Расчёт по лоту | Калькулятор по ссылке или VIN | ждёт владельца | нет; законность — 11.1 | 11.17 |
-| Прайс | Открытый прайс и этапы оплаты | ждёт владельца | страницы нет | 13.28 |
-| Кредит и страховка | Партнёрские услуги | ждёт владельца | нет | 9.59 |
-| Мелочи главной | Ритм секций, FAQ, условия у формы, «Мої партнери» | висит | `frontend/app/page.tsx:102–137`, `MeDashboard.tsx:83` | 13.27 |
-| Европа | Упоминание пригона из Европы | ждёт владельца | в `frontend/app` нет | 11.6 |
-| Контент | Лендинги, FAQ, «Як працює», реквизиты | ждёт владельца | данные админки | LAUNCH_CHECKLIST |
-| Search Console | Подключить и отправить sitemap | ждёт владельца | вне кода | LAUNCH_CHECKLIST |
-| Доступ к доставке | `/me/shipments` закрыт флагом | сделано | `frontend/app/me/shipments/layout.tsx:8` | 13.14 |
-| Таб-панель | Нижняя панель на мобильных | ждёт владельца | есть `MobileActionBar.tsx`, панели нет | 13.12 |
-| Тёмная тема | Включить тёмную тему | отклонено или устарело | токены готовы (`frontend/app/globals.css:43–48`), отложена решением 11.14 | 11.14 |
+| CTA | One calculator in the header, a third CTA, the card «Імпорт» | open | `frontend/app/page.tsx:140`, `:229`; code is in PR #109 | 13.2, 13.3 |
+| Metrics | `home_visit`, `home_cta_*`, `telegram_click` | open | the keys are absent: `metrics/models.py:4–16`; code is in PR #109 | 13.1 |
+| Tracking | Remove the tracking promise | open | `frontend/app/page.tsx:67`; code is in PR #109 | 13.4 |
+| Demo badge | Move out of the hero and the footer | open | `frontend/app/page.tsx:126`; code is in PR #109 | 13.5 |
+| Mobile header | One line on a narrow screen | open | `Header.tsx:42`, `:96`; code is in PR #109 | 13.6 |
+| Headings | H2 with queries, «Детальніше», description | open | `frontend/app/page.tsx:137`, `:183`; code is in PR #109 | 13.7 |
+| Catalogue dead end | «Незабаром» without a link | open | `frontend/app/page.tsx:169–175`; code is in PR #109 | 13.8 |
+| Sell a car | Page `/sell` | open | no route; code is in PR #109 | 13.9 |
+| Contacts | Page `/contacts` | waiting for owner | no route; details are needed | 13.10 |
+| Orphans | Unified visible sections and a test | open | `frontend/lib/sections.ts` is absent; code is in PR #109 | 13.11 |
+| Header | Menu by intent and avatar | waiting for owner | `MobileNav.tsx:27–36`; item names | 13.12 |
+| Footer | Columns by role | open | `Footer.tsx:30–78`; code is in PR #109 | 13.13 |
+| Cabinet | Tiles by flags and roles | open | `MeDashboard.tsx:83`; code is in PR #109 | 13.14 |
+| Lead | Form to the manager on the home page | open | no `home` source: `leads/models.py:36–39` | 13.15 |
+| Hero | Two scenarios in tabs | waiting for owner | `frontend/app/page.tsx:118–124`; the tab and the photo | 13.16 |
+| Figures | Strip of figures and a calculation example | partial | the NBU rate exists (`frontend/app/page.tsx:231`), no example | 13.17 |
+| Ads | Fresh ads on the home page | waiting for owner | no block; threshold and `[DEMO]` | 13.18 |
+| Telegram | Telegram block and cabinet teaser | open | only a link: `Footer.tsx:24` | 13.19 |
+| Model hub | Prices «від» in `/prigon` | partial | the list exists (`frontend/app/prigon/page.tsx:45`), no prices | 13.20 |
+| Customs clearance | Page «з чого складається сума» | open | no route | 13.21 |
+| Viber | Second contact channel | waiting for owner | `leads/models.py:45` exists, not in `site_settings` | 13.22 |
+| Reviews | Cases "plan vs fact" | waiting for owner | client consents are needed | 13.23 |
+| Budget and EV | Landing pages by budget | waiting for owner | no routes | 13.24 |
+| Three prices | Rate, turnkey, market median | waiting for owner | medians are not in the code | 13.25 |
+| Makes and cities | Hubs: make, model, city | open | no routes | 9.9 |
+| Lots on the home page | Lots and the import catalogue | waiting for owner | lots are off, waiting for 11.1 | 13.26, 11.1 |
+| Auction filters | Damage, document, Buy It Now | waiting for owner | no filters; waiting for 11.1 | 11.10 |
+| Alert with calculation | The bot immediately sends the turnkey price | waiting for owner | no bot alerts; waiting for 11.1 | 11.10 |
+| Calculation by lot | Calculator by link or VIN | waiting for owner | no; legality — 11.1 | 11.17 |
+| Price list | Open price list and payment stages | waiting for owner | no page | 13.28 |
+| Loan and insurance | Partner services | waiting for owner | no | 9.59 |
+| Home page details | Section rhythm, FAQ, terms at the form, «Мої партнери» | open | `frontend/app/page.tsx:102–137`, `MeDashboard.tsx:83` | 13.27 |
+| Europe | Mention of the import from Europe | waiting for owner | not in `frontend/app` | 11.6 |
+| Content | Landings, FAQ, «Як працює», details | waiting for owner | admin data | LAUNCH_CHECKLIST |
+| Search Console | Connect and submit the sitemap | waiting for owner | outside the code | LAUNCH_CHECKLIST |
+| Access to delivery | `/me/shipments` closed by a flag | done | `frontend/app/me/shipments/layout.tsx:8` | 13.14 |
+| Tab bar | Bottom panel on mobile | waiting for owner | `MobileActionBar.tsx` exists, no panel | 13.12 |
+| Dark theme | Enable the dark theme | rejected or outdated | tokens are ready (`frontend/app/globals.css:43–48`), postponed by decision 11.14 | 11.14 |
 
-### 10. ТЗ каталога пригона (`SPEC_IMPORT_CATALOG_2026-11.md`)
+### 10. Spec of the import catalogue (`SPEC_IMPORT_CATALOG_2026-11.md`)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| A | Источники и парсеры | ждёт владельца | в `integrations/providers.py` только старый импорт, выключен | 11.1, 11.2, 11.5, 11.6 |
-| B | Планировщик сбора | ждёт владельца | задач сбора в `CELERY_BEAT_SCHEDULE` нет | 11.4 |
-| C | Жизненный цикл лота и проверка актуальности | ждёт владельца | полей `last_seen_at`, `unavailable_since` нет | 11.3, 11.7, 11.8 |
-| D | Публикация в канал | ждёт владельца | `telegram_bot/tasks.py:79–110` без `message_id` | 5.2, 11.9 |
-| E | Подписки сайт и бот | ждёт владельца | `saved_searches/` только объявления по Украине | 11.10 |
-| F | Лучшие объявления | ждёт владельца | нет | 11.11 |
-| G | Каталог Украины в бот | ждёт владельца | только лоты: `telegram_bot/signals.py:7–17` | 5.3, 11.12 |
-| H | Редизайн и Storybook | сделано | `docs/design/DESIGN_SYSTEM.md`, коммиты `e8d8c09`, `65175fa` | 11.13–11.16 |
+| A | Sources and parsers | waiting for owner | `integrations/providers.py` has only the old import, disabled | 11.1, 11.2, 11.5, 11.6 |
+| B | Collection scheduler | waiting for owner | no collection tasks in `CELERY_BEAT_SCHEDULE` | 11.4 |
+| C | Lot lifecycle and freshness check | waiting for owner | fields `last_seen_at`, `unavailable_since` are absent | 11.3, 11.7, 11.8 |
+| D | Publication to the channel | waiting for owner | `telegram_bot/tasks.py:79–110` without `message_id` | 5.2, 11.9 |
+| E | Site and bot subscriptions | waiting for owner | `saved_searches/` covers only ads in Ukraine | 11.10 |
+| F | Best ads | waiting for owner | no | 11.11 |
+| G | Ukraine catalogue in the bot | waiting for owner | only lots: `telegram_bot/signals.py:7–17` | 5.3, 11.12 |
+| H | Redesign and Storybook | done | `docs/design/DESIGN_SYSTEM.md`, commits `e8d8c09`, `65175fa` | 11.13–11.16 |
 
-### 11. Вопросы (`QUESTIONS.md`, `ANSWERS.md`)
+### 11. Questions (`QUESTIONS.md`, `ANSWERS.md`)
 
-| Пункт | Суть | Статус | Доказательство | ROADMAP |
+| Item | Essence | Status | Evidence | ROADMAP |
 |---|---|---|---|---|
-| Q1–Q14 | Решения до начала работ | сделано | ответы в `docs/ANSWERS.md`; значения по Q5 ждут брокера (2.19) | — |
-| Q15 | Журнал аудита | сделано | сделан на ВОЛНЕ-2 | 1.13 |
-| Q16 | B2B-доска и `/vin-check` | отклонено или устарело | заморожены сверкой с бизнес-планом | 2.9, 3.2b |
-| Q17 | Callback LiqPay при выключенном разделе | сделано | `core/middleware.py:84`, тест `core/tests_c2c_flag.py:202` | 4.1 |
+| Q1–Q14 | Decisions before the work starts | done | answers in `docs/ANSWERS.md`; the values for Q5 wait for the broker (2.19) | — |
+| Q15 | Audit log | done | made in WAVE-2 | 1.13 |
+| Q16 | B2B board and `/vin-check` | rejected or outdated | frozen by the cross-check with the business plan | 2.9, 3.2b |
+| Q17 | LiqPay callback when the section is off | done | `core/middleware.py:84`, test `core/tests_c2c_flag.py:202` | 4.1 |

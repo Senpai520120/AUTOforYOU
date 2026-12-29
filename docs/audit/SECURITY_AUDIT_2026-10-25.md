@@ -1,185 +1,186 @@
-# Аудит уязвимостей и недочётов — 2026-10-25
+# Security and defects audit — 2026-10-25
 
-Ветка `finish-site`. Метод: ревью незакоммиченного diff (задача 3.4a) + 5 параллельных проверок `security-reviewer` по зонам приложения.
-Уровни: **критично** — исправить до релиза; **важно** — до закрытия текущего этапа; **недочёт** — в бэклог.
+Branch `finish-site`. Method: review of the uncommitted diff (task 3.4a) + 5 parallel checks by `security-reviewer` across the application's areas.
+Levels: **критично** — fix before release; **важно** — before closing the current stage; **недочёт** — to the backlog.
 
-## Сводка
+## Summary
 
-Всего **78** находок: **4 критично**, **30 важно**, **44 недочёта**.
+Total **78** findings: **4 критично**, **30 важно**, **44 недочёта**.
 
-| Раздел | Зона | Крит. | Важно | Недочёт |
+| Section | Area | Crit. | Важно | Minor |
 |---|---|---|---|---|
-| A | Незакоммиченные правки 3.4a | 0 | 7 | 8 |
-| B | Объявления, избранное, поиски, жалобы | 0 | 6 | 9 |
-| C | Фронтенд, зависимости, инфраструктура, CI | 2 | 5 | 6 |
-| D | Аккаунты, аутентификация, настройки | 0 | 2 | 7 |
-| E | Сообщения, калькулятор, сиды | 0 | 4 | 8 |
-| F | Платежи, сделки, интеграции, бот | 2 | 6 | 6 |
+| A | Uncommitted changes of 3.4a | 0 | 7 | 8 |
+| B | Ads, favorites, searches, reports | 0 | 6 | 9 |
+| C | Frontend, dependencies, infrastructure, CI | 2 | 5 | 6 |
+| D | Accounts, authentication, settings | 0 | 2 | 7 |
+| E | Messages, calculator, seeds | 0 | 4 | 8 |
+| F | Payments, deals, integrations, bot | 2 | 6 | 6 |
 
-### Порядок исправления (первым делом)
+### Fix order (first things first)
 
-1. **C2** — перевыпустить токен Telegram-бота в @BotFather (действие владельца, 2 минуты).
-2. **F1 + F2** — закрыть платежи: пустой ключ LiqPay → 503; цена и листинг только с сервера. Пока не сделано — эндпоинт checkout за флагом.
-3. **C1** — обновить `next` ≥ 16.4.3 (RCE в `/_next/image`).
-4. **C3–C5** — поднять Pillow, PyJWT, Django, DRF.
-5. **B1, B2, B3** — обходы модерации и утечка скрытых объявлений через избранное.
-6. **D1** — отзыв сессий при смене пароля в админке.
-7. **E1, E2** — сиды при старте контейнера (демо-курс поверх реального, воскрешение удалённых ставок).
-8. **A1–A7** — до коммита задачи 3.4a.
+1. **C2** — reissue the Telegram bot token in @BotFather (owner's action, 2 minutes).
+2. **F1 + F2** — close payments: empty LiqPay key → 503; price and listing only from the server. Until this is done, the checkout endpoint is behind a flag.
+3. **C1** — update `next` ≥ 16.4.3 (RCE in `/_next/image`).
+4. **C3–C5** — raise Pillow, PyJWT, Django, DRF.
+5. **B1, B2, B3** — moderation bypasses and leak of hidden ads via favorites.
+6. **D1** — revoke sessions on password change in the admin.
+7. **E1, E2** — seeds at container start (demo rate on top of the real one, resurrection of deleted rates).
+8. **A1–A7** — before the commit of task 3.4a.
 
-### Соответствие «ID находки → задача» (все 78)
+### Mapping "finding ID → task" (all 78)
 
-Файлы задач — `docs/tasks/`, номера и порядок — `ROADMAP.md` (блок «Срочные доработки по аудиту»). «Новая» — задача создана по этому аудиту; «допись» — находка добавлена разделом «Дополнено аудитом…» в существующий файл.
+Task files — `docs/tasks/`, numbers and order — `ROADMAP.md` (block "Urgent fixes from the audit"). "New" — the task was created from this audit; "addition" — the finding was added in a section "Supplemented by the audit…" to an existing file.
 
-| ID | Задача | Тип |
+| ID | Task | Type |
 |---|---|---|
-| A1–A15 | 3.4 (3.4a), раздел «Обязательные доработки 3.4a до закрытия» | допись |
-| B1, B2, B10, B11 | 4.3 (4.3a), раздел «Дополнено аудитом…» | допись |
-| B3, B4, B5, B7, B12 | 4.4, раздел «Дополнено аудитом…» | допись |
-| B6 | 2.17 (hotfix, ВОЛНА-1) + 4.4 (полная валидация) | новая + допись |
-| B8, B9 | 4.13 | новая |
-| B13 | 3.3 (блокирует `LOTS_ENABLED=true`) | допись |
-| B14 | 6.7 (выполнена; устарела) + проверка в 4.4 и 4.13 | допись |
-| B15 | 4.3 (тесты B1, B2, B10, B11) + 4.4 (тесты B3–B6) | допись |
-| C1, C3, C4, C5 | 1.16 (C5: pip-audit/npm audit в CI — 7.5) | новая |
-| C2 | действие владельца: `docs/LAUNCH_CHECKLIST.md`, раздел 0 (ссылка на этот аудит); опциональный скан истории — 7.5 | чек-лист |
-| C6, C8, C9, C12, C13 | 7.3 | допись |
-| C7, C10 | 7.1 | допись |
-| C11 | 7.5 | допись |
-| D1–D9 | 1.17 | новая |
-| E1, E2 | 1.18 | новая |
-| E3, E4, E5, E6, E7, E12 | 4.7 | допись |
-| E8 | 2.10 (блокирует `SHIPMENTS_ENABLED=true`) | допись |
-| E9, E10, E11 | 2.17 | новая |
-| F1, F2, F3, F4, F5, F6, F12 (LiqPay), F14 | 1.15 (первая в очереди; связь с 4.1 — раздел в файле 4.1) | новая |
-| F7, F13 | 4.6 | допись |
-| F8 | 3.2 (блокирует Opendatabot и `VIN_REPORTS_ENABLED=true`) | допись |
-| F9, F10, F12 (Telegram) | 5.5 | новая |
-| F11 | 5.2 | допись |
+| A1–A15 | 3.4 (3.4a), section "Mandatory fixes of 3.4a before closing" | addition |
+| B1, B2, B10, B11 | 4.3 (4.3a), section "Supplemented by the audit…" | addition |
+| B3, B4, B5, B7, B12 | 4.4, section "Supplemented by the audit…" | addition |
+| B6 | 2.17 (hotfix, WAVE-1) + 4.4 (full validation) | new + addition |
+| B8, B9 | 4.13 | new |
+| B13 | 3.3 (blocks `LOTS_ENABLED=true`) | addition |
+| B14 | 6.7 (done; outdated) + check in 4.4 and 4.13 | addition |
+| B15 | 4.3 (tests B1, B2, B10, B11) + 4.4 (tests B3–B6) | addition |
+| C1, C3, C4, C5 | 1.16 (C5: pip-audit/npm audit in CI — 7.5) | new |
+| C2 | owner's action: `docs/LAUNCH_CHECKLIST.md`, section 0 (link to this audit); optional history scan — 7.5 | checklist |
+| C6, C8, C9, C12, C13 | 7.3 | addition |
+| C7, C10 | 7.1 | addition |
+| C11 | 7.5 | addition |
+| D1–D9 | 1.17 | new |
+| E1, E2 | 1.18 | new |
+| E3, E4, E5, E6, E7, E12 | 4.7 | addition |
+| E8 | 2.10 (blocks `SHIPMENTS_ENABLED=true`) | addition |
+| E9, E10, E11 | 2.17 | new |
+| F1, F2, F3, F4, F5, F6, F12 (LiqPay), F14 | 1.15 (first in the queue; link with 4.1 — section in file 4.1) | new |
+| F7, F13 | 4.6 | addition |
+| F8 | 3.2 (blocks Opendatabot and `VIN_REPORTS_ENABLED=true`) | addition |
+| F9, F10, F12 (Telegram) | 5.5 | new |
+| F11 | 5.2 | addition |
 
-Пересчёт: A 15 + B 15 + C 13 + D 9 + E 12 + F 14 = 78. Не перенесённых находок нет.
+Recount: A 15 + B 15 + C 13 + D 9 + E 12 + F 14 = 78. No findings were left unassigned.
 
-## A. Незакоммиченные правки задачи 3.4a (почта, НБУ, Outbox)
+## A. Uncommitted changes of task 3.4a (mail, NBU, Outbox)
 
-Тесты затронутых приложений зелёные (368 OK), `ruff` и `makemigrations --check` чистые — находки ниже тестами не ловятся.
+The tests of the affected apps are green (368 OK), `ruff` and `makemigrations --check` are clean — the findings below are not caught by the tests.
 
-| # | Уровень | Где | Суть | Исправление |
+| # | Level | Where | Issue | Fix |
 |---|---|---|---|---|
-| A1 | важно | `pricing/views.py:134` | `exchange_rate_info` вставлена между `@extend_schema(...)` и `class CalculateView` — декоратор ушёл на функцию, у калькулятора пропало OpenAPI-описание; CI «openapi.yaml актуален» упадёт, перегенерация сотрёт документацию. | Перенести функцию выше декоратора (лучше в `calculator.py`), перегенерировать схему против Postgres. |
-| A2 | важно | `integrations/email.py:79` | `EMAIL_MODE=real` + smtp без `EMAIL_HOST` (и dummy/locmem/filebased) = «Налаштовано»; письма падают в воркере. Тест `test_email_smtp_without_host_not_configured` переключили на `auto` вместо починки. | Проверять хост для smtp и в режиме real; locmem — только в тестах. |
-| A3 | важно | `integrations/tasks.py:12` | `send_email_task` наследует `retry_backoff=True` (1 с) и 3 повтора — все попытки за ~7 с; минутный сбой SMTP = потеря писем сброса пароля. | `retry_backoff≈60`, больше повторов. |
-| A4 | важно | `pricing/tasks.py:15` | `autoretry_for=(URLError, RatesUnavailable)` не ловит `TimeoutError`/`RemoteDisconnected` — курс за день не загружается, команда падает трейсбеком. | Использовать `integrations.base.RETRYABLE_EXCEPTIONS` в задаче и команде. |
-| A5 | важно | `.env.docker.example:100` | `DEFAULT_FROM_EMAIL=noreply@localhost`; `is_placeholder` не считает заглушкой ни его, ни `noreply@your-domain.example` — статус зелёный, письма в спам (возврат 01-C3). | Пустое значение в шаблоне + проверка домена в `EmailProvider._from_ok`. |
-| A6 | важно | `integrations/email.py:102` | demo-режим печатает письмо целиком в stdout (мимо PiiScrubFilter) и хранит тело в `OutboxMessage` — рабочие ссылки сброса пароля в логах = захват аккаунта читающим логи. | Маскировать ссылки в demo; demo при `DEBUG=False` — Error, не Warning. |
-| A7 | важно | `integrations/admin.py:88` | Кнопки «Оновити курс НБУ» и «Надіслати тестовий лист» защищены только `view_integrationhealth`; `update_or_create` затирает ручной курс владельца. | Отдельное право (`pricing.change_exchangerate` / `integrations.run_checks`) или superuser. |
-| A8 | недочёт | `users/views.py:252` | При ненастроенной почте регистрация отвечает 201, фронт пишет «ми надіслали лист», а письма нет. | Вернуть `email_sent` в ответе 201 (не раскрывает существование аккаунта). |
-| A9 | недочёт | `integrations/email.py:114` | Воркер при «не налаштовано» молча возвращает `skipped` с INFO — нет `record_error`, нет FailedTask (рассинхрон окружения web/worker не виден). | `record_error('email', …)` + WARNING. |
-| A10 | недочёт | `core/settings.py:491` | `NBU_API_URL=` (пустая переменная) → пустой URL → `ValueError`, а статус «Налаштовано». | `os.environ.get(...) or default`. |
-| A11 | недочёт | `pricing/views.py:139` | Давность курса считается только по USD/UAH; старый USD/EUR не даёт `exchange_rate_stale`. | Брать самую старую из двух дат. |
-| A12 | недочёт | `pricing/nbu.py:60` | `fetch_and_save_rates` сообщает «оновлено» по полученным, а не записанным курсам; запись без транзакции → смесь дат. | `transaction.atomic()` + возвращать только изменённые строки. |
-| A13 | недочёт | `pricing/views.py:134` | Нарушение CLAUDE.md: бизнес-логика курса во views, дублирует `selection_is_demo` из `calculator.py`. | Перенести в `calculator.py`. |
-| A14 | недочёт | `integrations/email.py:55` | `_redact` дублирует `core.logging_filters.scrub` и слабее его (`%40`, телефоны). | `scrub(mask_secrets(text))`. |
-| A15 | недочёт | `integrations/tests_email.py:263` | `test_smtp_error_shown_without_recipient` и `tests_rates_provider::test_failure_is_shown_without_secrets` не содержат `assertNotIn` — мутация не краснеет; нет тестов на A2 и A4. | Добавить проверки, прогнать мутацией. |
+| A1 | важно | `pricing/views.py:134` | `exchange_rate_info` is inserted between `@extend_schema(...)` and `class CalculateView` — the decorator moved onto the function, the calculator lost its OpenAPI description; the CI check "openapi.yaml is up to date" will fail, and regeneration will wipe the documentation. | Move the function above the decorator (better into `calculator.py`), regenerate the schema against Postgres. |
+| A2 | важно | `integrations/email.py:79` | `EMAIL_MODE=real` + smtp without `EMAIL_HOST` (and dummy/locmem/filebased) = «Налаштовано»; the letters fail in the worker. The test `test_email_smtp_without_host_not_configured` was switched to `auto` instead of fixing the code. | Check the host for smtp and in real mode; locmem — only in tests. |
+| A3 | важно | `integrations/tasks.py:12` | `send_email_task` inherits `retry_backoff=True` (1 s) and 3 retries — all attempts take ~7 s; a one-minute SMTP failure = loss of password reset letters. | `retry_backoff≈60`, more retries. |
+| A4 | важно | `pricing/tasks.py:15` | `autoretry_for=(URLError, RatesUnavailable)` does not catch `TimeoutError`/`RemoteDisconnected` — the day's rate does not load, the command fails with a traceback. | Use `integrations.base.RETRYABLE_EXCEPTIONS` in the task and the command. |
+| A5 | важно | `.env.docker.example:100` | `DEFAULT_FROM_EMAIL=noreply@localhost`; `is_placeholder` counts neither it nor `noreply@your-domain.example` as a placeholder — the status is green, the letters go to spam (return to 01-C3). | Empty value in the template + domain check in `EmailProvider._from_ok`. |
+| A6 | важно | `integrations/email.py:102` | Demo mode prints the whole letter to stdout (bypassing PiiScrubFilter) and stores the body in `OutboxMessage` — working password reset links in the logs = account takeover by whoever reads the logs. | Mask the links in demo; demo with `DEBUG=False` — Error, not Warning. |
+| A7 | важно | `integrations/admin.py:88` | The buttons «Оновити курс НБУ» and «Надіслати тестовий лист» are protected only by `view_integrationhealth`; `update_or_create` overwrites the owner's manual rate. | A separate permission (`pricing.change_exchangerate` / `integrations.run_checks`) or superuser. |
+| A8 | недочёт | `users/views.py:252` | When email is not configured, registration answers 201, the frontend shows «ми надіслали лист», but no letter exists. | Return `email_sent` in the 201 response (does not reveal account existence). |
+| A9 | недочёт | `integrations/email.py:114` | The worker silently returns `skipped` with INFO when "not configured" — no `record_error`, no FailedTask (the web/worker environment mismatch is not visible). | `record_error('email', …)` + WARNING. |
+| A10 | недочёт | `core/settings.py:491` | `NBU_API_URL=` (empty variable) → empty URL → `ValueError`, while the status says «Налаштовано». | `os.environ.get(...) or default`. |
+| A11 | недочёт | `pricing/views.py:139` | The staleness of the rate is computed only for USD/UAH; an old USD/EUR does not give `exchange_rate_stale`. | Take the oldest of the two dates. |
+| A12 | недочёт | `pricing/nbu.py:60` | `fetch_and_save_rates` reports «оновлено» based on the received rates, not the saved ones; saving without a transaction → mixed dates. | `transaction.atomic()` + return only the changed rows. |
+| A13 | недочёт | `pricing/views.py:134` | Violation of CLAUDE.md: rate business logic in views, duplicates `selection_is_demo` from `calculator.py`. | Move to `calculator.py`. |
+| A14 | недочёт | `integrations/email.py:55` | `_redact` duplicates `core.logging_filters.scrub` and is weaker than it (`%40`, phones). | `scrub(mask_secrets(text))`. |
+| A15 | недочёт | `integrations/tests_email.py:263` | `test_smtp_error_shown_without_recipient` and `tests_rates_provider::test_failure_is_shown_without_secrets` have no `assertNotIn` — the mutation does not turn red; there are no tests for A2 and A4. | Add the checks, run with mutation. |
 
-## B. Объявления, избранное, поиски, жалобы
+## B. Ads, favorites, searches, reports
 
-Все находки воспроизведены пробным тестом (`scratchpad/audit/test_audit_zone.py`, в проект не добавлен).
+All findings were reproduced by a trial test (`scratchpad/audit/test_audit_zone.py`, not added to the project).
 
-| # | Уровень | Где | Суть | Исправление |
+| # | Level | Where | Issue | Fix |
 |---|---|---|---|---|
-| B1 | важно | `local_listings/serializers.py:282-290`, `payments/views.py:31-37` | **Обход модерации через продление:** правка `expired`-объявления не возвращает его на модерацию, а RENEW переводит `expired → active` — непроверенный спам публикуется. | Существенная правка не-active (кроме sold/hidden) → `pending`; или RENEW → active только без правок после `moderated_at`. |
-| B2 | важно | `local_listings/views.py:263-304` | Фото, добавленные/удалённые/сменённые (is_primary) в `active`-объявлении, не идут на модерацию — подмена фото после одобрения. | Изменение фото в `active` → `pending`. |
-| B3 | важно | `favorites/views.py:44-56` | **Утечка скрытых объявлений:** чужое `pending/rejected/hidden` можно добавить в избранное перебором id, и список избранного покажет марку, цену, фото (карточка при этом 404). То же для оптовых Listing при LOTS_ENABLED. | Проверять видимость перед `get_or_create` (иначе 404); фильтровать невидимые в сериализаторе. |
-| B4 | важно | `favorites/views.py:44-56,82-88` | `listing_id='abc'` или несуществующий → 500 (IntegrityError, `FavoriteSerializer(None)`). | Валидация через сериализатор, 400/404. |
-| B5 | важно | `saved_searches/serializers.py:6-10`, `saved_searches/tasks.py:30,72-97` | `filters` не валидируются: `[1,2]` или `{"year_min":"abc"}` принимаются, и ежедневная рассылка падает для **всех** пользователей. Нет лимита числа поисков и размера JSON. | Схема filters, лимит N на пользователя, try/except на каждый поиск в задаче. |
-| B6 | важно | `local_listings/filters.py:42-51` | `?price_min=abc` → 500 на публичном каталоге (ловится ValueError, а летит ValidationError). | `Decimal()` с перехватом `InvalidOperation` / ловить ValidationError. |
-| B7 | недочёт | `saved_searches/tasks.py:27-30` | Алерт ищет по `created_at > last_notified_at`: объявление, созданное до прогона и одобренное после, не попадёт в алерт никогда. | Сравнивать с `moderated_at`. |
-| B8 | недочёт | `reports/views.py:6-8` | У жалоб нет своего троттлинга и `IsEmailVerified`, нет `max_length` у comment (принят комментарий на 200 000 символов). | Scope `reports` (~10/hour), IsEmailVerified, max_length. |
-| B9 | недочёт | `reports/serializers.py:6-10` | Перечисление: на чужое `pending` ответ 201, на несуществующее 400; `reported_user` принимает любой id. | queryset `listing` — только ACTIVE/свои; одинаковый ответ для пользователей. |
-| B10 | недочёт | `local_listings/views.py:412-422` | Promote не проверяет статус: TOP/BUMP за `pending/rejected/hidden` списывает деньги без эффекта. | TOP/BUMP только ACTIVE, RENEW — ACTIVE/EXPIRED. |
-| B11 | недочёт | `local_listings/serializers.py:292-297` | Владелец переводит `pending → sold/hidden`, объявление выпадает из очереди модерации. | Из `pending/rejected` разрешить только `hidden` или запретить до модерации. |
-| B12 | недочёт | `favorites/views.py:21`, `saved_searches/views.py:14` | Списки без пагинации и лимита записей. | Пагинация / лимит. |
-| B13 | недочёт | `listings/serializers.py:17` | `seller` (pk пользователя) отдаётся публично в каталоге лотов (модуль пока заморожен). | Убрать или `public_display_name`. |
-| B14 | недочёт | `core/modules.py`, `core/middleware.py` | Флага `C2C_ENABLED` в коде нет (запланирован в задаче 6.7): `/api/v1/local/`, избранное, поиски, жалобы флагом не закрываются. | Сверить с ROADMAP 6.7. |
-| B15 | недочёт | `tests/test_authz_matrix.py:288` | Нет тестов на B1–B6. | Добавить регрессионные тесты. |
+| B1 | важно | `local_listings/serializers.py:282-290`, `payments/views.py:31-37` | **Moderation bypass via renewal:** editing an `expired` ad does not send it back to moderation, and RENEW moves `expired → active` — unchecked spam gets published. | A substantial edit of a non-active ad (except sold/hidden) → `pending`; or RENEW → active only without edits after `moderated_at`. |
+| B2 | важно | `local_listings/views.py:263-304` | Photos added/deleted/changed (is_primary) in an `active` ad do not go to moderation — photo substitution after approval. | A photo change in `active` → `pending`. |
+| B3 | важно | `favorites/views.py:44-56` | **Leak of hidden ads:** someone else's `pending/rejected/hidden` ad can be added to favorites by brute-forcing ids, and the favorites list shows make, price, photo (the card itself gives 404). The same for wholesale Listing with LOTS_ENABLED. | Check visibility before `get_or_create` (otherwise 404); filter invisible ones in the serializer. |
+| B4 | важно | `favorites/views.py:44-56,82-88` | `listing_id='abc'` or a nonexistent one → 500 (IntegrityError, `FavoriteSerializer(None)`). | Validation via the serializer, 400/404. |
+| B5 | важно | `saved_searches/serializers.py:6-10`, `saved_searches/tasks.py:30,72-97` | `filters` are not validated: `[1,2]` or `{"year_min":"abc"}` are accepted, and the daily mailing fails for **all** users. No limit on the number of searches or on JSON size. | A schema for filters, a limit of N per user, try/except per search in the task. |
+| B6 | важно | `local_listings/filters.py:42-51` | `?price_min=abc` → 500 on the public catalogue (ValueError is caught, but ValidationError is raised). | `Decimal()` with catching `InvalidOperation` / catch ValidationError. |
+| B7 | недочёт | `saved_searches/tasks.py:27-30` | The alert searches by `created_at > last_notified_at`: an ad created before the run and approved after it will never reach the alert. | Compare with `moderated_at`. |
+| B8 | недочёт | `reports/views.py:6-8` | Reports have no own throttling and no `IsEmailVerified`; there is no `max_length` on the comment (a 200 000-character comment is accepted). | Scope `reports` (~10/hour), IsEmailVerified, max_length. |
+| B9 | недочёт | `reports/serializers.py:6-10` | Enumeration: on someone else's `pending` the answer is 201, on a nonexistent one 400; `reported_user` accepts any id. | queryset `listing` — only ACTIVE/own; an identical response for users. |
+| B10 | недочёт | `local_listings/views.py:412-422` | Promote does not check status: TOP/BUMP for `pending/rejected/hidden` charges money without effect. | TOP/BUMP only for ACTIVE, RENEW — ACTIVE/EXPIRED. |
+| B11 | недочёт | `local_listings/serializers.py:292-297` | The owner moves `pending → sold/hidden`, and the ad drops out of the moderation queue. | From `pending/rejected` allow only `hidden`, or forbid until moderation. |
+| B12 | недочёт | `favorites/views.py:21`, `saved_searches/views.py:14` | Lists without pagination and without a limit on records. | Pagination / limit. |
+| B13 | недочёт | `listings/serializers.py:17` | `seller` (user pk) is returned publicly in the wholesale lots catalogue (module frozen for now). | Remove it or use `public_display_name`. |
+| B14 | недочёт | `core/modules.py`, `core/middleware.py` | There is no `C2C_ENABLED` flag in the code (planned in task 6.7): `/api/v1/local/`, favorites, searches, reports are not closed by a flag. | Check against ROADMAP 6.7. |
+| B15 | недочёт | `tests/test_authz_matrix.py:288` | No tests for B1–B6. | Add regression tests. |
 
-**В порядке:** обработка фото (`core/uploads.py`: тип по содержимому, лимиты байт/пикселей, снятие EXIF/GPS, uuid-имена, без SVG/GIF); права владельца на фото и promote (403 чужому); mass assignment закрыт; телефон только через `/contact/` для ACTIVE с троттлингом; ordering по белому списку; N+1 закрыт; поиски/избранное фильтруются по пользователю; legacy `cars/` выключен по умолчанию.
+**In order:** photo processing (`core/uploads.py`: type by content, byte/pixel limits, EXIF/GPS removal, uuid names, no SVG/GIF); owner rights for photos and promote (403 to someone else); mass assignment is closed; phone only via `/contact/` for ACTIVE with throttling; ordering by whitelist; N+1 closed; searches/favorites are filtered by user; legacy `cars/` is disabled by default.
 
-## C. Фронтенд, зависимости, инфраструктура, CI
+## C. Frontend, dependencies, infrastructure, CI
 
-| # | Уровень | Где | Суть | Исправление |
+| # | Level | Where | Issue | Fix |
 |---|---|---|---|---|
-| C1 | **критично** | `frontend/package.json:17` | `next` 16.2.9: `npm audit` — 1 critical + 4 high, в т.ч. **неаутентифицированный RCE** в Image Optimization (AVIF/SVG, GHSA-2xp9-vwfh-vxw4, GHSA-2464-fhr4-w9xw), SSRF в оптимизаторе, cache poisoning ISR. `/_next/image` открыт наружу; вложенный `sharp` 0.34.5 тоже уязвим. | `next` и `eslint-config-next` ≥ 16.4.3, пересобрать образ. |
-| C2 | **критично** | история git, коммит `a47169c` (`.claude/settings.local.json`) | В публичном репозитории в истории `origin/main` лежит **настоящий токен Telegram-бота**. Из дерева удалён в `a6e0a57`, но доступен любому. Gitleaks в CI историю не сканирует (`ci-cd.yml:10-19`). | Перевыпустить токен в BotFather (если ещё не сделано); чистка истории после этого не обязательна. |
-| C3 | важно | `requirements.txt:4` | `Pillow==12.2.0` — много известных уязвимостей (по OSV 5 critical); Pillow обрабатывает загружаемые фото. | ≥ 12.3.x / 13.x, прогнать тесты загрузки. |
-| C4 | важно | `requirements.txt:7` | `PyJWT==2.13.0` — известные уязвимости (1 critical); через неё SimpleJWT проверяет токены. | 2.15.x. |
-| C5 | важно | `requirements.txt:2-3` | `Django==6.0.6` (1 high), `djangorestframework==3.17.1` (3 high). | Django 6.0.8, DRF 3.18.2; pip-audit/npm audit в CI (задача 7.5). |
-| C6 | важно | `Dockerfile.backend:25`, `.dockerignore` | `COPY . .` запекает в образ `dump.sql` (дамп БД с ПДн), `pgdata/`, `private_media/`, `.env.e2e`, `.claude/`, `.coverage`. | Дописать исключения из `docs/tasks/7.3-containers.md:31`. |
-| C7 | важно | `nginx/nginx.conf:101-111`, `frontend/next.config.ts:20-28` | На страницах Next нет CSP, `X-Frame-Options`/`frame-ancestors`, `nosniff` — clickjacking `/login`, `/me`; HTTPS закомментирован (`nginx.conf:113-120`). | Задача 7.1. |
-| C8 | недочёт | `Dockerfile.backend`, `Dockerfile.frontend:28-37` | Процессы от root; во frontend-runtime весь `node_modules` с dev-зависимостями. | Задача 7.3 (non-root, `output: 'standalone'`). |
-| C9 | недочёт | `docker-compose.yml:35-38` | Redis без пароля (наружу закрыт, но доступен любому контейнеру сети). | `REDIS_PASSWORD` (7.3/7.5). |
-| C10 | недочёт | `nginx/nginx.conf:89` | `/admin/` открыт в интернет, только `limit_req` на логин. | allow/deny по IP или VPN. |
-| C11 | недочёт | `.github/workflows/ci-cd.yml:1-9, 246-253` | Нет `permissions:`; actions по тегам, не SHA; `appleboy/ssh-action` без `fingerprint` (подмена сервера). | `permissions: contents: read`, `fingerprint:`. |
-| C12 | недочёт | `Dockerfile` (корень) | Мёртвый файл: `npm install` без lock, root, `server.js` не существует. | Удалить. |
-| C13 | недочёт | `.env.docker.example:10-11` | Слабый пароль БД по умолчанию `autoforyou_dev_pass` (`deploy.sh` отклоняет, ручной `compose up` — нет). | Оставить пустым. |
+| C1 | **критично** | `frontend/package.json:17` | `next` 16.2.9: `npm audit` — 1 critical + 4 high, incl. **unauthenticated RCE** in Image Optimization (AVIF/SVG, GHSA-2xp9-vwfh-vxw4, GHSA-2464-fhr4-w9xw), SSRF in the optimizer, ISR cache poisoning. `/_next/image` is exposed; the nested `sharp` 0.34.5 is also vulnerable. | `next` and `eslint-config-next` ≥ 16.4.3, rebuild the image. |
+| C2 | **критично** | git history, commit `a47169c` (`.claude/settings.local.json`) | The history of `origin/main` in the public repository contains a **real Telegram bot token**. Removed from the tree in `a6e0a57`, but accessible to anyone. Gitleaks in CI does not scan the history (`ci-cd.yml:10-19`). | Reissue the token in BotFather (if not done yet); cleaning the history afterwards is not mandatory. |
+| C3 | важно | `requirements.txt:4` | `Pillow==12.2.0` — many known vulnerabilities (by OSV 5 critical); Pillow processes uploaded photos. | ≥ 12.3.x / 13.x, run the upload tests. |
+| C4 | важно | `requirements.txt:7` | `PyJWT==2.13.0` — known vulnerabilities (1 critical); SimpleJWT verifies tokens through it. | 2.15.x. |
+| C5 | важно | `requirements.txt:2-3` | `Django==6.0.6` (1 high), `djangorestframework==3.17.1` (3 high). | Django 6.0.8, DRF 3.18.2; pip-audit/npm audit in CI (task 7.5). |
+| C6 | важно | `Dockerfile.backend:25`, `.dockerignore` | `COPY . .` bakes `dump.sql` (a DB dump with PII), `pgdata/`, `private_media/`, `.env.e2e`, `.claude/`, `.coverage` into the image. | Add the exclusions from `docs/tasks/7.3-containers.md:31`. |
+| C7 | важно | `nginx/nginx.conf:101-111`, `frontend/next.config.ts:20-28` | No CSP, `X-Frame-Options`/`frame-ancestors`, `nosniff` on Next pages — clickjacking of `/login`, `/me`; HTTPS is commented out (`nginx.conf:113-120`). | Task 7.1. |
+| C8 | недочёт | `Dockerfile.backend`, `Dockerfile.frontend:28-37` | Processes run as root; the frontend runtime has the whole `node_modules` with dev dependencies. | Task 7.3 (non-root, `output: 'standalone'`). |
+| C9 | недочёт | `docker-compose.yml:35-38` | Redis without a password (closed to the outside, but reachable by any container on the network). | `REDIS_PASSWORD` (7.3/7.5). |
+| C10 | недочёт | `nginx/nginx.conf:89` | `/admin/` is open to the internet, with only `limit_req` on login. | allow/deny by IP or VPN. |
+| C11 | недочёт | `.github/workflows/ci-cd.yml:1-9, 246-253` | No `permissions:`; actions pinned by tags, not SHA; `appleboy/ssh-action` without `fingerprint` (server substitution). | `permissions: contents: read`, `fingerprint:`. |
+| C12 | недочёт | `Dockerfile` (root) | Dead file: `npm install` without a lock, root, `server.js` does not exist. | Delete. |
+| C13 | недочёт | `.env.docker.example:10-11` | Weak default DB password `autoforyou_dev_pass` (`deploy.sh` rejects it, a manual `compose up` does not). | Leave it empty. |
 
-**В порядке:** JWT только в httpOnly-cookie, CSRF-заголовок, нет `dangerouslySetInnerHTML`/`eval`, `?next=` через `lib/safe-next.ts`, SSR не тянет лишнего, `NEXT_PUBLIC_*` — только URL; nginx: media не-картинки как attachment + nosniff, `/protected-media/` internal, XFF не подменить, `server_tokens off`; БД и Mailpit только на 127.0.0.1; gunicorn не стартует с DEBUG; в текущем дереве живых секретов нет; `pull_request_target` не используется.
+**In order:** JWT only in httpOnly cookie, CSRF header, no `dangerouslySetInnerHTML`/`eval`, `?next=` via `lib/safe-next.ts`, SSR does not pull extra data, `NEXT_PUBLIC_*` — only URLs; nginx: non-image media as attachment + nosniff, `/protected-media/` internal, XFF cannot be spoofed, `server_tokens off`; DB and Mailpit only on 127.0.0.1; gunicorn does not start with DEBUG; no live secrets in the current tree; `pull_request_target` is not used.
 
-## D. Аккаунты, аутентификация, настройки проекта
+## D. Accounts, authentication, project settings
 
-Проверочные скрипты: `scratchpad/probe.py`, `scratchpad/probe2.py` (в проект не добавлены).
+Check scripts: `scratchpad/probe.py`, `scratchpad/probe2.py` (not added to the project).
 
-| # | Уровень | Где | Суть | Исправление |
+| # | Level | Where | Issue | Fix |
 |---|---|---|---|---|
-| D1 | важно | `users/admin.py:58`, `:110` | Смена пароля через админку («Змінити пароль») и `manage.py changepassword` **не отзывает сессии**: `session_version` не растёт, старые access/refresh работают (подтверждено). Угнанный аккаунт остаётся у атакующего. | `change_password_form` с `revoke_all_sessions(user)` в `save()` + тест. |
-| D2 | важно | `users/views.py:125`, `users/models.py:118` | Вход чувствителен к регистру email, а регистрация и сброс — нет: `John.Doe@…` не входит как `john.doe@…` (подтверждено 401). Возможны дубли, отличающиеся регистром. | `email__iexact` в `get_by_natural_key`, хранить в нижнем регистре, `UniqueConstraint(Lower('email'))`. |
-| D3 | недочёт | `users/serializers.py:33` | `validate_password` без `user` → `UserAttributeSimilarityValidator` не работает: пароль = email принят (201). | Вызывать в `validate()` с `CustomUser(email=…)`. |
-| D4 | недочёт | `users/views.py:255`, `:346` | Письма сброса и «вже є акаунт» лимитированы только по IP — с пула IP можно бомбить чужой ящик и портить репутацию домена. | Лимит по HMAC-хэшу адреса (~3/час), ответ тот же. |
-| D5 | недочёт | `core/settings.py:21` | `_TESTING = 'test' in sys.argv` срабатывает на `celery -Q test`/`--hostname test` → в проде отключаются проверка SECRET_KEY, HSTS, капча, почта в locmem. | `sys.argv[1:2] == ['test']`. |
-| D6 | недочёт | `users/admin.py:128` | `is_superuser/is_staff/groups/user_permissions` правит любой staff с `change_customuser` (сейчас право никому не выдано — скрытая эскалация). | readonly для не-superuser. |
-| D7 | недочёт | `users/serializers.py:44` | Телефон при регистрации не валидируется (`UA_PHONE_VALIDATOR` только в профиле). | Добавить валидатор в `RegisterSerializer`. |
-| D8 | недочёт | `users/services.py:35` | Проверка «уже есть pending-заявка дилера» без транзакции — два параллельных POST дают две заявки. | Частичный `UniqueConstraint` + 409. |
-| D9 | недочёт | `core/test_runner.py:58` | Сетевой предохранитель не перехватывает `connect_ex` и `sendto` (UDP). | Обернуть их `_check_address`. |
+| D1 | важно | `users/admin.py:58`, `:110` | A password change via the admin («Змінити пароль») and `manage.py changepassword` **does not revoke sessions**: `session_version` does not grow, old access/refresh tokens keep working (confirmed). A hijacked account stays with the attacker. | `change_password_form` with `revoke_all_sessions(user)` in `save()` + test. |
+| D2 | важно | `users/views.py:125`, `users/models.py:118` | Sign-in is case-sensitive for email, while registration and reset are not: `John.Doe@…` does not sign in as `john.doe@…` (confirmed 401). Duplicates differing only in case are possible. | `email__iexact` in `get_by_natural_key`, store in lower case, `UniqueConstraint(Lower('email'))`. |
+| D3 | недочёт | `users/serializers.py:33` | `validate_password` without `user` → `UserAttributeSimilarityValidator` does not work: a password equal to the email is accepted (201). | Call it in `validate()` with `CustomUser(email=…)`. |
+| D4 | недочёт | `users/views.py:255`, `:346` | Reset letters and "account already exists" are limited only by IP — from a pool of IPs one can bomb someone's mailbox and damage the domain's reputation. | Limit by HMAC hash of the address (~3/hour), the same response. |
+| D5 | недочёт | `core/settings.py:21` | `_TESTING = 'test' in sys.argv` triggers on `celery -Q test`/`--hostname test` → in production the SECRET_KEY check, HSTS and captcha are disabled, and mail goes to locmem. | `sys.argv[1:2] == ['test']`. |
+| D6 | недочёт | `users/admin.py:128` | `is_superuser/is_staff/groups/user_permissions` can be edited by any staff with `change_customuser` (currently this right is granted to nobody — a hidden escalation). | readonly for non-superusers. |
+| D7 | недочёт | `users/serializers.py:44` | The phone at registration is not validated (`UA_PHONE_VALIDATOR` only in the profile). | Add the validator to `RegisterSerializer`. |
+| D8 | недочёт | `users/services.py:35` | The check "a pending dealer application already exists" has no transaction — two parallel POSTs create two applications. | Partial `UniqueConstraint` + 409. |
+| D9 | недочёт | `core/test_runner.py:58` | The network safeguard does not intercept `connect_ex` and `sendto` (UDP). | Wrap them with `_check_address`. |
 
-**В порядке:** JWT 15 мин/7 дней, ротация + blacklist, claim `sv` под `select_for_update`, отзыв сессий при сбросе/смене пароля через API, logout-all, бан; httpOnly-cookie, Secure, SameSite, CSRF; lockout с HMAC/NFKC (и в админке) + nginx `limit_req`; одинаковые ответы при регистрации/входе/сбросе (нет перечисления); одноразовые токены; `role`/`is_verified_dealer`/`is_staff` read-only; экспорт данных без ПДн контрагентов; проверки SECRET_KEY/DEBUG; CORS без credentials при `*`; схема API только для admin; `PiiScrubFilter` везде; `site_settings` — whitelist полей.
+**In order:** JWT 15 min / 7 days, rotation + blacklist, claim `sv` under `select_for_update`, session revocation on reset/password change via the API, logout-all, ban; httpOnly cookie, Secure, SameSite, CSRF; lockout with HMAC/NFKC (also in admin) + nginx `limit_req`; identical responses on registration/sign-in/reset (no enumeration); one-time tokens; `role`/`is_verified_dealer`/`is_staff` read-only; data export without PII of counterparties; SECRET_KEY/DEBUG checks; CORS without credentials when `*`; API schema only for admin; `PiiScrubFilter` everywhere; `site_settings` — a field whitelist.
 
-## E. Сообщения, уведомления, доставка, калькулятор, учёт задач
+## E. Messages, notifications, delivery, calculator, task ledger
 
-| # | Уровень | Где | Суть | Исправление |
+| # | Level | Where | Issue | Fix |
 |---|---|---|---|---|
-| E1 | важно | `pricing/management/commands/seed_rates.py:79-83`, `docker/entrypoint.sh:30` | Сид при каждом старте контейнера кладёт **демо-курс 41.50/0.92 на сегодня**, если НБУ за сегодня ещё не загружен — после рестарта до 09:00 все расчёты и снимки `Calculation` идут по демо-курсу, хотя вчерашний настоящий есть. | Демо-курс только при пустой `ExchangeRate` или `NBU_MODE=demo`. |
-| E2 | важно | `seed_rates.py:51,66,73,109,135`, `seed_auction_fees.py:178,198` | `get_or_create` без `valid_from` на каждом старте: после закрытия старой ставки и создания новой — `MultipleObjectsReturned`, справочники досеиваются частично; удалённый админом плейсхолдер **возвращается** после рестарта и попадает в расчёт. | Сиды только на пустой базе или ручным шагом. |
-| E3 | важно | `messaging/services.py:115-120`, `messaging/views.py:106` | Брокер/админ, не участвующий в импортном диалоге, при открытии помечает прочитанными **все** сообщения, включая ответы коллег покупателю; счётчик брокера раздут. | Не-участнику помечать только сообщения инициатора. |
-| E4 | важно | `messaging/views.py:56-75`, `messaging/serializers.py:72-85` | Список диалогов без пагинации; prefetch всех сообщений всех диалогов; N+1 в `get_other_participant`; детальный просмотр отдаёт всю переписку. Раздутый диалог (300 req/h) делает просмотры тяжёлыми для всех брокеров (DoS). | Пагинация, аннотации `Subquery`/`Count(filter=)`, сообщения порциями. |
-| E5 | недочёт | `messaging/views.py:109-127`, `services.py:102-112,184` | Ответ в диалог не проверяет активность объявления и получателя; уведомление с ПДн создаётся для удалённого аккаунта. | 403 «диалог закрыт», получатели только `is_active`. |
-| E6 | недочёт | `messaging/services.py:67,92` | Двойной клик «Написати» → `IntegrityError` → 500. | Поймать и вернуть существующий диалог. |
-| E7 | недочёт | `notifications/views.py:27-30` | `mark-read {"id":"abc"}` → 500. | `IntegerField` в сериализаторе, 400. |
-| E8 | недочёт | `shipments/serializers.py:30`, `views.py:23-28` | Наблюдатель сборного контейнера видит VIN, лот и фото **чужих** авто (`fields='__all__'`). Сейчас модуль заморожен `SHIPMENTS_ENABLED`. | При разморозке — только свои авто. |
-| E9 | недочёт | `pricing/models.py:84` | Перекрывающиеся диапазоны `bid_min..bid_max` тиров проходят `clean()`; применяемый тир решает `pk`. | Проверка пересечения диапазонов в `AuctionFeeTier.clean()`. |
-| E10 | недочёт | `pricing/serializers.py:34` | `calculation_date` не ограничен: гость видит будущие (ещё не вступившие) тарифы. | Диапазон «сегодня − N … сегодня». |
-| E11 | недочёт | `task_ledger/sanitize.py:17-19` | Короткие строки без пробелов хранятся открыто после `scrub` (токен, IBAN, VIN не маскируются); сейчас таких аргументов нет — защита на договорённости. | По умолчанию `<str:len>`, открыто — allowlist имён. |
-| E12 | недочёт | `messaging/tests.py`, `tests/test_authz_matrix.py:274-279` | Нет тестов на доступ к импортным диалогам (`handles_imports`). | Добавить. |
+| E1 | важно | `pricing/management/commands/seed_rates.py:79-83`, `docker/entrypoint.sh:30` | The seed at every container start puts the **demo rate 41.50/0.92 for today** if the NBU rate for today is not yet loaded — after a restart before 09:00 all calculations and `Calculation` snapshots use the demo rate, although yesterday's real one exists. | Demo rate only when `ExchangeRate` is empty or `NBU_MODE=demo`. |
+| E2 | важно | `seed_rates.py:51,66,73,109,135`, `seed_auction_fees.py:178,198` | `get_or_create` without `valid_from` at every start: after closing an old rate and creating a new one — `MultipleObjectsReturned`; reference data is partially re-seeded; a placeholder deleted by the admin **comes back** after a restart and enters the calculation. | Seeds only on an empty database or as a manual step. |
+| E3 | важно | `messaging/services.py:115-120`, `messaging/views.py:106` | A broker/admin not participating in the import dialogue marks **all** messages as read on opening, including colleagues' replies to the buyer; the broker's counter is inflated. | A non-participant marks only the initiator's messages. |
+| E4 | важно | `messaging/views.py:56-75`, `messaging/serializers.py:72-85` | The dialogue list has no pagination; prefetch of all messages of all dialogues; N+1 in `get_other_participant`; the detail view returns the whole correspondence. A bloated dialogue (300 req/h) makes views heavy for all brokers (DoS). | Pagination, `Subquery`/`Count(filter=)` annotations, messages in portions. |
+| E5 | недочёт | `messaging/views.py:109-127`, `services.py:102-112,184` | A reply to the dialogue does not check the ad's activity or the recipient; a notification with PII is created for a deleted account. | 403 «диалог закрыт», recipients only `is_active`. |
+| E6 | недочёт | `messaging/services.py:67,92` | A double click on «Написати» → `IntegrityError` → 500. | Catch it and return the existing dialogue. |
+| E7 | недочёт | `notifications/views.py:27-30` | `mark-read {"id":"abc"}` → 500. | `IntegerField` in the serializer, 400. |
+| E8 | недочёт | `shipments/serializers.py:30`, `views.py:23-28` | A watcher of a consolidated container sees VIN, lot and photos of **someone else's** cars (`fields='__all__'`). The module is currently frozen by `SHIPMENTS_ENABLED`. | When unfrozen — only own cars. |
+| E9 | недочёт | `pricing/models.py:84` | Overlapping ranges `bid_min..bid_max` of tiers pass `clean()`; the applied tier is decided by `pk`. | Check for overlapping ranges in `AuctionFeeTier.clean()`. |
+| E10 | недочёт | `pricing/serializers.py:34` | `calculation_date` is not limited: a guest sees future (not yet effective) tariffs. | Range "today − N … today". |
+| E11 | недочёт | `task_ledger/sanitize.py:17-19` | Short strings without spaces are stored openly after `scrub` (token, IBAN, VIN are not masked); currently there are no such arguments — the protection rests on agreement. | By default `<str:len>`; open — an allowlist of names. |
+| E12 | недочёт | `messaging/tests.py`, `tests/test_authz_matrix.py:274-279` | No tests on access to import dialogues (`handles_imports`). | Add them. |
 
-**В порядке:** диалоги только свои (чужой → 404), запрет писать себе; XSS в сообщениях нет; уведомления по `user`, лимит 50; права и гейтинг shipments; калькулятор — только `Decimal`, кросс-курс верный, ставки из БД, снимки неизменяемы; 422/500 без деталей; полная сетка тарифов только broker/admin; троттлинг калькулятора; `metrics` без ПДн; `FailedTask` только admin read-only; `e2e_seed` защищён флагом и паролем.
-## F. Платежи, сделки, интеграции, Telegram-бот
+**In order:** dialogues only own (someone else's → 404), a ban on writing to yourself; no XSS in messages; notifications by `user`, limit 50; shipments rights and gating; calculator — only `Decimal`, cross-rate correct, rates from DB, snapshots immutable; 422/500 without details; full tariff grid only for broker/admin; calculator throttling; `metrics` without PII; `FailedTask` only admin read-only; `e2e_seed` protected by a flag and a password.
 
-Подделка подписи при пустом ключе и схлопывание `../` в URL Opendatabot подтверждены скриптом, остальное — по коду.
+## F. Payments, deals, integrations, Telegram bot
 
-| # | Уровень | Где | Суть | Исправление |
+Signature forgery with an empty key and the collapse of `../` in the Opendatabot URL are confirmed by script; the rest by code.
+
+| # | Level | Where | Issue | Fix |
 |---|---|---|---|---|
-| F1 | **критично** | `payments/liqpay_client.py:216-222,275-285` | При пустом `LIQPAY_PRIVATE_KEY` (дефолт, пока LiqPay не подключён) подпись = `base64(sha1(data))` — **любой подделывает callback**: `promote` → `order_id` → анонимный callback `status=success` → TOP/RENEW бесплатно. `LIQPAY_MODE` нигде не применяется. | Пустой/плейсхолдер-ключ → checkout и callback 503, `decode_callback` бросает исключение; тест. |
-| F2 | **критично** | `payments/views.py:66-115`, `payments/models.py:377-380` | Сумма, валюта, `listing_id`, `purpose` приходят от клиента, владелец не проверяется; `unlock_listing()` переводит **чужой** Listing в `in_stock` (оплата 0.01 в sandbox или подделка из F1). | Цену и листинг — с сервера, проверка владельца/роли; до прайса закрыть флагом. |
-| F3 | важно | `payments/views.py:158-179` | Callback без `atomic`/`select_for_update`, переход из COMPLETED обратно разрешён — двойной success продлевает TOP дважды. | `select_for_update` по `order_id`, COMPLETED — конечный статус. |
-| F4 | важно | `payments/views.py:154-175` | Не сверяются `amount`/`currency`/`action` из callback с `Payment`. | При расхождении не завершать, warning. |
-| F5 | важно | `payments/serializers.py:421-422` | `server_url`/`result_url` задаёт клиент — подписанные колбэки уходят атакующему (материал для replay), open redirect. | Строить из `SITE_URL` на сервере. |
-| F6 | важно | `core/settings.py:406` | `LIQPAY_SANDBOX` по умолчанию `true`, статус `sandbox` → `completed` — на проде с забытой переменной тарифы оплачиваются тестовой картой. | При `not DEBUG` — `false` или `ImproperlyConfigured`. |
-| F7 | важно | `deals/services.py:187-203` | По одному объявлению можно подтвердить несколько сделок (статус SOLD не проверяется) — накрутка бейджа продавца и отзывов фейковыми аккаунтами. | confirm только если нет другой CONFIRMED и не SOLD, `select_for_update`. |
-| F8 | важно | `integrations/providers.py:233-241,272` | `vin`/`plate` в путь Opendatabot без `quote`: `?plate=../../X` → произвольный эндпоинт с **нашим apikey**; ответ (`raw`, `owners`) кэшируется и отдаётся любому авторизованному. Модуль заморожен `VIN_REPORTS_ENABLED`. | `quote(..., safe='')`, regex-валидация, не отдавать `raw`/`owners`. |
-| F9 | недочёт | `telegram_bot/handlers.py:239-243` | Привязка одного Telegram ко второму аккаунту → `IntegrityError` → webhook 500 → Telegram повторяет апдейт; гонка по токену. | `atomic` + `select_for_update`, понятный ответ. |
-| F10 | недочёт | `integrations/tasks.py:64-121` | `TelegramNetworkError`/`TelegramRetryAfter` не входят в `RETRYABLE_EXCEPTIONS` — уведомления теряются при сбое сети. | Слать через `telegram_bot/sender.send_message`, `base=ResilientTask`. |
-| F11 | недочёт | `telegram_bot/tasks.py:104-117` | `self.retry()` внутри `asyncio.run` глотается `except Exception`; `time.sleep(3)` держит воркер. | Пробрасывать `Retry`, `rate_limit` вместо sleep. |
-| F12 | недочёт | `payments/liqpay_client.py:281`, `telegram_bot/views.py:88` | Подпись и секрет сравниваются `!=` (timing). | `hmac.compare_digest`. |
-| F13 | недочёт | `deals/services.py:216-225` | `cancel_deal`/`confirm_deal` без блокировки — CANCELLED при проданном объявлении. | `select_for_update`. |
-| F14 | недочёт | `local_listings/tests.py:894`, `tests/test_e2e.py:252` | Нет тестов на пустой ключ, чужой `listing_id`, расхождение суммы, откат из COMPLETED, параллельный callback. Пункт токена бота (см. C2) в `docs/LAUNCH_CHECKLIST.md:691` не отмечен. | Добавить тесты; отметить пункт после `/revoke`. |
+| F1 | **критично** | `payments/liqpay_client.py:216-222,275-285` | With an empty `LIQPAY_PRIVATE_KEY` (default, while LiqPay is not connected) the signature = `base64(sha1(data))` — **anyone can forge the callback**: `promote` → `order_id` → anonymous callback `status=success` → TOP/RENEW for free. `LIQPAY_MODE` is applied nowhere. | Empty/placeholder key → checkout and callback 503, `decode_callback` raises an exception; test. |
+| F2 | **критично** | `payments/views.py:66-115`, `payments/models.py:377-380` | Amount, currency, `listing_id`, `purpose` come from the client, the owner is not checked; `unlock_listing()` moves **someone else's** Listing to `in_stock` (a 0.01 payment in sandbox, or a forgery from F1). | Price and listing — from the server, owner/role check; close by a flag until the pricing is done. |
+| F3 | важно | `payments/views.py:158-179` | Callback without `atomic`/`select_for_update`; the transition from COMPLETED back is allowed — a double success extends TOP twice. | `select_for_update` by `order_id`; COMPLETED — a final status. |
+| F4 | важно | `payments/views.py:154-175` | `amount`/`currency`/`action` from the callback are not compared with `Payment`. | On a mismatch do not complete, warning. |
+| F5 | важно | `payments/serializers.py:421-422` | `server_url`/`result_url` are set by the client — signed callbacks go to the attacker (replay material), open redirect. | Build from `SITE_URL` on the server. |
+| F6 | важно | `core/settings.py:406` | `LIQPAY_SANDBOX` defaults to `true`, status `sandbox` → `completed` — in production with a forgotten variable tariffs are paid with a test card. | When `not DEBUG` — `false` or `ImproperlyConfigured`. |
+| F7 | важно | `deals/services.py:187-203` | Several deals can be confirmed on one ad (the SOLD status is not checked) — inflating the seller's badge and reviews with fake accounts. | confirm only if there is no other CONFIRMED and not SOLD, `select_for_update`. |
+| F8 | важно | `integrations/providers.py:233-241,272` | `vin`/`plate` go into the Opendatabot path without `quote`: `?plate=../../X` → an arbitrary endpoint with **our apikey**; the response (`raw`, `owners`) is cached and given to any authorized user. The module is frozen by `VIN_REPORTS_ENABLED`. | `quote(..., safe='')`, regex validation, do not return `raw`/`owners`. |
+| F9 | недочёт | `telegram_bot/handlers.py:239-243` | Linking one Telegram account to a second account → `IntegrityError` → webhook 500 → Telegram repeats the update; race on the token. | `atomic` + `select_for_update`, a clear response. |
+| F10 | недочёт | `integrations/tasks.py:64-121` | `TelegramNetworkError`/`TelegramRetryAfter` are not in `RETRYABLE_EXCEPTIONS` — notifications are lost on a network failure. | Send via `telegram_bot/sender.send_message`, `base=ResilientTask`. |
+| F11 | недочёт | `telegram_bot/tasks.py:104-117` | `self.retry()` inside `asyncio.run` is swallowed by `except Exception`; `time.sleep(3)` holds the worker. | Re-raise `Retry`; `rate_limit` instead of sleep. |
+| F12 | недочёт | `payments/liqpay_client.py:281`, `telegram_bot/views.py:88` | The signature and the secret are compared with `!=` (timing). | `hmac.compare_digest`. |
+| F13 | недочёт | `deals/services.py:216-225` | `cancel_deal`/`confirm_deal` without a lock — CANCELLED for a sold ad. | `select_for_update`. |
+| F14 | недочёт | `local_listings/tests.py:894`, `tests/test_e2e.py:252` | No tests for an empty key, someone else's `listing_id`, amount mismatch, rollback from COMPLETED, parallel callback. The bot token item (see C2) in `docs/LAUNCH_CHECKLIST.md:691` is not checked. | Add tests; tick the item after `/revoke`. |
 
-**В порядке:** webhook Telegram закрыт 503 при пустом секрете; IDOR в deals закрыт (404), `DealUserSerializer` без email; `IsAdminRole` на импорте лотов; маскировка секретов в `record_error`; таймауты httpx; троттлинг `expensive` у VIN; `csrf_exempt` только на callback и webhook; деньги в `Decimal`.
+**In order:** the Telegram webhook is closed with 503 on an empty secret; IDOR in deals is closed (404), `DealUserSerializer` has no email; `IsAdminRole` on lot import; secret masking in `record_error`; httpx timeouts; `expensive` throttling for VIN; `csrf_exempt` only on the callback and the webhook; money in `Decimal`.
