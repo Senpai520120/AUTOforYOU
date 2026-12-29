@@ -1,6 +1,6 @@
 # Pre-launch checks against the e2e stack on a throwaway runner: API fuzzing, a passive security scan,
-# a load smoke, image vulnerabilities and broken links. Slow, so weekly, manually and on PRs that change
-# these checks themselves. Every job raises its own stack through scripts/readiness-stack.sh.
+# a load smoke, image vulnerabilities, broken links and the upgrade of an older database. Slow, so weekly, manually and on PRs that change
+# these checks themselves. The jobs that need the stack raise it through scripts/readiness-stack.sh.
 name: Readiness checks
 
 on:
@@ -17,6 +17,9 @@ on:
       - "load/**"
       - ".zap/**"
       - ".trivyignore"
+      - "**/migrations/**"
+      - "scripts/check_upgrade*"
+      - "tests/test_check_upgrade.py"
 
 permissions:
   contents: read
@@ -238,3 +241,54 @@ jobs:
       - name: Stack logs on failure
         if: failure()
         run: ./scripts/readiness-stack.sh logs
+
+  migrations:
+    name: Upgrade of an older database
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.4-alpine
+        env:
+          POSTGRES_DB: autoforyou
+          POSTGRES_USER: autoforyou
+          POSTGRES_PASSWORD: autoforyou_ci
+        options: >-
+          --health-cmd "pg_isready -U autoforyou"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      SECRET_KEY: ci-secret-key-not-used-in-prod
+      DEBUG: "true"
+      DATABASE_URL: postgres://autoforyou:autoforyou_ci@localhost:5432/autoforyou
+      NBU_MODE: demo
+      TELEGRAM_BOT_TOKEN: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the script checks out an older commit
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Upgrade the database of an older version
+        run: |
+          mkdir -p readiness-report
+          ./scripts/check_upgrade.sh 2>&1 | tee readiness-report/upgrade.log
+      - name: Summary
+        if: always()
+        run: ./scripts/readiness-stack.sh summary "Upgrade of an older database" readiness-report/upgrade.log 40
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readiness-migrations
+          path: readiness-report/
+          retention-days: 14
