@@ -114,6 +114,7 @@ services:
       BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
       BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
       BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-3}
+      BACKUP_KEEP_MEDIA: ${BACKUP_KEEP_MEDIA:-2}
       # If media is in S3, no archive is made for it (the volumes are empty / unused).
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-}
       PRIVATE_S3_BUCKET_NAME: ${PRIVATE_S3_BUCKET_NAME:-}

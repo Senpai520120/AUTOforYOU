@@ -124,6 +124,7 @@ By default the log is off: values (name, phone, email) are substituted directly 
 
 - **Alert:** the task `core.tasks.alert_disk_usage` every 30 minutes sends a message to Telegram/email (`FAILED_TASK_ALERT_*`) when the disk is filled to `DISK_ALERT_THRESHOLD_PERCENT` (85%) or more; a repeat no more often than once per `DISK_ALERT_COOLDOWN_MINUTES` (360).
 - **Check:** `df -h`, `docker system df`, `du -sh backups`.
+- **Media archives** (`backups/autoforyou-media_*`): `BACKUP_KEEP_MEDIA` (2) newest are kept locally. They are not deleted while the off-server copy fails, so check the `backup` log first.
 - **Action:** `docker image prune` (do not delete the tags of the current and previous deploy: they are needed for rollback), `journalctl --vacuum-size=200M`.
 - **Then:** `docker compose restart db backend`.
 
