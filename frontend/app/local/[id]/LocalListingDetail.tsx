@@ -384,7 +384,7 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
             </div>
           )}
 
-          {social && isOwner && ['active', 'pending', 'rejected', 'hidden'].includes(listing.status) && (
+          {social && isOwner && ['active', 'pending', 'rejected', 'hidden', 'expired'].includes(listing.status) && (
             <div className="mt-3 flex gap-2">
               <Button asChild variant="outline" className="flex-1 border-primary font-medium text-primary hover:bg-primary/5 hover:text-primary">
                 <Link href={`/local/${listing.id}/edit`}>
