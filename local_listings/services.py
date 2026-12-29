@@ -897,26 +897,32 @@ def photo_purge_days() -> int:
     return max(1, int(settings.LOCAL_LISTING_PHOTO_PURGE_DAYS))
 
 
-def listings_due_for_photo_purge(now=None):
-    """Rejected/sold listings closed (updated_at) no later than N days ago that still have photos."""
+def _closed_long_enough(now=None):
     from datetime import timedelta
     border = (now or timezone.now()) - timedelta(days=photo_purge_days())
-    return LocalListing.objects.filter(
-        status__in=PURGE_PHOTO_STATUSES, updated_at__lte=border, images__isnull=False,
-    ).distinct()
+    return LocalListing.objects.filter(status__in=PURGE_PHOTO_STATUSES, updated_at__lte=border)
+
+
+def listings_due_for_photo_purge(now=None):
+    """Rejected/sold listings closed (updated_at) no later than N days ago that still have photos."""
+    return _closed_long_enough(now).filter(images__isnull=False).distinct()
 
 
 def purge_listing_photos(listing: LocalListing) -> int:
     """Delete the listing's photos (records; the files and thumbnails go by the post_delete signal after the
 commit).
 
-    Only for rejected/sold: otherwise 0. Idempotent. Returns the number of deleted photos.
+    Only for listings that are still due at the moment of deletion: otherwise 0. Idempotent. Returns the number
+    of deleted photos.
     """
-    if listing.status not in PURGE_PHOTO_STATUSES:
-        return 0
     count = 0
     with transaction.atomic():
-        for image in listing.images.all():
+        # The selection may be stale by now: the owner may have resubmitted the ad or added a photo. The row lock
+        # is the one photo uploads queue on.
+        due = _closed_long_enough().select_for_update().filter(pk=listing.pk).first()
+        if due is None:
+            return 0
+        for image in due.images.all():
             image.delete()
             count += 1
     return count

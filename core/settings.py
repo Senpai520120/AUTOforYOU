@@ -1059,6 +1059,14 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'local_listings.tasks.warn_expiring_listings',
         'schedule': _crontab(hour=9, minute=15),
     },
+    # The last-day reminder of terms that end before the morning run; nobody is written to at night.
+    # expire_seconds: after midnight «tomorrow» would be another day.
+    'warn-early-expiring-listings-evening': {
+        'task': 'local_listings.tasks.warn_expiring_listings',
+        'schedule': _crontab(hour=19, minute=0),
+        'kwargs': {'evening': True},
+        'options': {'expire_seconds': 14400},
+    },
     # 9.22: takes the feeds whose daily time has come, a few at a time; nothing while DEALER_FEED_ENABLED=false
     'dealer-feeds-due': {
         'task': 'local_listings.tasks.start_due_dealer_feeds',
@@ -1086,9 +1094,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(minute='*/15'),
         'options': {'expire_seconds': 840},
     },
+    # The key keeps its old name: DatabaseScheduler would leave the row of a renamed entry running
     'expire-listings-daily': {
         'task': 'local_listings.tasks.expire_listings',
-        'schedule': _crontab(hour=9, minute=20),
+        'schedule': _crontab(minute='7-59/15'),
+        'options': {'expire_seconds': 840},
     },
     # Deletion of photos of rejected/sold listings older than N days (10.30)
     'purge-closed-listing-photos-daily': {

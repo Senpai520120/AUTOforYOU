@@ -9659,17 +9659,29 @@ components:
             type: string
         max_active_listings:
           type: integer
-        posting_open:
-          type: boolean
+        min_photos:
+          type: integer
         mileage_max:
           type: integer
         sale_notice:
           type: string
+        description_max:
+          type: integer
+        posting_open:
+          type: boolean
+        city_search_min_chars:
+          type: integer
+        city_search_limit:
+          type: integer
       required:
       - allowed_types
+      - city_search_limit
+      - city_search_min_chars
+      - description_max
       - max_active_listings
       - max_photos
       - mileage_max
+      - min_photos
       - photo_max_size_mb
       - posting_open
       - sale_notice
@@ -11803,6 +11815,7 @@ components:
       - lead_undelivered
       - contact_anomaly
       - listing_expires_today
+      - listing_expires_tomorrow
       - listing_expired
       - moderation_pending
       - report_new

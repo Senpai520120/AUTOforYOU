@@ -22,11 +22,9 @@ class Command(BaseCommand):
         apply = opts['apply'] and not opts['dry_run']
         listings = photos = 0
         for listing in listings_due_for_photo_purge().iterator():
-            listings += 1
-            if apply:
-                photos += purge_listing_photos(listing)
-            else:
-                photos += listing.images.count()
+            found = purge_listing_photos(listing) if apply else listing.images.count()
+            photos += found
+            listings += bool(found)
         prefix = 'Deleted' if apply else 'Plan (dry-run, add --apply)'
         self.stdout.write(self.style.SUCCESS(
             f'{prefix}: listings {listings}, photos {photos} (older than {photo_purge_days()} days).'

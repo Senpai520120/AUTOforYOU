@@ -23,6 +23,7 @@ from users.new_account import lock_users
 from . import dealer_feed, dealer_pages
 from .models import (
     AuctionHost,
+    BlockedSource,
     City,
     ContactView,
     DealerContactView,
@@ -55,6 +56,7 @@ from .services import (
     listing_version,
     min_photos,
     reject_listing,
+    unblock_listing,
 )
 from .stats import EVENT_FIELDS
 from .status import journal_created
@@ -604,7 +606,7 @@ class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
     raw_id_fields = ['owner', 'moderated_by']
     # 8.2: tens of thousands of items — search instead of a list
     autocomplete_fields = ['region', 'city', 'make_ref', 'model_ref']
-    actions = [approve_listings, reject_with_reason, 'publish_to_telegram', 'republish_to_telegram',
+    actions = [approve_listings, reject_with_reason, 'unblock', 'publish_to_telegram', 'republish_to_telegram',
                'remove_from_telegram']
 
     def get_queryset(self, request):
@@ -618,6 +620,29 @@ class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
     @admin.display(description='Telegram')
     def telegram_status(self, obj):
         return getattr(obj, '_tg_status', None) or '—'
+
+    def has_moderate_permission(self, request):
+        return _can_moderate(request)
+
+    @admin.action(description='Розблокувати оголошення', permissions=['moderate'])
+    def unblock(self, request, queryset):
+        """A block by a report or a moderator only: the ads of a banned owner come back with the unban."""
+        count = banned = own = 0
+        for listing in queryset.filter(status=LocalListing.Status.BLOCKED).select_related('owner'):
+            if listing.blocked_source == BlockedSource.USER_BAN or listing.owner.is_banned:
+                banned += 1
+            elif listing.owner_id == request.user.pk:  # it closes the complaints: nobody decides their own
+                own += 1
+            else:
+                unblock_listing(listing, request.user, request=request)
+                count += 1
+        self.message_user(request, f'Розблоковано оголошень: {count}.', messages.SUCCESS)
+        if banned:
+            self.message_user(
+                request, f'Власника заблоковано, спочатку розблокуйте користувача. Пропущено: {banned}.',
+                messages.WARNING)
+        if own:
+            self.message_user(request, f'Власні оголошення розблоковує інший модератор: {own}.', messages.WARNING)
 
     def has_publish_permission(self, request):
         # A separate right (admins group), not «change listing»: moderators cannot post (5.2, 07-S1).
