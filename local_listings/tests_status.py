@@ -86,6 +86,7 @@ ALLOWED_STATUS_WRITES = {
     ('users/services.py', 'apply_for_dealer'): 1,
     ('users/services.py', '_decide'): 1,
     ('deals/services.py', 'cancel_open_deals'): 1,
+    ('deals/services.py', 'cancel_deals_of'): 1,
     ('deals/services.py', 'confirm_deal'): 1,
     ('deals/services.py', 'cancel_deal'): 1,
     ('deals/services.py', 'cancel_deal_by_admin'): 1,

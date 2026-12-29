@@ -1029,11 +1029,11 @@ paths:
       operationId: v1_broker_leads_list
       description: 'Only broker and admin. Filters by whitelist: status, source, assigned_to=me|none,
         reminder=today (an open reminder for today or earlier, Kyiv time), utm_source
-        (exact match, up to 100 characters), search (name or phone), ordering=created_at|-created_at.
-        An unknown filter value or a too-long value gives 400. The response has new_count
-        — the number of new leads, median_response_minutes — the median minutes to
-        the first status change by a person for leads over the last 30 days (null
-        if there are none).'
+        (exact match, up to 100 characters), search (name, phone or lead number),
+        ordering=created_at|-created_at. An unknown filter value or a too-long value
+        gives 400. The response has new_count — the number of new leads, median_response_minutes
+        — the median minutes to the first status change by a person for leads over
+        the last 30 days (null if there are none).'
       summary: Leads (broker cabinet)
       parameters:
       - name: page
@@ -14756,6 +14756,7 @@ components:
           readOnly: true
         vin:
           type: string
+          nullable: true
           maxLength: 17
         make:
           type: string
@@ -14794,6 +14795,7 @@ components:
           title: Аукцион
         lot_number:
           type: string
+          nullable: true
           title: Номер лота
           maxLength: 50
         created_at:

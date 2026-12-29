@@ -264,7 +264,7 @@ class LeadTests(CleanCacheTestCase):
         lead = leads.change_status(lead, 'in_progress', by=by, note='n' * 900)
         leads.set_partner_status(lead, 'v' * 16, by=by, is_admin=True)
         self.assertLessEqual({len(note) for note in LeadStatusChange.objects.filter(lead=lead).values_list('note', flat=True)}, {0, 500, len(f'partner: — → {"v" * 16}')})
-        self.assertEqual(len(leads._journal_safe('ж' * 150)), 100)
+        self.assertEqual(len(leads.journal_safe('ж' * 150)), 100)
 
     def test_a_request_of_another_broker(self):
         owner, other = make_broker(), make_broker()

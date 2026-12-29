@@ -279,7 +279,7 @@ _BROKER_ERRORS = {
     summary='Leads (broker cabinet)',
     description='Only broker and admin. Filters by whitelist: status, source, assigned_to=me|none, '
                 'reminder=today (an open reminder for today or earlier, Kyiv time), utm_source '
-                '(exact match, up to 100 characters), search (name or phone), '
+                '(exact match, up to 100 characters), search (name, phone or lead number), '
                     'ordering=created_at|-created_at. '
                 'An unknown filter value or a too-long value gives 400. '
                 'The response has new_count — the number of new leads, median_response_minutes — the '
@@ -335,7 +335,7 @@ class BrokerLeadListView(generics.ListAPIView):
             qs = qs.filter(utm__source=utm_source)
         search = value('search')
         if search:
-            cond = Q(name__icontains=search)
+            cond = Q(name__icontains=search) | Q(public_id__icontains=search)
             digits = re.sub(r'\D', '', search)
             if len(digits) >= 3:
                 # Stored as +<code><number>: neither the «00» of an international call nor the «0» of a local one is there.
