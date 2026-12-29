@@ -1,0 +1,40 @@
+"""The nginx limit on /api/ as a whole: what it covers and what it must never refuse.
+
+The templates are read as text: the behaviour itself is checked in CI by scripts/tests/test_cloudflare_realip.sh.
+"""
+import re
+from pathlib import Path
+
+from django.conf import settings
+from django.test import SimpleTestCase
+from django.urls import reverse
+
+NGINX = Path(settings.BASE_DIR) / 'nginx'
+
+
+def _read(*parts):
+    return NGINX.joinpath(*parts).read_text(encoding='utf-8')
+
+
+class ApiLimitTests(SimpleTestCase):
+    def test_general_api_location_limits_rate_and_parallel_requests(self):
+        block = re.search(r'^location /api/ \{(.*?)^\}', _read('templates', 'locations.conf.template'), re.M | re.S)[1]
+        for directive in ('limit_req zone=api burst=150 nodelay;', 'limit_conn api_conn 100;',
+                          'limit_req_status 429;', 'limit_conn_status 429;', 'api-errors.conf'):
+            self.assertIn(directive, block)
+
+    def test_payment_and_bot_deliveries_are_not_counted(self):
+        conf = _read('templates', 'default.conf.template')
+        entries = re.search(r'^map \$uri \$api_client \{(.*?)^\}', conf, re.M | re.S)[1]
+        unlimited = re.findall(r'^\s*(\S+)\s+"";', entries, re.M)
+        self.assertCountEqual(unlimited, [reverse('liqpay-callback'), reverse('telegram-webhook')])
+
+
+class ErrorLogTests(SimpleTestCase):
+    """The nginx error log holds the full client IP and the query string: ordinary events must not reach it."""
+
+    def test_refusals_and_missing_files_are_not_written(self):
+        conf = _read('templates', 'default.conf.template')
+        for directive in ('error_log /var/log/nginx/error.log error;', 'limit_req_log_level info;',
+                          'limit_conn_log_level info;', 'log_not_found off;'):
+            self.assertRegex(conf, rf'(?m)^{re.escape(directive)}\r?$')

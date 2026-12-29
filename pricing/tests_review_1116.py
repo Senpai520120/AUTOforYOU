@@ -133,8 +133,10 @@ class PlaceNamesUkTests(SeededCase):
         self.assertEqual(locs['california'], 'Каліфорнія')
 
     def test_untranslated_location_falls_back_to_code_name(self):
+        UsLandRoute.objects.filter(auction_location='california').update(auction_location_uk='')
+        pricing_cache.invalidate_all()
         locs = {p['value']: p['label'] for p in self._options()['auction_locations']}
-        self.assertEqual(locs['general'], 'General')
+        self.assertEqual(locs['california'], 'California')
 
     def test_admin_name_is_not_overwritten_by_seed(self):
         UsLandRoute.objects.filter(us_port='houston').update(us_port_uk='Хьюстон (власна)')

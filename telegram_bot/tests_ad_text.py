@@ -338,7 +338,7 @@ class QuickAdTest(AdsCase):
     def test_late_photo_of_an_ad_being_sent(self):
         self.album('a', self.TEXT)
         self.fill_consents()
-        with mock.patch('telegram_bot.ad_editor._enqueue'):
+        with mock.patch('telegram_bot.ad_editor._enqueue', return_value=None):
             self.press('ad:send::')
             self.push_photo('a2', 'a', 102)
         self.assertEqual(self.draft()['photos'], ['a0', 'a1'])

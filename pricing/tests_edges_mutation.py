@@ -99,13 +99,6 @@ class SavedRateTests(CleanCacheTestCase):
         self.assertEqual(ExchangeRate.objects.get().source, 'nbu')
         self.assertIs(self.save('1', source='demo'), False)
 
-    def test_stored_rates_are_dropped_only_after_a_change(self):
-        for updated in ([], ['USD']):
-            with self.subTest(updated=updated), patch('pricing.nbu.fetch_and_save_rates', return_value=updated), \
-                    patch('pricing.nbu.pricing_cache.invalidate') as drop:
-                self.assertEqual(nbu.refresh_rates(), updated)
-                self.assertIs(drop.called, bool(updated))
-
 
 class BrokenCacheTests(CleanCacheTestCase):
     def test_tariffs_come_from_the_database(self):

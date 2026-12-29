@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models
 
 from pricing.models import Calculation
@@ -75,7 +76,8 @@ class Listing(models.Model):
         related_name='listings',
         verbose_name='Розрахунок вартості',
     )
-    price = models.DecimalField(max_digits=12, decimal_places=2, verbose_name='Ціна')
+    price = models.DecimalField(
+        max_digits=12, decimal_places=2, verbose_name='Ціна', validators=[MinValueValidator(0)])
     currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.USD, verbose_name='Валюта')
     channel = models.CharField(max_length=10, choices=Channel.choices, default=Channel.RETAIL, verbose_name='Канал')
     status = models.CharField(max_length=15, choices=ListingStatus.choices, default=ListingStatus.IN_TRANSIT, verbose_name='Статус')

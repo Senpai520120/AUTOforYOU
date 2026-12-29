@@ -220,7 +220,11 @@ export interface CalcOptions {
   member_types: CalcOption[];
   payment_types: CalcOption[];
   title_types: CalcOption[];
-  defaults: { member_type: string | null; payment_type: string | null; title_type: string | null };
+  defaults: {
+    member_type: string | null; payment_type: string | null; title_type: string | null;
+    /** The general estimate route (an old backend does not send it). */
+    auction_location?: string | null; us_port?: string | null; eu_port?: string | null;
+  };
   is_configured: boolean;
 }
 

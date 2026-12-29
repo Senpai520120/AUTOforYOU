@@ -15,6 +15,8 @@ CAPTION_MAX = 2200
 MIN_WIDTH, MAX_WIDTH = 320, 1440
 MIN_RATIO, MAX_RATIO = 0.8, 1.91  # width / height: 4:5 .. 1.91:1
 JPEG_QUALITY = 85
+# What `caption` reads of the ad: a change of any of these replaces the post (a test compares).
+CAPTION_FIELDS = ('make', 'model', 'year', 'mileage_km', 'price', 'currency', 'city_id')
 _PHOTO_SALT = 'instagram.photo'
 # make/model are free text: a VIN (17 chars) or a Ukrainian plate must not reach a post.
 _IDENTIFIER_RE = re.compile(
@@ -31,6 +33,16 @@ def fingerprint(listing) -> str:
     """Changes of these replace the post: an old price or photo must not stay on Instagram."""
     image = _main_image(listing)
     return f'{listing.price:.2f}|{listing.currency}|{listing.make}|{listing.model}|{image.pk if image else ""}'
+
+
+def details(listing) -> str:
+    """The rest of what the caption shows. Kept apart from `fingerprint`: posts made before have none."""
+    return f'{listing.year}|{listing.mileage_km}|{listing.city_id}'
+
+
+def is_outdated(post, listing) -> bool:
+    """The text or the photo sent for `post` no longer matches the ad."""
+    return post.fingerprint != fingerprint(listing) or bool(post.details and post.details != details(listing))
 
 
 def listing_url(listing_id: int) -> str:

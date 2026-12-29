@@ -307,6 +307,25 @@ class TestMergeAndAdmin(CleanCacheTestCase):
         self.assertEqual((second.make_ref, second.model_ref.make), (target, target))
         self.assertEqual(resolve_make('volkswagen ag'), target)
 
+    def test_merge_rewrites_the_ids_kept_in_saved_searches(self):
+        target, golf = vw()
+        source, source_golf = make_catalog('Volkswagen AG', 'Golf')
+        polo = make_catalog('Volkswagen AG', 'Polo')[1]
+        other, camry = make_catalog('Toyota', 'Camry')
+        user = make_user()
+        search = SavedSearch.objects.create(user=user, name='a', filters={
+            'make_id': f'{source.pk},{other.pk},{target.pk}', 'model_id': str(source_golf.pk), 'year_min': '2015'})
+        moved = SavedSearch.objects.create(user=user, name='b', filters={'model_id': str(polo.pk)})
+        foreign = SavedSearch.objects.create(user=user, name='c', filters={'make_id': str(other.pk),
+                                                                          'model_id': str(camry.pk)})
+        merge_makes(target, [target, source])
+        for row in (search, moved, foreign):
+            row.refresh_from_db()
+        self.assertEqual(search.filters, {
+            'make_id': f'{target.pk},{other.pk}', 'model_id': str(golf.pk), 'year_min': '2015'})
+        self.assertEqual(moved.filters, {'model_id': str(polo.pk)})
+        self.assertEqual(foreign.filters, {'make_id': str(other.pk), 'model_id': str(camry.pk)})
+
     def test_make_with_listings_cannot_be_deleted(self):
         make, golf = vw()
         linked(make_user(), make, golf)

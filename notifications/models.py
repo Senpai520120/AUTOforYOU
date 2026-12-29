@@ -3,6 +3,8 @@ import datetime
 from django.conf import settings
 from django.db import models
 
+from .defaults import PLACEHOLDERS_HELP
+
 
 class Notification(models.Model):
     class Type(models.TextChoices):
@@ -83,9 +85,8 @@ class NotificationTemplate(models.Model):
     """Notification text, editable in the admin (4.7, 06-C5). Placeholders are in notifications/defaults.py."""
     code = models.CharField(max_length=30, choices=Notification.Type.choices, unique=True, verbose_name='Тип')
     title = models.CharField(max_length=255, verbose_name='Заголовок',
-                             help_text='Плейсхолдери: {listing}, {sender}, {preview}, {rating}')
-    text = models.TextField(blank=True, verbose_name='Текст',
-                            help_text='Плейсхолдери: {listing}, {sender}, {preview}, {rating}')
+                             help_text=f'Плейсхолдери: {PLACEHOLDERS_HELP}')
+    text = models.TextField(blank=True, verbose_name='Текст', help_text=f'Плейсхолдери: {PLACEHOLDERS_HELP}')
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

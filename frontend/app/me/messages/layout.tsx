@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 /** 9.71: dialogs with masters are open even when the listings section or posting is closed. */
 async function mastersOnly() {
-  return directMastersOpen(await getSiteSettings(30));
+  return directMastersOpen(await getSiteSettings());
 }
 
 export async function generateMetadata() {

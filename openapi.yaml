@@ -4084,8 +4084,8 @@ paths:
   /api/v1/metrics/event/:
     post:
       operationId: v1_metrics_event_create
-      description: Only calculator_visit, landing_visit and mobile_bar_click. No personal
-        data; IP and user-agent are not stored. 204 with no body.
+      description: 'Only the public keys: page visits, clicks and lead form events.
+        No personal data; IP and user-agent are not stored. 204 with no body.'
       summary: Client-side counter event
       tags:
       - metrics
@@ -14656,11 +14656,15 @@ components:
         has_master_profile:
           type: boolean
           readOnly: true
+        has_password:
+          type: boolean
+          readOnly: true
       required:
       - created_at
       - deletion_scheduled_for
       - email
       - has_master_profile
+      - has_password
       - id
       - is_admin_role
       - is_email_verified

@@ -122,6 +122,10 @@ The `backup` service makes a Postgres backup every night; before changes `deploy
 File `backups/autoforyou_ДАТА_ЧЧММ.dump` (+ `.sha256`, media archive). Setup, an off-server copy, encryption and restore verification
 (`./scripts/backup-verify.sh`) are described in `docs/LAUNCH_CHECKLIST.md`, sections 2.10 and 7.7.
 
+Media archives are full copies of every photo: only the newest `BACKUP_KEEP_MEDIA` (2) stay in `backups/`, and an older one is deleted
+only after a newer one is verified and, with off-server copies on, sent. Older media is only in the off-server storage, so without
+`BACKUP_S3_BUCKET` a dump older than the kept archives has no media of its date.
+
 > ⚠ The `backups/` folder never gets into git or into the images — this is correct, it holds personal data.
 
 Restore (stops the services, makes a safety dump, asks for confirmation):

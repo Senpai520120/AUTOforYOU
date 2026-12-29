@@ -13,7 +13,7 @@ export const metadata: Metadata = buildMetadata({
 export const dynamic = 'force-dynamic';
 
 export default async function TermsPage() {
-  const s = await getSiteSettings(0);
+  const s = await getSiteSettings();
   return (
     <LegalPage title="Умови використання" settings={s}>
         <section>

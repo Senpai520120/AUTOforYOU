@@ -1,12 +1,12 @@
-import { serverGet } from '@/lib/server-api';
+import { serverFind, serverGet } from '@/lib/server-api';
 import { getSiteSettings } from '@/lib/site-settings';
 
 /** Public settings and limits (task 6.4). null — API unavailable. */
-export async function getSiteConfig(revalidate = 60) {
-  return getSiteSettings(revalidate);
+export async function getSiteConfig() {
+  return getSiteSettings();
 }
 
-/** The paid promotion service from GET /api/v1/local/tariffs/ (without the section — null). */
+/** The paid promotion service from GET /api/v1/local/tariffs/ (without the section — null, a failed request — undefined). */
 export interface PromotionTariff {
   id: number;
   code: string;
@@ -18,8 +18,12 @@ export interface PromotionTariff {
   description: string;
 }
 
-export async function getPromotionTariffs(revalidate = 0): Promise<PromotionTariff[] | null> {
-  return serverGet<PromotionTariff[]>('/api/v1/local/tariffs/', revalidate);
+export async function getPromotionTariffs(revalidate = 0): Promise<PromotionTariff[] | null | undefined> {
+  try {
+    return await serverFind<PromotionTariff[]>('/api/v1/local/tariffs/', revalidate);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Shown next to calculated totals when the admin text is empty or unavailable (13.5). */

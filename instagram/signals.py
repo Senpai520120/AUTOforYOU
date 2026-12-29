@@ -5,12 +5,13 @@ from django.db import transaction
 from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
 
+from instagram.content import CAPTION_FIELDS
 from instagram.models import LIVE_STATUSES, InstagramPost, InstagramSettings
 
 logger = logging.getLogger(__name__)
 
 # Saves of other fields only (counters, reminders) change nothing a post shows.
-_TRACKED = {'status', 'price', 'currency', 'make', 'model', 'has_contact_in_text', 'expires_at'}
+_TRACKED = {'status', 'has_contact_in_text', 'expires_at', 'city', *CAPTION_FIELDS}
 
 
 @receiver(post_save, sender='local_listings.LocalListing')

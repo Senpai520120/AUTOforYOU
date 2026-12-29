@@ -178,9 +178,11 @@ class DeletedAccountTests(TestCase):
 
     def test_planned_deletion_waits_for_its_time(self):
         now = timezone.now()
-        for planned, deleted in ((None, False), (now + timedelta(seconds=1), False), (now, True)):
+        ends_now = now - timedelta(days=5)
+        for planned, deleted in ((None, False), (ends_now + timedelta(seconds=1), False), (ends_now, True)):
             with self.subTest(planned=planned):
-                self.assertIs(anonymize_user(make_user(deletion_scheduled_at=planned), due_before=now), deleted)
+                user = make_user(deletion_scheduled_at=planned, deletion_grace_days=5)
+                self.assertIs(anonymize_user(user, due_before=now), deleted)
 
 
 @override_settings(NEW_ACCOUNT_DAYS=7)

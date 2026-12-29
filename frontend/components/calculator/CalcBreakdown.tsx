@@ -20,10 +20,12 @@ interface Props {
   listingId?: number;
   /** The car as it was submitted; the answer of the calculator does not repeat it. */
   vehicle?: PrintedVehicle;
+  /** Calculated over the general estimate route: the visitor chose no state or location. */
+  generalRoute?: boolean;
   onNewCalculation?: () => void;
 }
 
-export default function CalcBreakdown({ result, listingId, vehicle, onNewCalculation }: Props) {
+export default function CalcBreakdown({ result, listingId, vehicle, generalRoute, onNewCalculation }: Props) {
   // Kept with the id of its calculation: a new result must not print the link of the previous one.
   const [link, setLink] = useState<{ id: number; url: string | null } | null>(null);
   const b = result.breakdown;
@@ -51,6 +53,11 @@ export default function CalcBreakdown({ result, listingId, vehicle, onNewCalcula
           <span className="block text-sm tabular-nums text-muted-foreground">{formatUah(b.total_uah)}</span>
         </span>
       </div>
+      {generalRoute && (
+        <p className="-mt-2 mb-4 text-sm text-muted-foreground" data-testid="calc-general-route">
+          Маршрут: орієнтовний, без вибору штату. Вкажіть штат чи локацію майданчика, щоб уточнити доставку.
+        </p>
+      )}
       <BreakdownTable breakdown={b} rates={result.applied_rates} />
       <RepairEstimate repair={b.repair} />
       {/* Mobile: the total stays pinned to the bottom of the screen while the breakdown is read. */}
