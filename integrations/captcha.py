@@ -160,6 +160,15 @@ def _note_outage(reason: str) -> None:
         logger.warning('captcha outage alert not queued (%s)', type(exc).__name__)
 
 
+def _clear_outage_count() -> None:
+    """The provider answers again, so earlier failures are no longer «in a row». Never fails the visitor."""
+    try:
+        if cache.get(OUTAGE_COUNT_KEY):  # a read on each success, a write only when there is something to clear
+            cache.delete(OUTAGE_COUNT_KEY)
+    except Exception as exc:
+        logger.warning('captcha outage count not cleared (%s)', type(exc).__name__)
+
+
 def get_captcha_verifier() -> CaptchaVerifier:
     provider = settings.CAPTCHA_PROVIDER
     if provider == 'off':
@@ -218,3 +227,4 @@ def require_captcha(request, data, *, point, extra=None):
         if result.reason in OUTAGE_REASONS:
             _note_outage(result.reason)
         raise CaptchaFailed(extra)
+    _clear_outage_count()

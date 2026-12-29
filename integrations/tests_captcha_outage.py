@@ -38,6 +38,26 @@ class CaptchaOutageTests(CleanCacheTestCase):
         tg.assert_called_once()
         self.assertIn('Turnstile', tg.call_args.args[1])
 
+    def succeed(self):
+        with mock.patch(POST, return_value=mock.Mock(json=mock.Mock(return_value={'success': True}))):
+            require_captcha(RequestFactory().post('/'), {'captcha_token': 'x'}, point='broker_lead')
+
+    def test_success_between_failures_starts_the_count_again(self):
+        down = {'side_effect': httpx.ConnectError('down')}
+        self.refuse(OUTAGE_THRESHOLD - 1, **down)
+        self.succeed()
+        self.assertEqual(self.refuse(OUTAGE_THRESHOLD - 1, **down).call_count, 0)
+
+    def test_success_with_nothing_counted_writes_nothing(self):
+        with mock.patch('integrations.captcha.cache.delete') as delete:
+            self.succeed()
+        delete.assert_not_called()
+
+    def test_broken_cache_does_not_refuse_a_visitor(self):
+        with mock.patch('integrations.captcha.cache.get', side_effect=ConnectionError), \
+                self.assertLogs('integrations.captcha', 'WARNING'):
+            self.succeed()
+
     def test_one_alert_for_a_long_series(self):
         self.assertEqual(self.refuse(OUTAGE_THRESHOLD + 5, side_effect=httpx.ConnectError('down')).call_count, 1)
 
