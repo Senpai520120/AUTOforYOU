@@ -109,6 +109,14 @@ export function parseConsent(raw: string | null): StoredConsent | null {
   return null;
 }
 
+/**
+ * Runs inline in the server HTML, before the banner is painted: CSS keeps the not yet hydrated banner hidden
+ * until this marks <html>. So the banner is in the first paint, yet never blinks for a visitor who has chosen
+ * and never appears without JavaScript. Must agree with parseConsent; an exception (broken JSON, no choice,
+ * blocked storage) means "ask".
+ */
+export const COOKIE_ASK_SCRIPT = `(function(){try{var r=window.localStorage.getItem('${STORAGE_KEY}');if(r==='all'||r==='necessary')return;var l=JSON.parse(r).level;if(l==='all'||l==='necessary')return}catch(e){}document.documentElement.setAttribute('data-cookie-ask','')})()`;
+
 /** The raw string from the storage (a primitive: a stable snapshot for useSyncExternalStore). */
 export function getRawConsent(): string | null {
   if (typeof window === 'undefined') return null;

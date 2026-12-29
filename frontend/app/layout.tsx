@@ -55,7 +55,8 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [c2c, sections, settings] = await Promise.all([getC2CFlags(), getSiteSections(), getSiteSettings()]);
   return (
-    <html lang="uk" className={`${plexSans.variable} h-full`}>
+    // suppressHydrationWarning: the script of CookieBanner adds an attribute here before React starts.
+    <html lang="uk" className={`${plexSans.variable} h-full`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col bg-background text-foreground antialiased">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-link focus:shadow-lg focus:ring-2 focus:ring-ring">Перейти до змісту</a>
         <AuthProvider>
@@ -72,7 +73,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Footer />
           <LeadActionBar telegramUrl={telegramBotUrl(settings) || telegramChannelUrl(settings)}
             leadsOpen={!settings || Boolean(settings.partner_consent_text?.trim())} />
-          <CookieBanner />
+          <CookieBanner initialHasGa4={Boolean(settings?.analytics?.ga4_id)}
+            initialHasCf={Boolean(settings?.analytics?.cloudflare_token)} />
           <AnalyticsLoader />
           </C2CProvider>
         </AuthProvider>

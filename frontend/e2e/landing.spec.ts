@@ -337,6 +337,8 @@ test.describe('model page on mobile @mobile', () => {
       await openLanding(page);
       const bar = page.getByRole('navigation', { name: 'Заявка на пригон' });
       const banner = page.getByRole('dialog', { name: 'Налаштування файлів cookie' });
+      // The bar moves up only after hydration, and the banner is visible before it.
+      await expect(banner.getByRole('button', { name: 'Прийняти всі' })).toBeEnabled();
       const barBox = (await bar.boundingBox())!;
       expect(barBox.y + barBox.height).toBeLessThanOrEqual((await banner.boundingBox())!.y + 1);
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

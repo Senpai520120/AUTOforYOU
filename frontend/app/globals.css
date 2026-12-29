@@ -264,6 +264,11 @@ textarea[aria-invalid="true"] {
   margin: 12mm;
 }
 
+/* CookieBanner before hydration: shown only if the inline script found no stored choice. */
+html:not([data-cookie-ask]) [data-unread] {
+  display: none;
+}
+
 /* The fixed bottom bar (MobileActionBar): the page ends above it, the footer included. */
 @media screen and (width < 48rem) {
   body:has([data-mobile-bar]) {

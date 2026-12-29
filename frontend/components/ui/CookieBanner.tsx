@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Button } from '@/components/shadcn/button';
 import { fetchSiteSettings } from '@/lib/site-settings-client';
 import {
+  COOKIE_ASK_SCRIPT,
   getRawConsent,
   parseConsent,
   registerLegalVersion,
@@ -14,20 +15,25 @@ import {
 } from '@/lib/consent';
 
 // 'unknown' — on the server and during hydration the choice is not read yet.
-// The banner is not rendered while the state is unknown: otherwise it would blink for those
-// who have already made a choice. The snapshot is a raw string (a primitive); parsing is below.
+// The banner is still in that HTML (it is the largest text of a short page, so it must not wait for the
+// scripts), hidden by CSS unless COOKIE_ASK_SCRIPT finds no choice. The snapshot is a raw string
+// (a primitive); parsing is below.
 type Snapshot = string | null | 'unknown';
 
 const getServerSnapshot = (): Snapshot => 'unknown';
 
 const LEVEL_LABELS = { necessary: 'Лише необхідні', all: 'Прийняті всі' } as const;
 
-export default function CookieBanner() {
+// The analytics flags come from the server so that the text of the first paint does not change later.
+export default function CookieBanner({ initialHasGa4 = false, initialHasCf = false }: {
+  initialHasGa4?: boolean;
+  initialHasCf?: boolean;
+}) {
   const raw = useSyncExternalStore<Snapshot>(subscribeConsent, getRawConsent, getServerSnapshot);
   const [legal, setLegal] = useState<{ version: string; reconsent: boolean }>({ version: '', reconsent: false });
   const [forceOpen, setForceOpen] = useState(false);
-  const [hasGa4, setHasGa4] = useState(false);
-  const [hasCf, setHasCf] = useState(false);
+  const [hasGa4, setHasGa4] = useState(initialHasGa4);
+  const [hasCf, setHasCf] = useState(initialHasCf);
 
   // Public settings: the document version and the re-consent flag. If the API is unavailable
   // or fails → no version, and the banner behaves as before.
@@ -49,9 +55,10 @@ export default function CookieBanner() {
 
   useEffect(() => subscribeConsentOpen(() => setForceOpen(true)), []);
 
-  const stored = raw === 'unknown' ? null : parseConsent(raw);
+  const unread = raw === 'unknown';
+  const stored = unread ? null : parseConsent(raw);
   const ask = stored === null || shouldAskAgain(stored.version, legal.version, legal.reconsent);
-  const visible = raw !== 'unknown' && (ask || forceOpen);
+  const visible = !unread && (ask || forceOpen);
 
   // 6.6: the banner height goes into --cookie-banner-h, so the bottom mobile panel stands above it; 0 — when
   // there is no banner.
@@ -73,7 +80,7 @@ export default function CookieBanner() {
     };
   }, [visible]);
 
-  if (!visible) return null;
+  if (!unread && !visible) return null;
 
   const choose = (level: 'necessary' | 'all') => {
     setConsent(level, legal.version || null);
@@ -81,60 +88,67 @@ export default function CookieBanner() {
   };
 
   return (
-    <div
-      ref={rootRef}
-      role="dialog"
-      aria-label="Налаштування файлів cookie"
-      data-on-dark
-      className="fixed bottom-0 inset-x-0 z-[45] bg-footer text-header-foreground px-4 py-4 shadow-lg"
-    >
-      <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center gap-4">
-        <p className="text-xs sm:text-sm flex-1">
-          Ми використовуємо файли cookie, потрібні для входу в акаунт і захисту від підроблених
-          запитів.
-          {hasGa4 && ' Аналітику Google Analytics ми вмикаємо лише з вашої згоди («Прийняти всі»).'}
-          {hasCf && ' Статистику відвідувань Cloudflare Web Analytics збираємо без cookie.'}
-          {!hasGa4 && !hasCf && ' Інших (аналітичних чи рекламних) cookie ми не використовуємо.'}{' '}
-          <Link href="/cookies" className="underline underline-offset-2 hover:text-accent transition-colors">
-            Що саме зберігається
-          </Link>
-          {stored && (
-            <>
-              {' '}
-              <span data-testid="cookie-current-choice">
-                Ваш поточний вибір: {LEVEL_LABELS[stored.level]}.
-              </span>
-            </>
-          )}
-        </p>
-        <div className="flex flex-wrap gap-3 shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => choose('necessary')}
-            className="border-footer-muted bg-transparent text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
-          >
-            Лише необхідні
-          </Button>
-          <Button
-            type="button"
-            onClick={() => choose('all')}
-            className="bg-accent font-medium text-accent-foreground hover:bg-accent/90 focus-visible:ring-header-foreground"
-          >
-            Прийняти всі
-          </Button>
-          {forceOpen && (
+    <>
+      {/* Only in the server HTML and during hydration: React does not run a script it creates itself. */}
+      {unread && <script dangerouslySetInnerHTML={{ __html: COOKIE_ASK_SCRIPT }} />}
+      <div
+        ref={rootRef}
+        role="dialog"
+        aria-label="Налаштування файлів cookie"
+        data-on-dark
+        data-unread={unread ? '' : undefined}
+        className="fixed bottom-0 inset-x-0 z-[45] bg-footer text-header-foreground px-4 py-4 shadow-lg"
+      >
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center gap-4">
+          <p className="text-xs sm:text-sm flex-1">
+            Ми використовуємо файли cookie, потрібні для входу в акаунт і захисту від підроблених
+            запитів.
+            {hasGa4 && ' Аналітику Google Analytics ми вмикаємо лише з вашої згоди («Прийняти всі»).'}
+            {hasCf && ' Статистику відвідувань Cloudflare Web Analytics збираємо без cookie.'}
+            {!hasGa4 && !hasCf && ' Інших (аналітичних чи рекламних) cookie ми не використовуємо.'}{' '}
+            <Link href="/cookies" className="underline underline-offset-2 hover:text-accent transition-colors">
+              Що саме зберігається
+            </Link>
+            {stored && (
+              <>
+                {' '}
+                <span data-testid="cookie-current-choice">
+                  Ваш поточний вибір: {LEVEL_LABELS[stored.level]}.
+                </span>
+              </>
+            )}
+          </p>
+          <div className="flex flex-wrap gap-3 shrink-0">
             <Button
               type="button"
-              variant="link"
-              onClick={() => setForceOpen(false)}
-              className="text-footer-foreground underline hover:text-header-foreground focus-visible:ring-header-foreground"
+              variant="outline"
+              disabled={unread}
+              onClick={() => choose('necessary')}
+              className="disabled:opacity-100 border-footer-muted bg-transparent text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
             >
-              Закрити
+              Лише необхідні
             </Button>
-          )}
+            <Button
+              type="button"
+              disabled={unread}
+              onClick={() => choose('all')}
+              className="disabled:opacity-100 bg-accent font-medium text-accent-foreground hover:bg-accent/90 focus-visible:ring-header-foreground"
+            >
+              Прийняти всі
+            </Button>
+            {forceOpen && (
+              <Button
+                type="button"
+                variant="link"
+                onClick={() => setForceOpen(false)}
+                className="text-footer-foreground underline hover:text-header-foreground focus-visible:ring-header-foreground"
+              >
+                Закрити
+              </Button>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
