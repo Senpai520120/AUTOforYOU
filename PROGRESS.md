@@ -1,10 +1,5 @@
 # PROGRESS.md — Live progress log
 
-## 2026-12-29 — private listings findings, branch `fix-listings`
-- Admin action «Розблокувати оголошення» (moderators only, not for banned owners or own ads); «submit all ready» skips drafts gone from the dealer's feed file.
-- `expire_listings` runs every 15 minutes; a night run at 00:01 reminds about terms ending before 09:30. A new photo on a rejected ad restarts the photo cleanup term.
-- `/local/config/` schema lists every field (`openapi.yaml` edited by hand, CI compares it).
-
 ## 2026-12-29 — 10.38 upgrade of an older database, branch `migration-upgrade-test`
 - Job `migrations` in `readiness.yml`: the code of PR 93 (2026-11-29) fills a database, the current migrations run over it, `scripts/check_upgrade.py` compares every row. Passed locally on SQLite (1522 rows), the first PostgreSQL run is pending.
 
