@@ -1,5 +1,11 @@
 # PROGRESS.md — Live progress log
 
+## 2026-12-29 — calculator review findings K1–K10, branch `fix-pricing`
+- A fee update closes a replaced row only when its replacement starts, so a revision dated in the future leaves no bid without a fee.
+- `/rates/` lists the calculable `combinations` (the form does not use them yet). Exclusions omit what is already in the sum, also on a shared link and the model pages (the pages do not show them on a shared link yet).
+- After one cache failure a request reads the reference data from the database. `GET /rates/` still fails without Redis: its throttle is in `core/`.
+- Excise is converted at the stored EUR/UAH rate. The calculation letter carries the test-rates mark. Seeded baseline tiers have no gaps (existing databases are unchanged). Admin wording.
+
 ## 2026-12-29 — 10.38 upgrade of an older database, branch `migration-upgrade-test`
 - Job `migrations` in `readiness.yml`: the code of PR 93 (2026-11-29) fills a database, the current migrations run over it, `scripts/check_upgrade.py` compares every row. Passed locally on SQLite (1522 rows), the first PostgreSQL run is pending.
 
