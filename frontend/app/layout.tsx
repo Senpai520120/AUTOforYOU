@@ -63,6 +63,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <C2CProvider flags={c2c}>
           <AttributionCapture />
           <NavigationTracker />
+          {/* Before the header: a slow phone must get it in the first paint (it is the LCP element of short
+              pages), and the keyboard reaches the choice early. It is position: fixed, so the look is the same. */}
+          <CookieBanner initialHasGa4={Boolean(settings?.analytics?.ga4_id)}
+            initialHasCf={Boolean(settings?.analytics?.cloudflare_token)} />
           <AnnouncementBar settings={settings} />
           <Header sections={sections} />
           <main id="main" tabIndex={-1} className="flex-1 focus:outline-none max-w-7xl mx-auto w-full px-4 py-8">
@@ -73,8 +77,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Footer />
           <LeadActionBar telegramUrl={telegramBotUrl(settings) || telegramChannelUrl(settings)}
             leadsOpen={!settings || Boolean(settings.partner_consent_text?.trim())} />
-          <CookieBanner initialHasGa4={Boolean(settings?.analytics?.ga4_id)}
-            initialHasCf={Boolean(settings?.analytics?.cloudflare_token)} />
           <AnalyticsLoader />
           </C2CProvider>
         </AuthProvider>

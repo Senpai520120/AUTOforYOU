@@ -44,6 +44,9 @@ test.describe('Cookie banner (23-P7)', () => {
   test('the banner text is in the server HTML', async ({ page }) => {
     const html = await (await page.request.get('/login')).text();
     expect(html).toContain('Ми використовуємо файли cookie');
+    // At the end of the HTML a slow phone paints it in a second step, and that step becomes the LCP.
+    expect(html).toContain('<header');
+    expect(html.indexOf('Ми використовуємо файли cookie')).toBeLessThan(html.indexOf('<header'));
   });
 
   test('a first visitor sees the banner before hydration', async ({ page }) => {
