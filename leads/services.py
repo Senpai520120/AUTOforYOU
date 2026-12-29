@@ -18,6 +18,7 @@ from audit.models import AuditAction
 from audit.services import log_action
 from core.phones import normalize_phone
 from landings.services import lead_calculation_snapshot
+from local_listings.antispam import detect_contacts, visible
 from metrics import services as metrics_services
 from metrics.models import MetricKey
 from notifications.models import MarketingSettings
@@ -548,9 +549,14 @@ thresholds.
     return lead
 
 
-# Phone-like: 7+ digits separated only by spaces/hyphens/brackets/dots, but not «Mazda 3 2019» (digits in
-# different words).
-_PHONE_LIKE = re.compile(r'\+?\d(?:[ \-().]?\d){6,}')
+# Phone-like: 7+ digits with no letters between them, whatever else separates them; «Mazda 3 2019» has too few.
+_PHONE_LIKE = re.compile(r'\d(?:[\W_]*\d){6,}')
+# A nickname named by its network: detect_contacts() wants a space or a colon and knows messengers only.
+_NETWORK_NICK = re.compile(
+    r'(?<![^\W_])(?:instagram|інстаграм|insta|інста|facebook|фейсбук|fb|skype|скайп|tiktok|тікток'
+    r'|telegram|телеграм|tg|viber|вайбер|whatsapp|ватсап)[\W_]+[a-z][a-z0-9_.]{2,}',
+    re.IGNORECASE,
+)
 _LINK_MARKERS = ('/', 'http', 't.me', 'www.')
 _CAR_YEAR = re.compile(r'(19|20)\d{2}')
 NOT_SET = 'не вказано'
@@ -562,8 +568,10 @@ def journal_safe(value: str) -> str:
     вказано».
 """
     value = (value or '').strip()
-    low = value.lower()
-    if not value or '@' in value or any(m in low for m in _LINK_MARKERS) or _PHONE_LIKE.search(value):
+    text = visible(value)
+    low = text.lower()
+    if (not value or '@' in text or any(m in low for m in _LINK_MARKERS) or _PHONE_LIKE.search(text)
+            or _NETWORK_NICK.search(text) or detect_contacts(text)):
         return NOT_SET
     return value[:100]
 

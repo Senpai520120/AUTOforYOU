@@ -27,6 +27,7 @@ from leads.models import (
 from leads.services import (
     add_months,
     create_lead,
+    journal_safe,
     journal_text,
     qualify_lead,
     send_journal_message,
@@ -186,7 +187,10 @@ class JournalMessageTests(Base):
 
     def test_free_text_with_contacts_replaced(self):
         for city in ('+380671234567', '067 123 45 67', '(067)-123-45-67', '067-123-45-67', '+380 67 123 45 67',
-                     '@nick', 'a@b.ua', '1 2 3 4 5 6 7', 't.me/ivan', 'https://x.ua', 'www.site.ua', 'a/b'):
+                     '@nick', 'a@b.ua', '1 2 3 4 5 6 7', 't.me/ivan', 'https://x.ua', 'www.site.ua', 'a/b',
+                     '067 - 123 - 45 - 67', '067  123  45  67', '067 – 123 – 45 – 67', '067,123,45,67',
+                     '067_123_45_67', '06\u200b7 12-34-567', 'ivan.example.com', 'instagram ivan_petrov',
+                     'Інста: ivan_petrov', 'fb_ivanko', 'telegram ivan_petrov'):
             with self.subTest(city=city):
                 text = journal_text(make_lead(city=city))
                 self.assertIn('Місто: не вказано', text)
@@ -194,6 +198,12 @@ class JournalMessageTests(Base):
                 self.assertNotIn('b.ua', text)
                 self.assertNotIn('6712', text)
                 self.assertNotIn('ivan', text)
+
+    def test_ordinary_cities_and_cars_stay(self):
+        for value in ('Київ', 'Івано-Франківськ', "м. Кам'янець-Подільський, Хмельницька обл.", 'м.Львів, 79000',
+                      'BMW 530', 'Mercedes-Benz GLE 350'):
+            with self.subTest(value=value):
+                self.assertEqual(journal_safe(value), value)
 
     def test_model_and_year_not_glued_into_phone(self):
         text = journal_text(make_lead(city='Mazda 3 2019'))
