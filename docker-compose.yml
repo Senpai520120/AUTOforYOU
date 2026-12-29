@@ -223,6 +223,8 @@ services:
     # Gunicorn starts only after migrate+collectstatic finish; nginx and workers wait for this (service_healthy).
     # GET /healthz: DB (SELECT 1) and cache. Gunicorn parameters - GUNICORN_* in .env (docker/entrypoint.sh).
     healthcheck: *backend-health
+    # Above gunicorn's --graceful-timeout 30 (docker/entrypoint.sh): requests in flight finish.
+    stop_grace_period: 40s
     mem_limit: ${MEM_LIMIT_BACKEND:-640m}
     memswap_limit: ${MEM_LIMIT_BACKEND:-640m}
     restart: unless-stopped
@@ -274,6 +276,7 @@ services:
     logging: *default-logging
     image: autoforyou-backend:${IMAGE_TAG:-local}
     entrypoint: ["/app/docker/bot_entrypoint.sh"]
+    stop_grace_period: 30s
     env_file: .env
     depends_on:
       backend:
@@ -294,6 +297,9 @@ services:
     logging: *default-logging
     image: autoforyou-backend:${IMAGE_TAG:-local}
     command: ["celery", "-A", "core", "worker", "-l", "info", "--concurrency", "${CELERY_CONCURRENCY:-2}", "--max-tasks-per-child=${CELERY_MAX_TASKS_PER_CHILD:-200}"]
+    # A warm shutdown waits for the running tasks: above CELERY_TASK_TIME_LIMIT (180 s). Nightly batch tasks with
+    # longer limits of their own can still be cut off.
+    stop_grace_period: 200s
     # media: nightly tasks delete the photos of closed ads and of erased people, and the bot's ads get their photos
     # here. Deleting a file that is absent reports nothing, so without the volumes it stayed public for ever.
     # backup_status: only the mark of the last successful backup, for the watchdog (9.34). Dumps are not mounted.
@@ -332,6 +338,7 @@ services:
       - info
       - --scheduler
       - django_celery_beat.schedulers:DatabaseScheduler
+    stop_grace_period: 30s
     env_file: .env
     environment:
       # Force DEBUG=false so settings.py uses Redis broker (not memory://).
