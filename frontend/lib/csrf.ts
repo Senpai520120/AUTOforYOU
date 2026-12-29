@@ -32,7 +32,7 @@ export async function getCsrfToken(): Promise<string | null> {
   if (existing) return existing;
   if (typeof window === 'undefined') return null;
   if (!pending) {
-    pending = fetch(`${API}/api/v1/auth/csrf/`, { credentials: 'include' })
+    pending = fetch(`${API}/api/v1/auth/csrf/`, { credentials: 'include', signal: AbortSignal.timeout(20_000) })
       .then(() => readCsrfCookie())
       .catch(() => null)
       .finally(() => { pending = null; });

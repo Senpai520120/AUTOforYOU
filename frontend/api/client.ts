@@ -22,6 +22,14 @@ export const AUTH_EXPIRED_EVENT = 'auth:expired';
 // Session refreshed: server components rendered with an expired access should be re-rendered.
 export const AUTH_REFRESHED_EVENT = 'auth:refreshed';
 
+// A request that never settles leaves «Надсилаємо…» on the screen for good. Uploads get minutes: a slow phone.
+export const READ_TIMEOUT_MS = 20_000;
+export const WRITE_TIMEOUT_MS = 60_000;
+export const UPLOAD_TIMEOUT_MS = 300_000;
+const READ_TIMEOUT_TEXT = "Сервер не відповів. Перевірте з'єднання та спробуйте ще раз.";
+// A write may have reached the server: it is not repeated by itself.
+export const WRITE_TIMEOUT_TEXT = 'Відповідь від сервера не надійшла. Перевірте, чи все надіслано, перш ніж пробувати ще раз.';
+
 export class ApiError extends Error {
   status: number;
   data: unknown;
@@ -31,6 +39,28 @@ export class ApiError extends Error {
     super(typeof detail === 'string' ? detail : `HTTP ${status}`);
     this.status = status;
     this.data = data;
+  }
+}
+
+/** No answer in time; status 0, the text is in `detail` like any refusal of the server. */
+export class TimeoutError extends ApiError {
+  constructor(write: boolean) {
+    super(0, { detail: write ? WRITE_TIMEOUT_TEXT : READ_TIMEOUT_TEXT });
+  }
+}
+
+function timeoutFor(method: string, body: RequestInit['body']): number {
+  if (body instanceof FormData) return UPLOAD_TIMEOUT_MS;
+  return UNSAFE_METHODS.has(method) ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS;
+}
+
+/** The limit covers reading the body too, so the whole call is wrapped. */
+async function timed<T>(options: RequestInit, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (err) {
+    if ((err as { name?: unknown } | null)?.name !== 'TimeoutError') throw err;
+    throw new TimeoutError(UNSAFE_METHODS.has((options.method ?? 'GET').toUpperCase()));
   }
 }
 
@@ -44,7 +74,9 @@ async function send(path: string, options: RequestInit): Promise<Response> {
     const csrf = await getCsrfToken();
     if (csrf) headers.set('X-CSRFToken', csrf);
   }
-  return fetch(`${API}${path}`, { ...options, method, headers, credentials: 'include' });
+  // A caller with its own signal cancels by itself (the city search).
+  const signal = options.signal ?? AbortSignal.timeout(timeoutFor(method, options.body));
+  return fetch(`${API}${path}`, { ...options, method, headers, signal, credentials: 'include' });
 }
 
 // ok — session refreshed; expired — refresh rejected (401), no session;
@@ -112,19 +144,23 @@ async function request(path: string, options: RequestInit = {}): Promise<Respons
   return retry;
 }
 
-export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await request(path, options);
-  if (!res.ok) throw await toError(res);
-  // 201 and 200 may come without a body too: a saved request must not look like a lost connection.
-  const body = await res.text();
-  return (body ? JSON.parse(body) : undefined) as T;
+export function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return timed(options, async () => {
+    const res = await request(path, options);
+    if (!res.ok) throw await toError(res);
+    // 201 and 200 may come without a body too: a saved request must not look like a lost connection.
+    const body = await res.text();
+    return (body ? JSON.parse(body) : undefined) as T;
+  });
 }
 
 /** A file the server builds (CSV): through the same session and refresh as any other request. */
-export async function apiBlob(path: string, options: RequestInit = {}): Promise<Blob> {
-  const res = await request(path, options);
-  if (!res.ok) throw await toError(res);
-  return res.blob();
+export function apiBlob(path: string, options: RequestInit = {}): Promise<Blob> {
+  return timed(options, async () => {
+    const res = await request(path, options);
+    if (!res.ok) throw await toError(res);
+    return res.blob();
+  });
 }
 
 export function apiGet<T>(path: string) {

@@ -37,6 +37,8 @@ export function firstDataMessage(data: unknown): string | null {
 export function getErrorMessage(err: unknown): string {
   if (!(err instanceof ApiError)) return "Немає з'єднання з сервером";
   const { status } = err;
+  // Status 0: no answer in time, the text is ours (api/client.ts).
+  if (status === 0) return err.message;
   if (status === 403 && (err.data as { code?: string } | null)?.code === 'email_not_verified') {
     return 'Підтвердіть email, щоб виконати цю дію. Це можна зробити в кабінеті.';
   }
