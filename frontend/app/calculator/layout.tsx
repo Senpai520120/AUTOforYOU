@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 // Demo rates — do not index until real rates exist (noindex stays, OG tags are needed for the link preview).
 export const metadata: Metadata = buildMetadata({
   title: 'Калькулятор вартості',
-  description: 'Розрахуйте повну вартість авто з аукціонів США під ключ: аукціонний збір, доставка, розмитнення, акциз, мито, ПДВ, пенсійний збір.',
+  description: 'Розрахуйте орієнтовну вартість авто з аукціонів США під ключ: аукціонний збір, доставка, розмитнення, акциз, мито, ПДВ, пенсійний збір.',
   path: '/calculator',
   noindex: true,
   ownImage: true,

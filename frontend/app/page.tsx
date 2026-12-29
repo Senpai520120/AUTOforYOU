@@ -44,14 +44,18 @@ import type { FuelOption, LandingListItem } from '@/lib/types';
  */
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = buildMetadata({
-  title: 'AUTOforYOU — пригон авто з США під ключ',
-  absoluteTitle: true,
-  description:
-    'Пригон авто з аукціонів США Copart та IAAI під ключ: калькулятор вартості з розмитненням, доставка в Україну, каталог місцевих оголошень.',
-  path: '/',
-  ownImage: true,
-});
+export async function generateMetadata(): Promise<Metadata> {
+  // The local catalogue is promised only while its section is open.
+  const catalog = (await getC2CFlags()).enabled ? ', каталог місцевих оголошень' : '';
+  return buildMetadata({
+    title: 'AUTOforYOU — пригон авто з США під ключ',
+    absoluteTitle: true,
+    description:
+      `Пригон авто з аукціонів США Copart та IAAI під ключ: калькулятор вартості з розмитненням, доставка в Україну${catalog}.`,
+    path: '/',
+    ownImage: true,
+  });
+}
 
 type HomeRates = { usd_uah?: { value: string; date: string } | null; options?: { fuel_types?: FuelOption[] } };
 
@@ -60,7 +64,7 @@ const TRACKING_PHRASE = 'Контейнер відстежується в осо
 
 const STEPS = [
   { title: 'Обираєте лот', text: 'Знаходите авто на Copart або IAAI. Перевіряєте VIN і стан.' },
-  { title: 'Рахуєте вартість', text: 'Калькулятор показує повну суму «під ключ»: аукціонний збір, логістика, розмитнення.' },
+  { title: 'Рахуєте вартість', text: 'Калькулятор показує орієнтовну суму: аукціонний збір, логістика, розмитнення.' },
   { title: 'Викуп і доставка', text: 'Авто їде на склад у США, далі морем до порту ЄС і автовозом в Україну.' },
   { title: 'Розмитнення', text: 'Акциз, мито, ПДВ і пенсійний збір.' },
 ];
@@ -284,7 +288,8 @@ export default async function Home() {
             Скільки коштує пригон і розмитнення авто з США
           </h2>
           <p className="max-w-prose text-sm text-header-foreground/70">
-            Калькулятор розкладає суму на статті — без прихованих рядків. Кожен розрахунок зберігає
+            Калькулятор розкладає суму на статті, а те, що в неї не входить (комісія брокера, сертифікація та
+            інше), перелічує під результатом. Кожен розрахунок зберігає
             знімок застосованих ставок і курсу, тож до нього можна повернутися пізніше.
           </p>
         </div>
