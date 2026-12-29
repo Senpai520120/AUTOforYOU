@@ -117,6 +117,14 @@ log_format main_anon '$remote_addr_anon - [$time_local] "$request_method $uri_lo
                      '$status $body_bytes_sent $request_time';
 access_log /var/log/nginx/access.log main_anon;
 
+# The error log cannot be anonymized: every line carries the full client IP, the query string and the referrer. So
+# ordinary events stay out of it: limit refusals are logged below its level, missing files not at all, and "warn"
+# (request or response buffered to a temporary file) is cut off. Errors such as a dead upstream are still written.
+error_log /var/log/nginx/error.log error;
+limit_req_log_level info;
+limit_conn_log_level info;
+log_not_found off;
+
 # Docker DNS: the backend/frontend address is resolved on every request (TTL 10 s), not once at nginx start.
 # Otherwise after the container is recreated (new IP) nginx sends to the old address and /api/ returns 503.
 # proxy_pass with a variable (set $..._upstream) and no URI part passes $request_uri unchanged.

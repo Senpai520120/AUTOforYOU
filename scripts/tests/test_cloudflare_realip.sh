@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CLOUDFLARE_PROXY echo test (task 7.1): which client IP nginx passes to the backend.
-# Also, on the same stand: what the access log holds and what the API limit refuses.
+# Also, on the same stand: what the access and error logs hold and what the API limit refuses.
 # The real nginx from nginx/templates + an echo backend (answers with the received XFF and X-Real-IP)
 # in a separate Docker network; the client sends CF-Connecting-IP and a spoofed X-Forwarded-For.
 # Run: ./scripts/tests/test_cloudflare_realip.sh   Needs Docker. Exit code 0 = all checks passed.
@@ -151,7 +151,7 @@ else
     bad "nginx did not start: $(docker logs afy-cf-nginx 2>&1 | tail -5)"
 fi
 
-echo "# 9. API limit: 429 in JSON; LiqPay, Telegram and /healthz are never refused"
+echo "# 9. API limit: 429 in JSON; LiqPay, Telegram and /healthz are never refused; the error log stays clean"
 if start_stack "" "TRUSTED_PROXY_IPS=10.0.0.0/8" "NGINX_API_RATE=1r/m"; then
     out=$(docker run --rm --network "$NET" --ip "$CLIENT_IP" "$IMAGE" sh -c '
         i=0; while [ $i -lt 170 ]; do curl -s -o /dev/null "http://nginx/api/v1/echo?phone=380671234567"; i=$((i + 1)); done
@@ -159,11 +159,16 @@ if start_stack "" "TRUSTED_PROXY_IPS=10.0.0.0/8" "NGINX_API_RATE=1r/m"; then
         for p in /api/v1/payments/liqpay/callback/ /api/v1/telegram/webhook/; do
             echo "$p $(curl -s -o /dev/null -w "%{http_code}" -X POST "http://nginx$p")"
         done
-        echo "healthz $(curl -s -o /dev/null -w "%{http_code}" http://nginx/healthz)"')
+        echo "healthz $(curl -s -o /dev/null -w "%{http_code}" http://nginx/healthz)"
+        curl -s -o /dev/null "http://nginx/static/missing.js?phone=380671234567"')
     contains "over the limit: JSON with 429" "$out" '"} 429'
     contains "LiqPay callback passes" "$out" "/api/v1/payments/liqpay/callback/ 200"
     contains "Telegram webhook passes" "$out" "/api/v1/telegram/webhook/ 200"
     contains "/healthz passes" "$out" "healthz 200"
+    sleep 1
+    log=$(docker logs afy-cf-nginx 2>&1)
+    lacks "refusals and missing files: no query string in any log" "$log" "380671234567"
+    lacks "refusals and missing files: no full client IP" "$log" "$CLIENT_IP"
 else
     bad "nginx did not start with NGINX_API_RATE: $(docker logs afy-cf-nginx 2>&1 | tail -5)"
 fi

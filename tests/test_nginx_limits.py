@@ -28,3 +28,13 @@ class ApiLimitTests(SimpleTestCase):
         entries = re.search(r'^map \$uri \$api_client \{(.*?)^\}', conf, re.M | re.S)[1]
         unlimited = re.findall(r'^\s*(\S+)\s+"";', entries, re.M)
         self.assertCountEqual(unlimited, [reverse('liqpay-callback'), reverse('telegram-webhook')])
+
+
+class ErrorLogTests(SimpleTestCase):
+    """The nginx error log holds the full client IP and the query string: ordinary events must not reach it."""
+
+    def test_refusals_and_missing_files_are_not_written(self):
+        conf = _read('templates', 'default.conf.template')
+        for directive in ('error_log /var/log/nginx/error.log error;', 'limit_req_log_level info;',
+                          'limit_conn_log_level info;', 'log_not_found off;'):
+            self.assertRegex(conf, rf'(?m)^{re.escape(directive)}\r?$')
