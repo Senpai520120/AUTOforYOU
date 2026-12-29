@@ -86,7 +86,6 @@ ALLOWED_STATUS_WRITES = {
     ('telegram_bot/tasks.py', '_mark_gone'): 1,
     ('users/services.py', 'apply_for_dealer'): 1,
     ('users/services.py', '_decide'): 1,
-    ('services/workflow.py', 'end_accepted_between'): 1,
     ('deals/services.py', 'cancel_open_deals'): 1,
     ('deals/services.py', 'cancel_deals_of'): 1,
     ('deals/services.py', 'confirm_deal'): 1,
