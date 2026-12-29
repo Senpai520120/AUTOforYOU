@@ -22,6 +22,15 @@ export IMAGE_TAG=$(cat .deploy/current_tag)
 
 Code rollback: `./deploy.sh --rollback` brings up the images of the previous deploy. It does not roll back the database data.
 
+A rollback returns the images only: `docker-compose.yml` and `nginx/` stay as in the current checkout (the same is true for the automatic rollback after a failed deploy). If the broken release changed them, return the files too, then roll back:
+
+```bash
+git restore --source="$(cat .deploy/previous_tag)" --staged --worktree docker-compose.yml nginx
+./deploy.sh --rollback
+```
+
+Before the next deploy put them back with `git restore --source=HEAD --staged --worktree docker-compose.yml nginx`, otherwise `git pull` refuses to run over the local changes. A variable that only the newer release needs can stay in `.env`.
+
 Rollback limitation: tasks of the new version that are still in the Redis queue, and the old worker with unknown names or arguments, will not run them and will lose them. After a rollback, check the `celery_worker` logs for unregistered/TypeError errors.
 
 After a deploy, run `docker compose exec backend python manage.py repeat_lead_erasure`: it finishes erasing the leads that the old worker erased during the deploy (running it again is harmless).
