@@ -32,6 +32,21 @@ test('guest: message sent, 204; /contact leads to /contacts', async ({ page }) =
   await expect(page.getByTestId('feedback-sent')).toContainText('Повідомлення надіслано');
 });
 
+test('a second message in the same page session is accepted: the form takes a new token', async ({ page }) => {
+  await page.goto('/contacts');
+  for (const attempt of [1, 2]) {
+    await fillForm(page);
+    await page.getByTestId('feedback-form').getByLabel(/обробку персональних даних/).check();
+    await expect(submitButton(page)).toBeEnabled();
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => isSend(r.request())),
+      submitButton(page).click(),
+    ]);
+    expect(response.status(), `message ${attempt}`).toBe(204);
+    await page.getByTestId('feedback-sent').getByRole('button', { name: 'Написати ще' }).click();
+  }
+});
+
 test('without consent the request is not sent', async ({ page }) => {
   await page.goto('/contacts');
   await fillForm(page);
