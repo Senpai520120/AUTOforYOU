@@ -4,7 +4,13 @@ from unittest import mock
 import httpx
 from django.test import RequestFactory, override_settings
 
-from integrations.captcha import OUTAGE_THRESHOLD, CaptchaFailed, require_captcha
+from integrations.captcha import (
+    OUTAGE_THRESHOLD,
+    TURNSTILE_TOKEN_MAX_LENGTH,
+    CaptchaFailed,
+    TurnstileVerifier,
+    require_captcha,
+)
 from tests.base import CleanCacheTestCase
 
 TG = 'telegram_bot.sender.send_message'
@@ -40,6 +46,18 @@ class CaptchaOutageTests(CleanCacheTestCase):
 
     def test_cloudflare_internal_error_alerts(self):
         self.assertEqual(self.refuse(OUTAGE_THRESHOLD, **self.answer('internal-error')).call_count, 1)
+
+    def test_junk_token_is_refused_without_asking_the_provider(self):
+        for token in ('a' * (TURNSTILE_TOKEN_MAX_LENGTH + 1), 'токен'):
+            with self.subTest(length=len(token)):
+                with mock.patch(POST) as post:
+                    self.assertEqual(TurnstileVerifier('test-only-secret').check(token, ''), (False, 'invalid'))
+                post.assert_not_called()
+
+    def test_longest_token_still_goes_to_the_provider(self):
+        with mock.patch(POST, **self.answer('invalid-input-response')) as post:
+            TurnstileVerifier('test-only-secret').check('a' * TURNSTILE_TOKEN_MAX_LENGTH, '')
+        post.assert_called_once()
 
     def test_bots_with_wrong_tokens_stay_silent(self):
         for code in ('invalid-input-response', 'timeout-or-duplicate'):

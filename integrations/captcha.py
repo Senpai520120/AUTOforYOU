@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 TURNSTILE_TIMEOUT = 5
+TURNSTILE_TOKEN_MAX_LENGTH = 2048  # the limit Cloudflare documents for a token
 # Error codes of siteverify that are about our keys or Cloudflare itself, not about the visitor's token.
 TURNSTILE_CONFIG_ERRORS = {'missing-input-secret', 'invalid-input-secret'}
 TURNSTILE_SERVICE_ERRORS = {'internal-error'}
@@ -119,6 +120,9 @@ class TurnstileVerifier(CaptchaVerifier):
     def check(self, token, ip):
         if not token or not isinstance(token, str):
             return CaptchaResult(False, 'missing')
+        # Not a token the widget could have issued: refuse here, so that junk never looks like our outage.
+        if len(token) > TURNSTILE_TOKEN_MAX_LENGTH or not token.isascii():
+            return CaptchaResult(False, 'invalid')
         payload = {'secret': self._secret, 'response': token}
         if ip and '/' not in ip:  # an IPv6 visitor is known by the network, and the field takes only an address
             payload['remoteip'] = ip
@@ -212,5 +216,5 @@ def require_captcha(request, data, *, point, extra=None):
     if not result.ok:
         logger.warning('captcha failed: point=%s reason=%s', point, result.reason)
         if result.reason in OUTAGE_REASONS:
-            pass
+            _note_outage(result.reason)
         raise CaptchaFailed(extra)
