@@ -12,7 +12,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from integrations.base import MODE_DEMO, record_error, record_success
-from pricing import cache as pricing_cache
 from pricing.models import ExchangeRate, RateSource
 from pricing.rates_provider import (
     SOURCE_DEMO,
@@ -74,8 +73,5 @@ def fetch_and_save_rates(rate_date: date | None = None) -> list[str]:
 
 
 def refresh_rates(rate_date: date | None = None) -> list[str]:
-    """Rate loading + cache reset: a single point for the task, the command and the admin button."""
-    updated = fetch_and_save_rates(rate_date)
-    if updated:
-        pricing_cache.invalidate('exchange')
-    return updated
+    """A single point for the task, the command and the admin button. The saved rows drop the cache (post_save)."""
+    return fetch_and_save_rates(rate_date)

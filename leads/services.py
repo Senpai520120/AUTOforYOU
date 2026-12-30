@@ -18,6 +18,7 @@ from audit.models import AuditAction
 from audit.services import log_action
 from core.phones import normalize_phone
 from landings.services import lead_calculation_snapshot
+from local_listings.antispam import detect_contacts, visible
 from metrics import services as metrics_services
 from metrics.models import MetricKey
 from notifications.models import MarketingSettings
@@ -548,21 +549,29 @@ thresholds.
     return lead
 
 
-# Phone-like: 7+ digits separated only by spaces/hyphens/brackets/dots, but not «Mazda 3 2019» (digits in
-# different words).
-_PHONE_LIKE = re.compile(r'\+?\d(?:[ \-().]?\d){6,}')
+# Phone-like: 7+ digits with no letters between them, whatever else separates them; «Mazda 3 2019» has too few.
+_PHONE_LIKE = re.compile(r'\d(?:[\W_]*\d){6,}')
+# A nickname named by its network: detect_contacts() wants a space or a colon and knows messengers only.
+_NETWORK_NICK = re.compile(
+    r'(?<![^\W_])(?:instagram|інстаграм|insta|інста|facebook|фейсбук|fb|skype|скайп|tiktok|тікток'
+    r'|telegram|телеграм|tg|viber|вайбер|whatsapp|ватсап)[\W_]+[a-z][a-z0-9_.]{2,}',
+    re.IGNORECASE,
+)
 _LINK_MARKERS = ('/', 'http', 't.me', 'www.')
+_CAR_YEAR = re.compile(r'(19|20)\d{2}')
 NOT_SET = 'не вказано'
 
 
-def _journal_safe(value: str) -> str:
+def journal_safe(value: str) -> str:
     """
     Free text to the group: 7+ digits in a row (with separators), @, e-mail, links and nicknames -> «не
     вказано».
 """
     value = (value or '').strip()
-    low = value.lower()
-    if not value or '@' in value or any(m in low for m in _LINK_MARKERS) or _PHONE_LIKE.search(value):
+    text = visible(value)
+    low = text.lower()
+    if (not value or '@' in text or any(m in low for m in _LINK_MARKERS) or _PHONE_LIKE.search(text)
+            or _NETWORK_NICK.search(text) or detect_contacts(text)):
         return NOT_SET
     return value[:100]
 
@@ -571,13 +580,23 @@ def _journal_car(lead: Lead) -> str:
     """Make/model only from the lot or the calculation, not from the client's vehicle_label."""
     if lead.listing_id:
         vehicle = lead.listing.vehicle
-        return _journal_safe(f'{vehicle.make} {vehicle.model}')
+        return journal_safe(f'{vehicle.make} {vehicle.model}')
     if lead.local_listing_id:
         ad = lead.local_listing
-        return _journal_safe(f'{ad.make} {ad.model} {ad.year}')
+        return _car_with_year(f'{ad.make} {ad.model}', ad.year)
     inputs = (lead.calculation_snapshot or {}).get('inputs_snapshot') or {}
-    parts = [str(inputs.get(k)) for k in ('make', 'model', 'year') if inputs.get(k)]
-    return _journal_safe(' '.join(parts))
+    name = ' '.join(str(inputs[k]) for k in ('make', 'model') if inputs.get(k))
+    return _car_with_year(name, inputs.get('year'))
+
+
+def _car_with_year(name: str, year) -> str:
+    """The year is added after the check: digits of a model next to it read as a phone («BMW 530 2021»)."""
+    name = name.strip()
+    year = str(year) if _CAR_YEAR.fullmatch(str(year)) else ''
+    if not name:
+        return year or NOT_SET
+    safe = journal_safe(name)
+    return safe if safe == NOT_SET else f'{safe} {year}'.strip()
 
 
 def journal_text(lead: Lead) -> str:
@@ -592,7 +611,7 @@ def journal_text(lead: Lead) -> str:
     lines += [
         f'🚗 {html.escape(_journal_car(lead))}',
         f'💵 Бюджет: {html.escape(budget)}',
-        f'📍 Місто: {html.escape(_journal_safe(lead.city))}',
+        f'📍 Місто: {html.escape(journal_safe(lead.city))}',
         f'🕒 {when} UTC',
     ]
     return '\n'.join(lines)

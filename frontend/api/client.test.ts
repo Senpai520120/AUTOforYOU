@@ -199,3 +199,48 @@ describe('an expired session', () => {
     expect(request).toHaveBeenCalledExactlyOnceWith('auth-refresh', expect.any(Function));
   });
 });
+
+describe('a server that does not answer', () => {
+  // The signal is aborted at once, as AbortSignal.timeout does after its time.
+  const expired = () => {
+    const limits: number[] = [];
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      limits.push(ms);
+      return AbortSignal.abort(new DOMException('late', 'TimeoutError'));
+    });
+    const fetch = vi.fn(async (_url: string, init: RequestInit) => { throw init.signal!.reason; });
+    vi.stubGlobal('fetch', fetch);
+    setCookie('csrftoken=abc');
+    return { limits, fetch };
+  };
+
+  it('a read is given up after 20 s', async () => {
+    const { limits } = expired();
+    await expect(client.apiGet('/x/')).rejects.toMatchObject({ status: 0, message: expect.stringMatching(/^Сервер не відповів/) });
+    expect(limits).toEqual([client.READ_TIMEOUT_MS]);
+  });
+
+  it('a write says that the answer did not come and is not repeated', async () => {
+    const { limits, fetch } = expired();
+    await expect(client.apiPost('/x/', {})).rejects.toMatchObject({ status: 0, message: client.WRITE_TIMEOUT_TEXT });
+    expect(limits).toEqual([client.WRITE_TIMEOUT_MS]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('an upload gets minutes', async () => {
+    const { limits } = expired();
+    await expect(client.apiUpload('/x/', new FormData())).rejects.toBeInstanceOf(client.TimeoutError);
+    expect(limits).toEqual([client.UPLOAD_TIMEOUT_MS]);
+  });
+
+  it('a file gets minutes: its body counts towards the limit', async () => {
+    const { limits } = expired();
+    await expect(client.apiBlob('/x/')).rejects.toBeInstanceOf(client.TimeoutError);
+    expect(limits).toEqual([client.FILE_TIMEOUT_MS]);
+  });
+
+  it('a lost connection stays a lost connection', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    await expect(client.apiGet('/x/')).rejects.toBeInstanceOf(TypeError);
+  });
+});

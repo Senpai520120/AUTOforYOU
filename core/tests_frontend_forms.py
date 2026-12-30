@@ -13,7 +13,7 @@ FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 
 # File -> number of its forms that are searches: their fields are meant to be in the address bar.
 GET_FORMS = {
-    "app/calculator/page.tsx": 1,
+    "app/calculator/CalculatorView.tsx": 1,
     "app/services/[category]/page.tsx": 1,
     "components/home/HomeHero.tsx": 2,
     "components/local/LocalListingFilters.tsx": 1,

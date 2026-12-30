@@ -762,8 +762,9 @@ class TestLandedCostE2ECopartBroker(CleanCacheTestCase):
             auction_fee, us_land, ocean, eu_to_ua,
             usd_to_uah, usd_to_eur, excise_rate,
             vehicle_year=2018, calculation_year=2026,
-            pension_rate=pension_bracket, rates_date=str(today),
+            rates_date=str(today),
         )
+        rates.pension_fund_rate = pension_bracket.rate
         inputs = LandedCostInputs(
             auction_price_usd=bid,
             engine_cc=2000,

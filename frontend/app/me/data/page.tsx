@@ -108,6 +108,13 @@ export default function MyDataPage() {
               Скасувати видалення
             </button>
           </div>
+        ) : user.has_password === false ? (
+          <p className="text-sm text-muted-foreground">
+            У вашого акаунта ще немає пароля, а без нього видалення не підтвердити. Задайте пароль за листом:{' '}
+            <Link href="/password-reset" className="text-link underline">«Забули пароль?»</Link>. Після цього вхід через
+            Google і Telegram буде відключено, а всі пристрої виведено з акаунта. Увійдіть із новим паролем і
+            поверніться сюди.
+          </p>
         ) : (
           <form method="post" onSubmit={remove} className="space-y-4">
             <p className="text-sm text-muted-foreground">

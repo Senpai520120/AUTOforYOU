@@ -181,6 +181,11 @@ def _finish_round(lead: Lead) -> None:
 attempt.
     If both channels are not configured, the attempts do not grow (the resend does not loop)."""
     lead.refresh_from_db(fields=['telegram_status', 'email_status'])
+    # A working mail must not hide a broken Telegram, and two switched-off channels must not pass unnoticed.
+    if lead.telegram_status == NotifyStatus.FAILED and lead.email_status == NotifyStatus.SENT:
+        notify.alert_owner_lead_channel(lead, 'telegram_failed')
+    elif lead.telegram_status == lead.email_status == NotifyStatus.SKIPPED:
+        notify.alert_owner_lead_channel(lead, 'no_channel')
     if NotifyStatus.SENT in (lead.telegram_status, lead.email_status):
         return
     if lead.telegram_status == lead.email_status == NotifyStatus.SKIPPED:
@@ -340,10 +345,32 @@ def resend_undelivered_leads():
     return {'resent': len(ids), 'alerted': alerted}
 
 
+BROKER_REMINDED_KEY = 'leads:broker_reminded:{}'
+BROKER_REMINDED_TTL = 90 * 24 * 3600
+
+
+def _remind_broker(lead_ids: list[int]) -> None:
+    """Once per lead (the sign is a cache key, set only after delivery)."""
+    keys = {pk: BROKER_REMINDED_KEY.format(pk) for pk in lead_ids}
+    try:
+        known = cache.get_many(list(keys.values()))
+    except Exception:  # Redis unavailable: better to repeat the reminder than to stay silent
+        logger.warning('lead.reminder: cache unavailable, no deduplication')
+        known = {}
+    fresh = [pk for pk, key in keys.items() if key not in known][:RESEND_NOTIFY_BATCH]
+    if not fresh:
+        return
+    if notify.remind_broker_unanswered(list(Lead.objects.filter(pk__in=fresh).order_by('pk'))):
+        try:
+            cache.set_many({keys[pk]: 1 for pk in fresh}, BROKER_REMINDED_TTL)
+        except Exception:
+            logger.warning('lead.reminder: cache unavailable')
+
+
 @shared_task(base=ResilientTask, name='leads.tasks.alert_unanswered_leads', ignore_result=True)
 def alert_unanswered_leads():
     """Once an hour: an alert to the owner about leads without a broker answer for longer than the thresholds
-(10.6).
+(10.6), and one reminder per lead to the broker.
 
     The definition of "without an answer" is metrics.reports.unanswered_leads. The same set is not sent
     more often than once in
@@ -355,6 +382,10 @@ def alert_unanswered_leads():
     warn_ids, critical_ids = unanswered_leads()
     if not warn_ids:
         return
+    try:
+        _remind_broker(warn_ids)
+    except Exception as exc:  # the owner must hear even when the reminder breaks
+        logger.warning('lead.reminder failed (%s)', type(exc).__name__)
     if not notify.owner_channel_configured():
         # Before cache.add: otherwise the pause would be on without a send.
         logger.warning('lead.unanswered: %s leads without an answer, but the owner alert channel is not configured', len(warn_ids))

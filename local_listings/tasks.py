@@ -3,6 +3,7 @@ from collections import Counter
 from datetime import timedelta
 
 from celery import shared_task
+from django.db import transaction
 from django.db.models import Case, DecimalField, F, Value, When
 from django.utils import timezone
 
@@ -13,6 +14,9 @@ from core.tasks import ResilientTask
 logger = logging.getLogger(__name__)
 
 PRICE_USD_BATCH_SIZE = 500
+# A term ending before this time of day is over before or just after the morning run: it is reminded about on the
+# evening before (see the beat schedule).
+EARLY_TERMS_END = timedelta(hours=9, minutes=30)
 
 
 # Batch task: the global limit of 120/180 s (CELERY_TASK_SOFT_TIME_LIMIT) is too small for a large volume,
@@ -50,18 +54,20 @@ def run_dealer_feed(feed_id, trigger='daily'):
 
 
 @shared_task(soft_time_limit=900, time_limit=960)
-def warn_expiring_listings():
+def warn_expiring_listings(evening=False):
     """Reminders about the term (Q9, G2.4): N days before and on the day of expiry, once each (idempotent).
 
     N and «напоминать в день окончания» (remind on the expiry day) are site settings (admin), defaults
     from .env.
     Channels: in-app and Telegram via ``notify`` (texts — ``NotificationTemplate``), plus the mail via
     ``send_user_email``
-    (4.9, kind ``listing_expiring``, subject to unsubscription). The flag is set after in-app/Telegram and
-    before the mail:
-    a mail failure does not cause repeated notifications. A failure on one listing is logged without
+    (4.9, kind ``listing_expiring``, subject to unsubscription). The flag is claimed in one transaction with
+    in-app/Telegram, so overlapping runs send once. A run whose ``notify`` raises releases the claim and the next
+    one retries; ``notify`` itself only logs a failed in-app write, so such a notice is not retried. The mail
+    follows the commit: a mail failure does not cause repeated notifications. A failure on one listing is logged without
     personal data
     and does not stop the others.
+    ``evening`` is the run of the day before: only the last-day reminder, for terms of tomorrow's first hours.
     """
     if not c2c_enabled():  # 6.7: section is off — no DB access, no mail
         return {'skipped': 'c2c_disabled'}
@@ -86,10 +92,15 @@ def warn_expiring_listings():
             'days': max(0, (listing.expires_at - now).days),
         }
         try:
-            notify(listing.owner_id, code, context, '/me/local-listings')
-            for flag in flags:
-                setattr(listing, flag, True)
-            listing.save(update_fields=list(flags))
+            # The first flag is the claim: a competing run waits on the row and then finds it taken. A term that
+            # was renewed or an ad that was closed since the selection does not match either.
+            unclaimed = LocalListing.objects.filter(
+                pk=listing.pk, status=LocalListing.Status.ACTIVE, expires_at=listing.expires_at, **{flags[0]: False},
+            )
+            with transaction.atomic():
+                if not unclaimed.update(**dict.fromkeys(flags, True)):
+                    return False
+                notify(listing.owner_id, code, context, '/me/local-listings')
         except Exception:
             logger.exception('listing expiry reminder failed: listing=%s code=%s', listing.pk, code)
             counts['errors'] += 1
@@ -103,13 +114,19 @@ def warn_expiring_listings():
             logger.exception('listing expiry email failed: listing=%s code=%s', listing.pk, code)
         return True
 
+    if evening:
+        code = 'listing_expires_tomorrow'
+        ending = active.filter(expires_at__gte=today_end, expires_at__lt=today_end + EARLY_TERMS_END)
+    else:
+        code = 'listing_expires_today'
+        ending = active.filter(expires_at__lt=today_end)
     if remind_on_expiry_day():
-        for listing in active.filter(expires_at__lt=today_end, expiry_final_warned=False):
+        for listing in ending.filter(expiry_final_warned=False):
             # the end-of-term day is covered by the regular warning too: we do not send two messages on one day
-            if _send(listing, 'listing_expires_today', ('expiry_final_warned', 'expiry_warned')):
+            if _send(listing, code, ('expiry_final_warned', 'expiry_warned')):
                 counts['final'] += 1
 
-    warn_days = expiry_warn_days()
+    warn_days = 0 if evening else expiry_warn_days()
     if warn_days > 0:
         for listing in active.filter(expires_at__lte=now + timedelta(days=warn_days), expiry_warned=False):
             if _send(listing, 'listing_expiring', ('expiry_warned',)):
@@ -187,8 +204,9 @@ def purge_closed_listing_photos():
 
     listings = photos = 0
     for listing in listings_due_for_photo_purge().iterator():
-        photos += purge_listing_photos(listing)
-        listings += 1
+        deleted = purge_listing_photos(listing)
+        photos += deleted
+        listings += bool(deleted)
     return f'listings={listings} photos={photos}'
 
 

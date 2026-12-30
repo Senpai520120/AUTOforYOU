@@ -1,16 +1,18 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { getPayment } from '@/api/payments';
 
 const POLL_ATTEMPTS = 4;
 const POLL_INTERVAL_MS = 3000;
 
-type View = 'checking' | 'pending' | 'success' | 'failed' | 'unknown';
+type View = 'checking' | 'pending' | 'success' | 'notApplied' | 'failed' | 'unknown';
 
 const TEXT: Record<View, string> = {
   checking: 'Перевіряємо статус оплати...',
   pending: 'Очікуємо підтвердження від LiqPay',
   success: 'Оплату отримано, просування застосовано',
+  notApplied: 'Оплату отримано, але просування не застосовано. Напишіть нам і вкажіть номер замовлення:',
   failed: 'Оплата не пройшла',
   unknown: 'Не вдалося перевірити статус оплати',
 };
@@ -19,6 +21,7 @@ const CLS: Record<View, string> = {
   checking: 'bg-muted text-foreground border-border',
   pending: 'bg-warning/15 text-foreground border-warning',
   success: 'bg-success/10 text-success border-success/40',
+  notApplied: 'bg-warning/15 text-foreground border-warning',
   failed: 'bg-destructive/10 text-destructive border-destructive/40',
   unknown: 'bg-muted text-foreground border-border',
 };
@@ -43,8 +46,12 @@ export default function PaymentStatusNotice({ orderId, onApplied }: { orderId: s
           return;
         }
         if (p.status === 'pending' || p.status === 'completed') {
-          setView('pending');
-          if (attempt < POLL_ATTEMPTS) timer = setTimeout(() => void check(attempt + 1), POLL_INTERVAL_MS);
+          // The money is in but the effect is not: after the last poll it is waiting for a person, not for LiqPay.
+          const paid = p.status === 'completed';
+          if (attempt < POLL_ATTEMPTS) {
+            setView(paid ? 'checking' : 'pending');
+            timer = setTimeout(() => void check(attempt + 1), POLL_INTERVAL_MS);
+          } else setView(paid ? 'notApplied' : 'pending');
           return;
         }
         setView('failed');
@@ -71,6 +78,9 @@ export default function PaymentStatusNotice({ orderId, onApplied }: { orderId: s
       className={`mb-4 text-sm border rounded-lg px-3 py-2 ${CLS[view]}`}
     >
       {TEXT[view]}
+      {view === 'notApplied' && (
+        <> <strong>{orderId}</strong>. <Link href="/contacts" className="underline">Контакти</Link></>
+      )}
     </p>
   );
 }

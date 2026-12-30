@@ -154,11 +154,16 @@ def send_telegram_linked_notice(user, *, replaced):
     )
 
 
-def send_telegram_unlinked_notice(user):
-    """Somebody with an open session could unlink the owner's chat and link their own one."""
+def send_telegram_unlinked_notice(user, *, bot_blocked=False, phone_hidden=False):
+    """Somebody with an open session could unlink the owner's chat and link their own one.
+
+    `bot_blocked`: the chat was unlinked because it refuses the bot; `phone_hidden`: it had confirmed the
+    phone of the ads.
+    """
     return _send(
         user, 'AUTOforYOU: Telegram відв\'язано', 'users/email/telegram_unlinked.txt',
-        {'security_url': f'{site_url()}/me/security', 'reset_url': f'{site_url()}/password-reset',
+        {'bot_blocked': bot_blocked, 'phone_hidden': phone_hidden, 'telegram_url': f'{site_url()}/me/telegram',
+         'security_url': f'{site_url()}/me/security', 'reset_url': f'{site_url()}/password-reset',
          'contacts': _support_contacts()},
         'telegram_unlinked',
     )

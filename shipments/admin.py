@@ -32,6 +32,25 @@ class TrackingEventForm(forms.ModelForm):
         model = TrackingEvent
         fields = '__all__'
         widgets = {'photo': ProtectedPhotoInput}
+        help_texts = dict.fromkeys(
+            ('note', 'photo'), 'Бачать усі спостерігачі контейнера: не вказуйте даних окремого клієнта.')
+
+
+class ShipmentForm(forms.ModelForm):
+    class Meta:
+        model = Shipment
+        fields = '__all__'
+
+    def clean_status(self):
+        status = self.cleaned_data['status']
+        # self.instance still holds the stored status: it is filled from the form after the fields are cleaned.
+        current = self.instance.status
+        if self.instance.pk and status != current and not self.instance.can_transition_to(status):
+            allowed = ', '.join(str(s.label) for s in Shipment.VALID_TRANSITIONS[current]) or 'немає'
+            raise forms.ValidationError(
+                f'Не можна змінити статус «{self.instance.get_status_display()}» на «{Shipment.Status(status).label}». '
+                f'Доступний наступний крок: {allowed}.')
+        return status
 
 
 class TrackingEventInline(admin.TabularInline):
@@ -44,6 +63,7 @@ class TrackingEventInline(admin.TabularInline):
 
 @admin.register(Shipment)
 class ShipmentAdmin(admin.ModelAdmin):
+    form = ShipmentForm
     list_display = ('container_no', 'vessel', 'status', 'arrival_port_eu', 'eta', 'vehicle_count')
     list_filter = ('status', 'arrival_port_eu')
     search_fields = ('container_no', 'vessel')
@@ -55,12 +75,19 @@ class ShipmentAdmin(admin.ModelAdmin):
     vehicle_count.short_description = 'Авто'
 
     def save_model(self, request, obj, form, change):
-        old_status = Shipment.objects.filter(pk=obj.pk).values_list('status', flat=True).first()
+        obj.status_before = Shipment.objects.filter(pk=obj.pk).values_list('status', flat=True).first()
         super().save_model(request, obj, form, change)
-        if change and old_status and old_status != obj.status:
+
+    def save_related(self, request, form, formsets, change):
+        # Read before the inline events move the status further.
+        shipment, new_status = form.instance, form.instance.status
+        super().save_related(request, form, formsets, change)
+        old_status = shipment.status_before
+        added = [event.status for formset in formsets for event in getattr(formset, 'new_objects', [])]
+        if change and old_status != new_status and new_status not in added:
             TrackingEvent.objects.create(
-                shipment=obj, status=obj.status,
-                note=f'Статус змінено в адмінці ({old_status} → {obj.status})'
+                shipment=shipment, status=new_status,
+                note=f'Статус змінено в адмінці ({old_status} → {new_status})'
             )
 
     def save_formset(self, request, form, formset, change):

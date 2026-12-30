@@ -166,6 +166,32 @@ def _blocked_users(user):
     return [{'user': name_for(user, b.blocked), 'created_at': b.created_at} for b in qs]
 
 
+def _account_blocks(user):
+    from .models import UserBlock
+
+    # Who blocked is staff data; a reason written before reasons were shown to people stays internal.
+    return [
+        {'blocked_at': b.blocked_at, 'expires_at': b.expires_at, 'unblocked_at': b.unblocked_at,
+         'reason': b.reason if b.reason_shown else ''}
+        for b in UserBlock.objects.filter(user=user).order_by('pk')
+    ]
+
+
+def _phone_views(user):
+    """Which sellers' phones the user has revealed; the numbers themselves are the other side's data."""
+    from local_listings.models import ContactView, DealerContactView
+    from services.models import ProContactView
+
+    ads = ContactView.objects.filter(user=user).select_related('listing').order_by('pk')
+    salons = DealerContactView.objects.filter(user=user).select_related('page').order_by('pk')
+    masters = ProContactView.objects.filter(user=user).select_related('profile').order_by('pk')
+    return [
+        *({'of': _listing_title(view.listing), 'created_at': view.created_at} for view in ads),
+        *({'of': view.page.name, 'created_at': view.created_at} for view in salons),
+        *({'of': view.profile.display_name, 'created_at': view.created_at} for view in masters),
+    ]
+
+
 def _deals(user):
     from django.db.models import Q
 
@@ -339,6 +365,8 @@ def build_user_export(user) -> dict:
         'conversations': _conversations(user),
         'direct_messages_choice': _direct_messages_choice(user),
         'blocked_users': _blocked_users(user),
+        'account_blocks': _account_blocks(user),
+        'phone_views': _phone_views(user),
         'deals': _deals(user),
         'reviews_written': reviews_written,
         'reviews_received': reviews_received,

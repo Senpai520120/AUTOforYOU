@@ -106,8 +106,46 @@ test.describe('Listing form (4.2): seller', () => {
   test.fixme('4.2 → repeated complaint (23-P36): the server text in the modal, not "Не вдалося подати скаргу"', async () => {});
 });
 
+test.describe('Listing form: unsaved changes', () => {
+  test.use({ storageState: storageStatePath('seller') });
+
+  test('cancel asks only when something was typed, and closing the page is held back too', async ({ page }) => {
+    await page.goto('/me/local-listings');
+    await page.goto('/local/new');
+    const description = page.getByLabel('Опис', { exact: true });
+    await expect(description).toBeVisible();
+    await description.fill('[E2E] незбережений опис');
+
+    const asked: string[] = [];
+    page.on('dialog', (dialog) => { asked.push(dialog.type()); void dialog.dismiss(); });
+    await page.close({ runBeforeUnload: true });
+    await expect.poll(() => asked).toEqual(['beforeunload']);
+
+    await page.getByRole('button', { name: 'Скасувати', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Вийти без збереження?' });
+    await dialog.getByRole('button', { name: 'Залишитися' }).click();
+    await expect(description).toHaveValue('[E2E] незбережений опис');
+    await page.getByRole('button', { name: 'Скасувати', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Вийти' }).click();
+    await expect(page).toHaveURL(/\/me\/local-listings$/);
+    expect(asked).toEqual(['beforeunload']);
+  });
+
+  test('an untouched form is left without a question', async ({ page }) => {
+    await page.goto('/me/local-listings');
+    await page.goto('/local/new');
+    await page.getByRole('button', { name: 'Скасувати', exact: true }).click();
+    await expect(page).toHaveURL(/\/me\/local-listings$/);
+  });
+});
+
 test.describe('Listing form (4.2): third party', () => {
   test.use({ storageState: storageStatePath('buyer') });
+
+  test('an edit address that is not a number says «not found» instead of loading for ever', async ({ page }) => {
+    await page.goto('/local/abc/edit');
+    await expect(page.getByText('Оголошення не знайдено або ви не власник')).toBeVisible();
+  });
 
   test('bypass: buyer on /edit of someone else\'s listing sees "not the owner", no fields', async ({ page, browser }) => {
     const seller = await browser.newContext({ storageState: storageStatePath('seller') });

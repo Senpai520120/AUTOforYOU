@@ -633,14 +633,39 @@ def unblock_listing(listing: LocalListing, by, request=None) -> LocalListing:
     return listing
 
 
+def _lock_listings_for_ban(user_id: int, own: list[int]) -> list[int]:
+    """Lock every ad a ban is going to touch, the ``own`` ones and those of open deals, in ascending pk order.
+
+    Two people with offers to each other may be banned at once: each ban locking its own ads first would deadlock.
+    """
+    from deals.models import Deal
+
+    deal_listings = Deal.objects.filter(
+        Q(seller_id=user_id) | Q(buyer_id=user_id), status=Deal.Status.PROPOSED,
+    ).values('listing_id')
+    return list(LocalListing.objects.select_for_update().filter(
+        Q(pk__in=own) | Q(pk__in=deal_listings),
+    ).order_by('pk').values_list('pk', flat=True))
+
+
+@transaction.atomic
 def block_listings_of_user(user, by, reason: str, request=None) -> int:
-    """User ban: his active and pending listings -> blocked (source=user_ban). Returns the number."""
-    count = 0
-    for listing in LocalListing.objects.filter(
+    """User ban: his active and pending listings -> blocked (source=user_ban). Returns the number.
+
+    His open deal proposals, as a seller or a buyer, are cancelled too.
+    """
+    from deals.services import cancel_deals_of
+
+    # Chosen before the wait for the locks: an ad its owner hides meanwhile is blocked too, a sold one is not.
+    own = list(LocalListing.objects.filter(
         owner=user, status__in=[LocalListing.Status.ACTIVE, LocalListing.Status.PENDING],
-    ):
+    ).values_list('pk', flat=True))
+    _lock_listings_for_ban(user.pk, own)
+    count = 0
+    for listing in LocalListing.objects.filter(pk__in=own, status__in=BLOCKABLE_STATUSES):
         block_listing(listing, by, reason, BlockedSource.USER_BAN, request=request)
         count += 1
+    cancel_deals_of(user.pk)
     return count
 
 
@@ -891,26 +916,32 @@ def photo_purge_days() -> int:
     return max(1, int(settings.LOCAL_LISTING_PHOTO_PURGE_DAYS))
 
 
-def listings_due_for_photo_purge(now=None):
-    """Rejected/sold listings closed (updated_at) no later than N days ago that still have photos."""
+def _closed_long_enough(now=None):
     from datetime import timedelta
     border = (now or timezone.now()) - timedelta(days=photo_purge_days())
-    return LocalListing.objects.filter(
-        status__in=PURGE_PHOTO_STATUSES, updated_at__lte=border, images__isnull=False,
-    ).distinct()
+    return LocalListing.objects.filter(status__in=PURGE_PHOTO_STATUSES, updated_at__lte=border)
+
+
+def listings_due_for_photo_purge(now=None):
+    """Rejected/sold listings closed (updated_at) no later than N days ago that still have photos."""
+    return _closed_long_enough(now).filter(images__isnull=False).distinct()
 
 
 def purge_listing_photos(listing: LocalListing) -> int:
     """Delete the listing's photos (records; the files and thumbnails go by the post_delete signal after the
 commit).
 
-    Only for rejected/sold: otherwise 0. Idempotent. Returns the number of deleted photos.
+    Only for listings that are still due at the moment of deletion: otherwise 0. Idempotent. Returns the number
+    of deleted photos.
     """
-    if listing.status not in PURGE_PHOTO_STATUSES:
-        return 0
     count = 0
     with transaction.atomic():
-        for image in listing.images.all():
+        # The selection may be stale by now: the owner may have resubmitted the ad or added a photo. The row lock
+        # is the one photo uploads queue on.
+        due = _closed_long_enough().select_for_update().filter(pk=listing.pk).first()
+        if due is None:
+            return 0
+        for image in due.images.all():
             image.delete()
             count += 1
     return count

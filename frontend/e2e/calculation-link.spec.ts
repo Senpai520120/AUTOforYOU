@@ -21,6 +21,7 @@ test('guest shares a calculation, opens it in a clean browser and revokes it', a
   await expect(friend.getByTestId('calc-total-usd')).toHaveText(total);
   await expect(friend.getByTestId('calc-estimate-badge')).toBeVisible();
   await expect(friend.getByTestId('shared-dates')).toContainText('Тарифи на');
+  await expect(friend.getByTestId('calc-exclusions').getByRole('listitem').first()).toBeVisible();
   await expect(friend.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
 
   await page.getByRole('button', { name: 'Відкликати посилання' }).click();

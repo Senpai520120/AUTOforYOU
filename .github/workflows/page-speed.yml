@@ -1,0 +1,67 @@
+# Lighthouse budget on mobile against the production build of the e2e stack, so that pages do not get slower
+# unnoticed. Runs on every PR that changes what the browser gets, weekly and manually. Limits:
+# load/lighthouse-budget.json. A workflow of its own: the slow jobs of readiness.yml do not start with it.
+name: Page speed
+
+on:
+  schedule:
+    - cron: "30 4 * * 1"   # Monday 04:30 UTC
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "nginx/**"
+      - "Dockerfile.frontend"
+      - ".github/workflows/page-speed.yml"
+      - "scripts/readiness-stack.sh"
+      - "scripts/lighthouse_budget.py"
+      - "scripts/check_links.py"
+      - "tests/test_lighthouse_budget.py"
+      - "load/lighthouse-budget.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: page-speed-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lighthouse:
+    name: Lighthouse budget (mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Start the stack
+        run: ./scripts/readiness-stack.sh up
+      - name: Lighthouse
+        run: python scripts/lighthouse_budget.py http://localhost --report-dir readiness-report
+      - name: Summary
+        if: always()
+        run: ./scripts/readiness-stack.sh summary "Lighthouse budget" readiness-report/lighthouse.md 80
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readiness-lighthouse
+          path: readiness-report/
+          retention-days: 14
+      - name: Stack logs on failure
+        if: failure()
+        run: ./scripts/readiness-stack.sh logs

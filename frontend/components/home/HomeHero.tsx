@@ -156,7 +156,7 @@ export default function HomeHero({ c2c, fuelTypes, children }: Props) {
         Пригон авто з США під ключ в Україну
       </h1>
       <p className="mt-6 max-w-[36rem] text-lg text-muted-foreground">
-        Повна вартість авто з аукціонів Copart та IAAI ще до ставки: викуп, доставка морем і розмитнення в одному розрахунку.
+        Орієнтовна вартість авто з аукціонів Copart та IAAI ще до ставки: збір аукціону, доставка морем і розмитнення в одному розрахунку.
       </p>
       <div className="mt-8 max-w-xl">
         {c2c ? (

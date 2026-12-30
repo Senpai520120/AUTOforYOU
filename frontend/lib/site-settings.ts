@@ -10,13 +10,8 @@ export { supportContact } from '@/lib/support-contact';
  */
 const SETTINGS_REVALIDATE = 60;
 
-/**
- * Public site settings. null — API unavailable (the page shows «не заповнено»).
- * The parameter remains for the compatibility of calls and is ignored (task 10.16: one request per page,
- * deduplication in serverGet via React.cache).
- */
-export async function getSiteSettings(revalidate?: number): Promise<SiteSettings | null> {
-  void revalidate;
+/** Public site settings. null — API unavailable (the page shows «не заповнено»). */
+export async function getSiteSettings(): Promise<SiteSettings | null> {
   return serverGet<SiteSettings>('/api/v1/site-settings/', SETTINGS_REVALIDATE);
 }
 
@@ -27,8 +22,8 @@ export type ModuleName = 'lots' | 'b2b' | 'dealers' | 'shipments' | 'services' |
  * Whether a frozen module is enabled. Settings unavailable = disabled:
  * the module's page must not be revealed if the API did not respond.
  */
-export async function isModuleEnabled(name: ModuleName, revalidate = 60): Promise<boolean> {
-  const s = await getSiteSettings(revalidate);
+export async function isModuleEnabled(name: ModuleName): Promise<boolean> {
+  const s = await getSiteSettings();
   return s?.[`${name}_enabled`] === true;
 }
 

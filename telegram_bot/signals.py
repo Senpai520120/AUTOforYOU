@@ -1,6 +1,8 @@
 from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
+from telegram_bot.formatting import LOCAL_CARD_FIELDS
+
 
 @receiver(pre_save, sender='listings.Listing')
 def remember_listing_state(sender, instance, raw: bool = False, **kwargs) -> None:
@@ -32,14 +34,14 @@ def on_listing_deleted(sender, instance, **kwargs) -> None:
 
 
 # 5.3b: C2C ads. Status moves and price edits follow the post; rules live in `channel.on_local_listing_*`.
-_LOCAL_TRACKED = ('status', 'price', 'currency', 'make', 'model', 'has_contact_in_text')  # post text + antispam
+_LOCAL_TRACKED = ('status', 'has_contact_in_text', *LOCAL_CARD_FIELDS)  # antispam + what the post shows
 
 
 @receiver(pre_save, sender='local_listings.LocalListing')
 def remember_local_listing_state(sender, instance, raw: bool = False, update_fields=None, **kwargs) -> None:
     if raw or instance._state.adding:
         return
-    if update_fields is not None and not set(update_fields) & set(_LOCAL_TRACKED):
+    if update_fields is not None and not set(update_fields) & {*_LOCAL_TRACKED, 'city'}:
         return  # counters, reminders: nothing the post shows
     from telegram_bot.channel import follows_posts
     if not follows_posts(instance):

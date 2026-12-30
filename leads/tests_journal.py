@@ -27,6 +27,7 @@ from leads.models import (
 from leads.services import (
     add_months,
     create_lead,
+    journal_safe,
     journal_text,
     qualify_lead,
     send_journal_message,
@@ -186,7 +187,10 @@ class JournalMessageTests(Base):
 
     def test_free_text_with_contacts_replaced(self):
         for city in ('+380671234567', '067 123 45 67', '(067)-123-45-67', '067-123-45-67', '+380 67 123 45 67',
-                     '@nick', 'a@b.ua', '1 2 3 4 5 6 7', 't.me/ivan', 'https://x.ua', 'www.site.ua', 'a/b'):
+                     '@nick', 'a@b.ua', '1 2 3 4 5 6 7', 't.me/ivan', 'https://x.ua', 'www.site.ua', 'a/b',
+                     '067 - 123 - 45 - 67', '067  123  45  67', '067 – 123 – 45 – 67', '067,123,45,67',
+                     '067_123_45_67', '06\u200b7 12-34-567', 'ivan.example.com', 'instagram ivan_petrov',
+                     'Інста: ivan_petrov', 'fb_ivanko', 'telegram ivan_petrov'):
             with self.subTest(city=city):
                 text = journal_text(make_lead(city=city))
                 self.assertIn('Місто: не вказано', text)
@@ -194,6 +198,12 @@ class JournalMessageTests(Base):
                 self.assertNotIn('b.ua', text)
                 self.assertNotIn('6712', text)
                 self.assertNotIn('ivan', text)
+
+    def test_ordinary_cities_and_cars_stay(self):
+        for value in ('Київ', 'Івано-Франківськ', "м. Кам'янець-Подільський, Хмельницька обл.", 'м.Львів, 79000',
+                      'BMW 530', 'Mercedes-Benz GLE 350'):
+            with self.subTest(value=value):
+                self.assertEqual(journal_safe(value), value)
 
     def test_model_and_year_not_glued_into_phone(self):
         text = journal_text(make_lead(city='Mazda 3 2019'))
@@ -418,11 +428,11 @@ class ExportTests(Base):
         self.assertEqual(rows[0]['budget_usd'], '9000.00')
 
     def test_formula_injection_escaped(self):
-        lead = make_lead(city='=HYPERLINK("http://evil")')
+        lead = make_lead(city='=SUM(A1)')
         Lead.objects.filter(pk=lead.pk).update(utm={'source': '@cmd', 'campaign': '+1'})
         _, body = self.get()
         row = next(csv.DictReader(io.StringIO(body)))
-        self.assertEqual(row['city'], '\'=HYPERLINK("http://evil")')
+        self.assertEqual(row['city'], "'=SUM(A1)")
         self.assertEqual(row['utm_source'], "'@cmd")
         self.assertEqual(row['utm_campaign'], "'+1")
 
@@ -470,7 +480,8 @@ class ExportTests(Base):
 class FunnelTests(Base):
     def test_numbers(self):
         month = datetime(2026, 3, 10, 12, tzinfo=UTC)
-        leads = [make_lead(utm={'source': 'tiktok'} if i < 4 else {}) for i in range(10)]
+        leads = [make_lead(phone=f'067123450{i}', email=f'c{i}@example.com', utm={'source': 'tiktok'} if i < 4 else {})
+                 for i in range(10)]
         for i, lead in enumerate(leads):
             Lead.objects.filter(pk=lead.pk).update(
                 created_at=month, qualification='hot' if i < 3 else 'cold',

@@ -29,7 +29,7 @@ export default function ListingActions({ listing: l, payments, busy, onRun, onSo
         >
           Редагувати і надіслати знову
         </Link>
-      ) : (l.status === 'active' || l.status === 'pending' || l.status === 'hidden') ? (
+      ) : (l.status === 'active' || l.status === 'pending' || l.status === 'hidden' || l.status === 'expired') ? (
         <Link
           href={`/local/${l.id}/edit`}
           className="text-sm border border-input hover:bg-muted text-foreground px-3 py-1.5 rounded-lg transition-colors"
@@ -116,7 +116,7 @@ export default function ListingActions({ listing: l, payments, busy, onRun, onSo
         </>
       )}
 
-      {(l.status !== 'sold' && l.status !== 'expired' && l.status !== 'blocked' && l.status !== 'deleted') && (
+      {(l.status !== 'sold' && l.status !== 'blocked' && l.status !== 'deleted') && (
         <button
           onClick={() => onDelete(l)}
           className="text-sm border border-destructive/40 hover:bg-destructive/10 text-destructive px-3 py-1.5 rounded-lg transition-colors"

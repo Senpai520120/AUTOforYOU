@@ -49,7 +49,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const limit = maxUrls();
   const [c2c, lotsOn, servicesOn, howItWorksOn, landings, about, customs, prices, cases, selections] = await Promise.all([
     isC2CEnabled(), isModuleEnabled('lots'), isModuleEnabled('services'), isHowItWorksPublished(600),
-    getLandingList(600), getAbout(600), getArticle('customs', 600),
+    getLandingList(600), getAbout(), getArticle('customs', 600),
     getPrices(600), getCases(600), getSelections(600),
   ]);
 

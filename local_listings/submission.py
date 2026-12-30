@@ -127,6 +127,9 @@ def add_photos(pk, user, prepared) -> list[LocalListingImage]:
                                         is_primary=not has_primary and i == 0)
                 created.append(img)  # before save(): the file is written in pre_save, the row may not be saved
                 img.save()
+            if listing.status == LocalListing.Status.REJECTED:
+                # The photo cleanup counts from updated_at: fresh photos must not go with the next nightly run.
+                listing.save(update_fields=['updated_at'])
             remoderate_photos(listing, user)
     except Exception:
         delete_written_files(created)
@@ -254,6 +257,8 @@ def submit_ready_drafts(user, after: int = 0) -> dict:
     """
     ready = own_listings(user).filter(
         status=LocalListing.Status.DRAFT, agreed_to_rules=True, legal_confirmed=True,
+    ).exclude(
+        feed_item__missing=True,  # 9.22: the car is gone from the dealer's file, so it is not offered in bulk
     ).annotate(photos=Count('images')).filter(photos__gte=max(1, min_photos())).order_by('pk')
     rows, last = [], after
     for listing in ready.filter(pk__gt=after)[:settings.LOCAL_LISTING_SUBMIT_BATCH]:

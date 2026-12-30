@@ -4,14 +4,21 @@ from unittest import mock
 
 from django.core import mail
 from django.core.cache import cache
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
 from core.tasks import ResilientTask
 from integrations import email as email_service
 from integrations.admin import OutboxMessageAdmin
 from integrations.checks import check_integration_modes
-from integrations.email import EMAIL_UNAVAILABLE_DETAIL, EmailProvider, send_email
+from integrations.email import (
+    EMAIL_UNAVAILABLE_DETAIL,
+    EmailDeliveryError,
+    EmailProvider,
+    EmailRecipientRefused,
+    deliver_email,
+    send_email,
+)
 from integrations.models import IntegrationHealth, OutboxMessage, write_outbox
 from integrations.tasks import send_email_task
 from local_listings.models import LocalListing
@@ -526,3 +533,44 @@ class ReviewFixesTests(CleanCacheTestCase):
             for row in OutboxMessage.objects.all():
                 self.assertNotIn(token, row.body)
                 self.assertNotIn(f'uid={uid}', row.body)
+
+
+@override_settings(EMAIL_MODE='real', EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend',
+                   EMAIL_HOST='smtp.afy-mail.test', DEFAULT_FROM_EMAIL='no-reply@afy-mail.test')
+class RecipientRefusalTests(TestCase):
+    def error_of(self, failure):
+        with mock.patch('django.core.mail.message.EmailMessage.send', side_effect=failure):
+            with self.assertRaises(EmailDeliveryError) as caught:
+                deliver_email('a@afy-mail.test', 's', 'b')
+        return type(caught.exception)
+
+    def refused(self, code, reply):
+        return smtplib.SMTPRecipientsRefused({'a@afy-mail.test': (code, reply)})
+
+    def test_bad_address_is_told_apart(self):
+        for code, reply in (
+            (550, b'5.1.1 User unknown'),
+            (550, b'No such user'),
+            (556, b'Domain does not accept mail'),
+            (450, b'4.1.1 Unknown recipient'),
+            (554, b'5.1.10 Recipient not found'),
+            (452, b'4.2.2 Mailbox full'),
+            (552, b'5.2.2 Mailbox full'),
+        ):
+            with self.subTest(code=code, reply=reply):
+                self.assertIs(self.error_of(self.refused(code, reply)), EmailRecipientRefused)
+
+    def test_our_side_stays_an_outage(self):
+        for failure in (
+            self.refused(450, b'4.3.0 Try later'),
+            self.refused(450, b'4.1.8 Sender address rejected: Domain not found'),
+            self.refused(550, b'5.1.7 Bad sender address'),
+            self.refused(550, b'5.7.1 See https://example.test/help/5.1.1'),
+            self.refused(554, b'5.7.1 Relay access denied'),
+            self.refused(550, b'5.7.1 Relaying denied'),
+            smtplib.SMTPAuthenticationError(535, b'5.7.8 Bad credentials'),
+            smtplib.SMTPSenderRefused(553, b'5.1.8 Sender rejected', 'no-reply@afy-mail.test'),
+            ConnectionRefusedError(),
+        ):
+            with self.subTest(failure=failure):
+                self.assertIs(self.error_of(failure), EmailDeliveryError)

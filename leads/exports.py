@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from django.http import StreamingHttpResponse
 
 from .models import Lead, LeadExportLog
+from .services import journal_safe
 
 logger = logging.getLogger('audit')
 
@@ -38,7 +39,8 @@ def _utm(lead: Lead, key: str):
 def lead_row(lead: Lead) -> list[str]:
     return [csv_safe(v) for v in (
         lead.public_id, _dt(lead.created_at), lead.status, lead.partner_status, lead.qualification,
-        _utm(lead, 'source'), _utm(lead, 'campaign'), lead.source, lead.city,
+        _utm(lead, 'source'), _utm(lead, 'campaign'), lead.source,
+        journal_safe(lead.city) if lead.city else '',  # free text: a phone or a link may be typed there
         '' if lead.budget_usd is None else f'{lead.budget_usd:.2f}',
         _dt(lead.partner_consent_at), lead.partner_name, _dt(lead.attribution_until),
     )]
@@ -70,7 +72,7 @@ def filter_leads(status: str = '', date_from: date | None = None, date_to: date 
         qs = qs.filter(status=status)
     if date_from:
         qs = qs.filter(created_at__gte=datetime.combine(date_from, time.min, tzinfo=UTC))
-    if date_to:
+    if date_to and date_to < date.max:  # the last day of the calendar has no next one and bounds nothing
         qs = qs.filter(created_at__lt=datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=UTC))
     return qs.order_by('created_at', 'pk')
 

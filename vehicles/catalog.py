@@ -145,9 +145,11 @@ def merge_makes(target, sources) -> None:
 
     from .models import VehicleMakeAlias, VehicleModel, VehicleModelAlias
 
+    merged_makes, merged_models = {}, {}
     for source in sources:
         if source.pk == target.pk:
             continue
+        merged_makes[str(source.pk)] = str(target.pk)
         for model in VehicleModel.objects.filter(make=source):
             twin = VehicleModel.objects.filter(make=target, search_key=model.search_key).first()
             if twin is None:
@@ -155,6 +157,7 @@ def merge_makes(target, sources) -> None:
                 model.slug = unique_slug(VehicleModel.objects.filter(make=target), model.name)
                 model.save(update_fields=['make', 'slug'])
                 continue
+            merged_models[str(model.pk)] = str(twin.pk)
             LocalListing.objects.filter(model_ref=model).update(model_ref=twin, model=twin.name)
             for alias in model.aliases.all():
                 VehicleModelAlias.objects.get_or_create(model=twin, alias=alias.alias)
@@ -168,3 +171,21 @@ def merge_makes(target, sources) -> None:
         source.is_active = False
         source.save(update_fields=['is_active'])
     refresh_search_keys(LocalListing.objects.filter(make_ref=target))
+    _repoint_saved_searches(merged_makes, merged_models)
+
+
+def _repoint_saved_searches(makes: dict[str, str], models: dict[str, str]) -> None:
+    """Saved searches of ads keep catalogue ids: those of merged records would find nothing."""
+    from saved_searches.models import SavedSearch
+
+    searches = SavedSearch.objects.select_for_update().filter(
+        kind=SavedSearch.Kind.LOCAL, filters__has_any_keys=['make_id', 'model_id'])
+    for search in searches:
+        filters = dict(search.filters)
+        if 'make_id' in filters:
+            ids = [makes.get(pk, pk) for pk in str(filters['make_id']).split(',')]
+            filters['make_id'] = ','.join(dict.fromkeys(ids))
+        if 'model_id' in filters:
+            filters['model_id'] = models.get(str(filters['model_id']), filters['model_id'])
+        if filters != search.filters:
+            SavedSearch.objects.filter(pk=search.pk).update(filters=filters)

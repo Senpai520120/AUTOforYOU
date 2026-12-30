@@ -72,27 +72,27 @@ account exists."""
 def anonymize_due_accounts(self):
     """Once a day: accounts whose cancellation period has expired are anonymized (1.8, Q3).
 
-    The period is SiteSettings.account_deletion_grace_days. One account's error does not stop
+    The period is the one in force at the request (deletion_due_at). One account's error does not stop
     the others; only the pk and the error type go to the log. A deadlock (anonymization changes a unique
     field, so it takes
     the full row lock) is retried: the accounts already done are not picked up again.
     """
-    from datetime import timedelta
-
     from django.contrib.auth import get_user_model
     from django.db import OperationalError
     from django.utils import timezone
 
-    from .services import anonymize_user, deletion_grace_days
+    from .services import anonymize_user, deletion_due_at
 
-    cutoff = timezone.now() - timedelta(days=deletion_grace_days())
-    due = get_user_model().objects.filter(
-        deletion_scheduled_at__isnull=False, deletion_scheduled_at__lte=cutoff, deleted_at__isnull=True,
+    now = timezone.now()
+    requested = get_user_model().objects.filter(
+        deletion_scheduled_at__isnull=False, deleted_at__isnull=True,
     ).order_by('pk')
     done, conflict = 0, None
-    for user in due.iterator():
+    for user in requested.iterator():
+        if deletion_due_at(user) > now:
+            continue
         try:
-            done += anonymize_user(user, due_before=cutoff)
+            done += anonymize_user(user, due_before=now)
         except Exception as exc:
             logger.error('anonymize_due_accounts: user=%s not anonymized: %s', user.pk, type(exc).__name__)
             if isinstance(exc, OperationalError):

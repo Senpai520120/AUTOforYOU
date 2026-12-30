@@ -20,6 +20,8 @@ import type { AuthConfig, CaptchaConfig } from '@/lib/captcha';
 const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 // A bit more than CAPTCHA_MIN_FILL_SECONDS=3 on the server.
 const HONEYPOT_DELAY_MS = 3200;
+// The height of the Turnstile widget: kept so that it does not push the button down when it appears.
+const WIDGET_HEIGHT = 'min-h-[65px]';
 export const CAPTCHA_LOAD_ERROR =
   'Не вдалося завантажити перевірку. Вимкніть блокувальник або спробуйте пізніше';
 
@@ -63,6 +65,8 @@ interface Props {
   onRetryConfig?: () => void;
   /** For a form that says why its button is disabled. */
   onFailedChange?: (failed: boolean) => void;
+  /** The provider the server expects: its place is kept while the settings load. */
+  expected?: CaptchaConfig['provider'];
 }
 
 interface ProviderProps {
@@ -74,7 +78,7 @@ interface ProviderProps {
 }
 
 export default function Captcha({
-  config, onToken, resetKey = 0, onHoneypot, configFailed = false, onRetryConfig, onFailedChange,
+  config, onToken, resetKey = 0, onHoneypot, configFailed = false, onRetryConfig, onFailedChange, expected,
 }: Props) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -105,6 +109,7 @@ export default function Captcha({
       {config?.provider === 'turnstile' ? <TurnstileWidget siteKey={config.site_key} {...shared} />
         : config?.provider === 'honeypot' ? <Honeypot initialToken={config.form_token ?? ''} onHoneypot={onHoneypot} {...shared} />
         : <Off active={config?.provider === 'off'} onToken={receive} />}
+      {!config && !configFailed && expected === 'turnstile' && <div className={WIDGET_HEIGHT} />}
       {(failed || configFailed) && (
         <div role="alert" data-testid="captcha-failed" className="text-sm text-destructive">
           <p>{CAPTCHA_LOAD_ERROR}</p>
@@ -124,10 +129,14 @@ function Honeypot({ initialToken, onToken, onHoneypot, resetKey, attempt, onFail
   initialToken: string; onHoneypot?: (v: string) => void;
 }) {
   // form_token is one-time: after each server response (resetKey++) we take a NEW one from /auth/config/.
-  const [formToken, setFormToken] = useState(initialToken);
+  // A widget mounted again after a response (the form reopens after «sent») must not reuse the config's token.
+  const [formToken, setFormToken] = useState(resetKey ? null : initialToken);
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (first.current) {
+      first.current = false;
+      if (!resetKey) return;
+    }
     let alive = true;
     onToken(null);
     apiGet<AuthConfig>('/api/v1/auth/config/')
@@ -137,6 +146,7 @@ function Honeypot({ initialToken, onToken, onHoneypot, resetKey, attempt, onFail
   }, [resetKey, attempt, onToken, onFail]);
   useEffect(() => {
     onToken(null);
+    if (formToken === null) return;
     const t = window.setTimeout(() => onToken(formToken), HONEYPOT_DELAY_MS);
     return () => window.clearTimeout(t);
   }, [formToken, onToken]);
@@ -186,5 +196,5 @@ function TurnstileWidget({ siteKey, onToken, resetKey, attempt, onFail }: Provid
     if (widgetId.current && window.turnstile) window.turnstile.reset(widgetId.current);
   }, [resetKey]);
 
-  return <div ref={box} data-testid="captcha-widget" />;
+  return <div ref={box} className={WIDGET_HEIGHT} data-testid="captcha-widget" />;
 }

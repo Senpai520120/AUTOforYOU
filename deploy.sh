@@ -80,7 +80,7 @@ flock -n 9 || die "deploy is already running (lock $STATE_DIR/lock). Wait for it
 # `KEY = value`, `KEY: value`, `export KEY=value` are read differently by Compose: errors with line number.
 # Quotes and CRLF are stripped as in Compose. Variables already in the environment are not overwritten,
 # EXCEPT check keys (SECURITY_KEYS): their values come only from the file, never from the shell.
-SECURITY_KEYS=(DEBUG CORS_ALLOW_ALL_ORIGINS ALLOWED_HOSTS TLS_MODE SITE_URL DOMAIN SECRET_KEY)
+SECURITY_KEYS=(DEBUG CORS_ALLOW_ALL_ORIGINS ALLOWED_HOSTS TLS_MODE SITE_URL DOMAIN SECRET_KEY NUM_PROXIES)
 # Variables that change the behavior of the shell, the loader or Docker/git do not belong in .env.
 is_dangerous_key() {
     case "$1" in
@@ -187,6 +187,12 @@ preflight() {
     # Combined with CORS_ALLOW_CREDENTIALS=true, open CORS lets any site call the API as the user.
     if is_true "${CORS_ALLOW_ALL_ORIGINS:-false}"; then
         die "CORS_ALLOW_ALL_ORIGINS is enabled. Set it to false and list real origins in CORS_ALLOWED_ORIGINS."
+    fi
+
+    # Django takes the client address from X-Forwarded-For by this count; with nginx as the only hop it is 1.
+    # Anything else puts all visitors under one per-IP limit or lets them forge the address.
+    if [ "${NUM_PROXIES:-}" != 1 ]; then
+        die "NUM_PROXIES='${NUM_PROXIES:-}', but the site behind nginx (also with Cloudflare) needs NUM_PROXIES=1."
     fi
 
     case "${TLS_MODE:-}" in
@@ -302,6 +308,8 @@ prune_old_tags() {
             docker image rm "$ref" > /dev/null 2>&1 || warn "could not remove $ref (in use by a container?)"
         done
     docker image prune -f > /dev/null || warn "docker image prune failed"
+    # Layers of old builds are not images and survive both removals above; a week of cache keeps builds fast.
+    docker builder prune -f --filter until=168h > /dev/null || warn "docker builder prune failed"
 }
 
 smoke_check() { # $1 = path

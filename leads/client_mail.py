@@ -6,6 +6,7 @@ from django.utils import timezone
 from core.links import site_url
 from integrations.email import EmailProvider, send_email
 from notifications.tokens import make_lead_token
+from pricing.cache import get_calculator_settings
 from users.models import ConsentDocument
 from users.throttles import consume_email_slot
 
@@ -42,7 +43,13 @@ def _calculation_lines(calculation) -> list[str]:
         f'Ремонт (орієнтовно, у суму «Разом» не входить): ${repair["min_usd"]} - ${repair["max_usd"]}, '
         + ('власна оцінка.' if repair['source'] == 'user' else f'пошкодження: {repair["damage_type"]}.')
     ] if repair else []
+    demo_lines = []
+    # A snapshot written before the flag existed cannot vouch for its rates (as on the shared link).
+    if (calculation.rates_snapshot or {}).get('is_demo', True):
+        texts = get_calculator_settings()
+        demo_lines = [f'{texts.demo_banner_title}. {texts.demo_banner_text}']
     return [
+        *demo_lines,
         f'Разом: ${total} (орієнтовно).',
         *repair_lines,
         f'Відкрити розрахунок: {calculation_url(calculation)}',
@@ -82,7 +89,8 @@ def send_lead_confirmation(lead_id: int) -> None:
         lines += ['', f'Відписатися від розсилки: {site_url()}/unsubscribe/{token}']
         headers = {'List-Unsubscribe': f'<{site_url()}/api/v1/notifications/unsubscribe/{token}/>',
                    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}
-    send_email(lead.email, LEAD_SUBJECT.format(code=lead.public_id), '\n'.join(lines), headers=headers)
+    send_email(lead.email, LEAD_SUBJECT.format(code=lead.public_id), '\n'.join(lines), headers=headers,
+               critical=True)
 
 
 class _MailingSubscription:

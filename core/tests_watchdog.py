@@ -29,6 +29,10 @@ class WatchdogCase(SimpleTestCase):
             CELERY_BROKER_URL='memory://', FAILED_TASK_ALERT_CHAT_ID='1', FAILED_TASK_ALERT_EMAIL='')
         overrides.enable()
         self.addCleanup(overrides.disable)
+        # The rate check reads the database; it has its own tests in tests_critical_failures.
+        no_database = mock.patch.dict(watchdog.CHECKS, {'rates': lambda: None})
+        no_database.start()
+        self.addCleanup(no_database.stop)
 
     def write_mark(self, age_hours=0):
         self.mark.write_text('x')
@@ -206,4 +210,4 @@ class CacheTimeoutTests(SimpleTestCase):
     def test_redis_cache_calls_cannot_hang(self):
         backend = RedisCache('redis://localhost:1/0', {'OPTIONS': settings.REDIS_CACHE_OPTIONS})
         options = backend.client.get_client().connection_pool.connection_kwargs  # no connection is opened
-        self.assertEqual((options['socket_timeout'], options['socket_connect_timeout']), (5, 5))
+        self.assertEqual((options['socket_timeout'], options['socket_connect_timeout']), (1, 1))

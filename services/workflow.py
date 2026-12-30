@@ -9,6 +9,8 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
 from local_listings.phone import phone_exempt, verified_phone
+from messaging.services import block_refusal
+from users.new_account import lock_users
 
 from . import notify
 from .models import ClientOutcome, ProProfile, ProReview, ProStatus, RequestStatus, ServiceRequest
@@ -167,14 +169,44 @@ def clear_verification(profile):
 @transaction.atomic
 def change_request_status(request_id, new_status, transitions) -> ServiceRequest:
     """Move a request along ``transitions``; the caller has already checked who is asking."""
+    if new_status == RequestStatus.ACCEPTED:
+        # A personal block holds the blocker's account row: wait for it, or it would miss this acceptance.
+        # Accounts before requests, the order of the block itself.
+        lock_users(*ServiceRequest.objects.filter(pk=request_id).values_list('master__user_id', 'author_id').get())
     service_request = ServiceRequest.objects.select_for_update().get(pk=request_id)
     if (service_request.status, new_status) not in transitions:
         raise TransitionError('Такий перехід статусу неможливий.')
+    if new_status == RequestStatus.ACCEPTED:
+        refusal = block_refusal(service_request.master.user_id, service_request.author_id)
+        if refusal:
+            raise TransitionError(refusal)
     service_request.status = new_status
     if new_status == RequestStatus.ACCEPTED:
         service_request.accepted_at = timezone.now()
     service_request.save(update_fields=['status', 'accepted_at', 'updated_at'])
     return service_request
+
+
+@transaction.atomic
+def end_accepted_between(blocker_id, blocked_id) -> None:
+    """A personal block ends an accepted job, as it ends a booking: the blocker cancels or declines.
+
+    A client who cancels this way has said the job was not done, so blocking the master keeps the right to review.
+    """
+    pair = (Q(author_id=blocker_id, master__user_id=blocked_id)
+            | Q(author_id=blocked_id, master__user_id=blocker_id))
+    accepted = ServiceRequest.objects.filter(pair, status=RequestStatus.ACCEPTED).select_related(
+        'master', 'category').select_for_update(of=('self',))
+    for service_request in accepted.order_by('pk'):
+        cancelled = service_request.author_id == blocker_id
+        service_request.status = RequestStatus.CANCELLED if cancelled else RequestStatus.DECLINED
+        update = ['status', 'updated_at']
+        if cancelled:
+            service_request.client_outcome = ClientOutcome.NOT_DONE
+            service_request.client_outcome_at = timezone.now()
+            update += ['client_outcome', 'client_outcome_at']
+        service_request.save(update_fields=update)
+        (notify.cancelled_by_client if cancelled else notify.status_changed_by_master)(service_request)
 
 
 @transaction.atomic

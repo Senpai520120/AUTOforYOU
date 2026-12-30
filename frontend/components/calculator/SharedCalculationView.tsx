@@ -8,6 +8,7 @@ import type { SharedCalculation } from '@/lib/types';
 import BreakdownTable from '@/components/calculator/BreakdownTable';
 import PrintButton from '@/components/calculator/PrintButton';
 import PrintNote, { VehicleSummary } from '@/components/calculator/PrintNote';
+import { ExclusionsList } from '@/components/ui/CalcNotes';
 import RepairEstimate from '@/components/calculator/RepairEstimate';
 import DemoBanner from '@/components/ui/DemoBanner';
 import EmptyState from '@/components/ui/EmptyState';
@@ -82,6 +83,7 @@ export default function SharedCalculationView() {
         </div>
         <BreakdownTable breakdown={b} rates={data.applied_rates} />
         <RepairEstimate repair={b.repair} ownLabel="Оцінка автора розрахунку" />
+        <ExclusionsList items={data.exclusions} />
         <p className="text-xs text-foreground mt-4 bg-warning/15 border border-warning rounded-md p-2">{data.warning}</p>
         <p className="text-xs text-muted-foreground mt-2">
           {data.estimate_note} Це збережений розрахунок: ставки й курс могли змінитися.

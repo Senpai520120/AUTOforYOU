@@ -119,16 +119,14 @@ test.describe('One settings request (10.16)', () => {
 });
 
 test.describe('Calculator', () => {
-  test('reference data did not load: contact, retry shows the form', async ({ page }) => {
-    let broken = true;
-    await page.route(RATES, (r) => (broken ? r.abort() : r.continue()));
-    await patchSettings(page, { phone: PHONE });
+  // The failed state itself needs a failed server request too: lib/use-calc-options.test.ts covers it.
+  test('the browser cannot reload the reference data: the form from the server stays', async ({ page }) => {
+    await page.route(RATES, (r) => r.abort());
+    const failed = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/v1/pricing/rates/'));
     await page.goto('/calculator');
-    await expect(page.getByText('Не вдалося завантажити калькулятор')).toBeVisible();
-    await expect(page.getByTestId('fallback-contact').getByRole('link', { name: PHONE })).toBeVisible();
-    broken = false;
-    await page.getByRole('button', { name: 'Спробувати ще раз' }).click();
-    await expect(page.getByRole('button', { name: 'Розрахувати' })).toBeVisible();
+    await failed;
+    await expect(page.getByRole('button', { name: 'Розрахувати' })).toBeEnabled();
+    await expect(page.getByText('Не вдалося завантажити калькулятор')).toHaveCount(0);
   });
 
   test('not configured: contact and button, no form', async ({ page }) => {

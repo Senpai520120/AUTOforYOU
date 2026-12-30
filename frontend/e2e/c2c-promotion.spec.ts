@@ -201,6 +201,15 @@ test.describe('Promotion: interface', () => {
     await expect(page.getByTestId('payment-status')).toHaveText('Оплату отримано, просування застосовано', { timeout: 10_000 });
   });
 
+  test('badge: paid but not applied → says so with the order number, not «waiting for LiqPay»', async ({ page }) => {
+    test.skip(!paymentsOn, PAID_UI_SKIP);
+    await mockPayment(page, 'promo-stuck', [paymentBody('completed', false)]);
+    await page.goto('/me/local-listings?payment=promo-stuck');
+    // Longer than the four polls of 3 s after which the page stops waiting.
+    await expect(page.getByTestId('payment-status')).toContainText('просування не застосовано', { timeout: 20_000 });
+    await expect(page.getByTestId('payment-status')).toContainText('promo-stuck');
+  });
+
   test('badge: failed → «Оплата не пройшла», no TOP badge on the listing', async ({ page }) => {
     test.skip(!paymentsOn, PAID_UI_SKIP);
     await mockPayment(page, 'promo-fail', [paymentBody('failed', false)]);

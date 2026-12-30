@@ -471,7 +471,8 @@ MATRIX: list[Case] = [
          payload=lambda c: {'listing_id': c.listing_deal, 'buyer_id': c.u['c'].pk},
          note='foreign listing is 404 like a missing one (no existence leak), data unchanged'),
     Case('deal-confirm', 'post', kwargs=lambda c: {'pk': c.deal_proposed}, owner='c', other=404,
-         state=st_deals, roles={'a': 400}),
+         state=st_deals, roles={'a': 400}, owner_code=400,
+         note='the seller `a` has a deletion scheduled, so even the buyer cannot confirm (success: deals tests)'),
     Case('deal-cancel', 'post', kwargs=lambda c: {'pk': c.deal_proposed}, owner='c', other=404, state=st_deals),
     Case('deal-review', 'post', kwargs=lambda c: {'pk': c.deal_confirmed}, owner='c', owner_code=201, other=404,
          state=st_deals, roles={'a': 400}, payload={'rating': 5, 'text': 'Відмінно'}),
@@ -913,7 +914,6 @@ class AuthzMatrixTests(CleanCacheTestCase):
         a, c_user = u['a'], u['c']
         # The owner has a deletion scheduled: someone else's cancel-deletion must not reset it (1.8).
         from django.utils import timezone
-        CustomUser.objects.filter(pk=a.pk).update(deletion_scheduled_at=timezone.now())
         ns = SimpleNamespace(u=u)
         ns.calc = Calculation.objects.create(
             user=a, inputs_snapshot={'make': 'Toyota'}, rates_snapshot={'usd_uah': '41.5'},
@@ -970,6 +970,8 @@ class AuthzMatrixTests(CleanCacheTestCase):
         deal2 = propose_deal(listing_confirmed, a, c_user.pk)
         confirm_deal(deal2, c_user)
         ns.deal_confirmed = deal2.pk
+        # After the confirmation: a seller who asked for deletion cannot have a deal confirmed.
+        CustomUser.objects.filter(pk=a.pk).update(deletion_scheduled_at=timezone.now())
         ns.lead = create_lead(user=a, data={
             'name': 'Іван', 'phone': '0671234567', 'contact_method': 'telegram', 'source': 'landing'}).pk
 

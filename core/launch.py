@@ -245,12 +245,38 @@ def check_flags() -> list:
     return findings
 
 
+def check_proxy_access() -> list:
+    """What depends on the proxy in front of Django: the client address for limits and who may open /admin/."""
+    if settings.DEBUG:
+        return []
+    findings = []
+    proxies = getattr(settings, 'NUM_PROXIES_COUNT', 0)
+    if proxies != 1:
+        findings.append(Finding(ERROR, f'NUM_PROXIES={proxies}: за nginx із docker-compose (і з Cloudflare перед ним) '
+                                       'має бути 1, інакше всі відвідувачі ділять один ліміт за IP або IP підроблюється; '
+                                       'задайте NUM_PROXIES=1 у .env'))
+    else:
+        findings.append(Finding(OK, 'NUM_PROXIES=1'))
+    if not _value('ADMIN_ALLOWED_IPS', ENV).strip(' ,'):
+        findings.append(Finding(ERROR, 'ADMIN_ALLOWED_IPS порожній: /admin/ відкрита всьому інтернету без другого '
+                                       'фактора; впишіть у .env свою статичну IP або адресу VPN (через кому) і виконайте '
+                                       'docker compose up -d'))
+    else:
+        findings.append(Finding(OK, 'ADMIN_ALLOWED_IPS: задано'))
+    return findings
+
+
 def check_captcha() -> list:
     findings = []
     provider = str(getattr(settings, 'CAPTCHA_PROVIDER', '') or '').strip().lower()
     secret = _value('TURNSTILE_SECRET_KEY', SETTINGS)
     if provider == 'off' and not settings.DEBUG:
         findings.append(Finding(ERROR, 'CAPTCHA_PROVIDER=off при DEBUG=false: захист форм вимкнено повністю'))
+    elif provider == 'turnstile' and bool(secret) != bool(_value('TURNSTILE_SITE_KEY', SETTINGS)):
+        # With one key of the pair the widget or the server check fails, and every form is refused.
+        missing = 'TURNSTILE_SITE_KEY' if secret else 'TURNSTILE_SECRET_KEY'
+        findings.append(Finding(ERROR, f'{missing} не задано, а другий ключ Turnstile є: заявки й реєстрація '
+                                       'відхилятимуться; задайте обидва ключі або жодного'))
     elif provider != 'turnstile' or not secret:
         findings.append(Finding(
             WARNING, 'TURNSTILE_SECRET_KEY не задано або CAPTCHA_PROVIDER не turnstile: капча - тільки honeypot '
@@ -488,7 +514,26 @@ def check_lead_notifications() -> list:
     else:
         findings.append(Finding(ERROR, 'Резервний email брокера не задано (BROKER_NOTIFY_EMAIL або «Налаштування '
                                        'сповіщень про заявки»): заявки без запасного каналу'))
+    if not _lead_channel_works(row):
+        findings.append(Finding(ERROR, 'Заявки нікуди не дійдуть: не працює ні Telegram (увімкнено в «Налаштуваннях '
+                                       'сповіщень», chat_id, TELEGRAM_BOT_TOKEN, TELEGRAM_MODE не off), ні email '
+                                       '(адреса брокера, SMTP, EMAIL_MODE не off)'))
     return findings
+
+
+def _lead_channel_works(row) -> bool:
+    """The same conditions as at delivery, but on the row already read: `get_solo` would create it."""
+    from integrations.email import email_configured
+    from leads.models import LeadNotificationSettings
+    from leads.notify import broker_emails
+    from telegram_bot.provider import telegram_configured
+
+    cfg = row or LeadNotificationSettings()
+    chat = (cfg.telegram_chat_id.strip() or cfg.backup_telegram_chat_id.strip()
+            or _value('TELEGRAM_BROKER_CHAT_ID', SETTINGS))
+    if cfg.telegram_enabled and chat and telegram_configured():
+        return True
+    return bool(broker_emails(cfg)) and email_configured()
 
 
 def check_owner_alerts() -> list:
@@ -498,8 +543,8 @@ def check_owner_alerts() -> list:
     text = ('FAILED_TASK_ALERT_CHAT_ID і FAILED_TASK_ALERT_EMAIL порожні: про збої, заявки без відповіді, '
             'диск і бекапи ніхто не дізнається')
     if payments_in_environment():
-        return [Finding(ERROR, f'{text}, а також про оплати без увімкненої послуги')]
-    return [Finding(WARNING, text)]
+        text += ', а також про оплати без увімкненої послуги'
+    return [Finding(ERROR, text)]
 
 
 def check_photo_mode() -> list:
@@ -596,7 +641,7 @@ def run_checks(wave: int = 1, seed_threshold: int | None = None) -> list:
         raise ValueError('режим 2 - задача 7.7b')
     findings = []
     for check in (
-        check_required_vars, check_ssr_access, check_flags, check_captcha, check_phone_log_salt, check_internal_ssr_key, check_integrations,
+        check_required_vars, check_ssr_access, check_proxy_access, check_flags, check_captcha, check_phone_log_salt, check_internal_ssr_key, check_integrations,
         check_carvertical_url, check_site_settings, check_tariffs, check_roles, check_lead_notifications, check_owner_alerts,
         check_photo_mode,
         check_backup_mark, check_metrics_and_tasks, check_landing_content,

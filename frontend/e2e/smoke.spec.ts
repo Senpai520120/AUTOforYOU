@@ -13,6 +13,7 @@
  * @backend-down`.
  */
 import { test, expect } from './fixtures';
+import { CalculatorPage } from './pages/CalculatorPage';
 
 const SOON = 'Авто в Україні — незабаром';
 const BACKEND_STOPPED = process.env.E2E_BACKEND_STOPPED === '1';
@@ -77,9 +78,9 @@ test.describe('Smoke: the section «Оголошення по Україні» b
 });
 
 // backend stopped: nginx returns JSON 503 for /api/, the frontend stays up. The home page renders without the
-// API
-// (serverGet returns null, the blocks show fallback text), the calculator loads the rates in the browser and
-// shows its own error.
+// API (serverGet returns null, the blocks show fallback text). The calculator page keeps its form: the server
+// renders it from the cached reference data, which the suite has warmed up before; only calculating fails, with
+// its own error. Without any reference data: lib/use-calc-options.test.ts.
 // A raw 502/503 page of nginx must not appear in either case.
 test.describe('Smoke: backend stopped @backend-down', () => {
   test.skip(!BACKEND_STOPPED, 'нужен E2E_BACKEND_STOPPED=1 (в CI после `docker compose stop backend`)');
@@ -92,13 +93,31 @@ test.describe('Smoke: backend stopped @backend-down', () => {
     await expect(page.locator('body')).not.toContainText(/Bad Gateway|Service Unavailable|nginx/i);
   });
 
-  test('/calculator: a styled message about the loading error @backend-down', async ({ page }) => {
-    // The first nginx request to the stopped backend waits for proxy_connect_timeout (measured locally: ~38 s),
-    // then 503.
+  test('/calculator: the form stays, calculating gives a styled error and a fallback @backend-down', async ({ page }) => {
+    // A request to the stopped backend waits for nginx proxy_connect_timeout (measured locally: ~38 s), then
+    // 503. Calculating may wait twice: for the CSRF token (the client gives up after 20 s) and for the POST.
     test.setTimeout(120_000);
+    const calculator = new CalculatorPage(page);
     const resp = await page.goto('/calculator', { waitUntil: 'domcontentloaded' });
     expect(resp?.status()).toBe(200);
-    await expect(page.getByRole('alert').filter({ hasText: 'Не вдалося завантажити калькулятор' })).toBeVisible({ timeout: 90_000 });
+    await expect(calculator.submitButton).toBeEnabled();
+    // The cached reference data really filled the lists: an empty one would still let the form be sent.
+    for (const select of [calculator.fuel, page.getByLabel('Аукціон', { exact: true })]) {
+      await expect.poll(() => select.getByRole('option').count()).toBeGreaterThan(1);
+    }
+    await calculator.submit();
+
+    await expect(calculator.error.getByText('Не вдалося виконати розрахунок. Спробуйте пізніше.', { exact: true }))
+      .toBeVisible({ timeout: 90_000 });
+    await expect(calculator.error).toHaveRole('alert');
+    // The settings with the contacts come from the same stopped backend: the text without contacts is shown.
+    await expect(calculator.error.getByTestId('fallback-no-contact'))
+      .toHaveText('Зараз ми не можемо прийняти заявку онлайн. Спробуйте ще раз трохи пізніше.');
+    // The visitor can try again with what was typed.
+    await expect(calculator.submitButton).toBeEnabled();
+    await expect(calculator.price).toHaveValue('10000');
+    await expect(calculator.result).toHaveCount(0);
+    await expect(page.getByText('Не вдалося завантажити калькулятор')).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(/Bad Gateway|Service Unavailable|nginx/i);
   });
 });

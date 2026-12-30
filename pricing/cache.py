@@ -10,9 +10,12 @@ A rate changed in the admin → the next calculation uses the new one right away
 import logging
 import uuid
 
+from asgiref.local import Local
 from django.conf import settings
 from django.core.cache import cache
+from django.core.signals import request_finished, request_started
 from django.db import transaction
+from django.dispatch import receiver
 
 logger = logging.getLogger(__name__)
 
@@ -54,12 +57,36 @@ KEYS = {
 }
 
 
+# Set only while a request is served: `cache_down` is True once the cache has failed in it, so that a hanging
+# Redis costs that request one timeout, not one per table. Commands and tasks always try the cache.
+_request = Local()
+
+
+@receiver(request_started)
+def _forget_cache_failure(**kwargs):
+    _request.cache_down = False
+
+
+@receiver(request_finished)
+def _end_request(**kwargs):
+    if hasattr(_request, 'cache_down'):
+        del _request.cache_down
+
+
+def _remember_cache_failure() -> None:
+    if hasattr(_request, 'cache_down'):
+        _request.cache_down = True
+
+
 def _load(key, loader):
+    if getattr(_request, 'cache_down', False):
+        return loader()
     try:
         result = cache.get(key)
     except Exception:
         # Redis is unavailable - we calculate from the DB. A calculation must not fail because of the cache.
         logger.warning('pricing.cache: reading %s failed, reading from the DB', key, exc_info=True)
+        _remember_cache_failure()
         return loader()
 
     if result is None:
@@ -68,6 +95,7 @@ def _load(key, loader):
             cache.set(key, result, _ttl())
         except Exception:
             logger.warning('pricing.cache: writing %s failed', key, exc_info=True)
+            _remember_cache_failure()
     return result
 
 

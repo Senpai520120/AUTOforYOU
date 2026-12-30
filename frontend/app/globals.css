@@ -219,6 +219,16 @@ textarea[aria-invalid="true"] {
   }
 }
 
+/* A navigation that answers at once must not flash a spinner. */
+.link-pending {
+  animation: link-pending-in 0s linear 150ms both;
+}
+@keyframes link-pending-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* 9.14: a page with a print area prints only that area, without the header, footer and buttons around it. */
 @media print {
   body:has([data-print-area]) *:not(:has([data-print-area]), [data-print-area], [data-print-area] *) {
@@ -252,4 +262,16 @@ textarea[aria-invalid="true"] {
 @page {
   size: A4;
   margin: 12mm;
+}
+
+/* CookieBanner before hydration: shown only if the inline script found no stored choice. */
+html:not([data-cookie-ask]) [data-unread] {
+  display: none;
+}
+
+/* The fixed bottom bar (MobileActionBar): the page ends above it, the footer included. */
+@media screen and (width < 48rem) {
+  body:has([data-mobile-bar]) {
+    padding-bottom: calc(4.25rem + env(safe-area-inset-bottom) + var(--cookie-banner-h, 0px));
+  }
 }

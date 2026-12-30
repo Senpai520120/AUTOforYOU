@@ -20,6 +20,7 @@ from core.throttles import FailOpenScopedRateThrottle, PageDataMixin
 from . import cache as pricing_cache
 from .calculator import (
     MissingRate,
+    applicable_exclusions,
     applied_rates,
     build_form_options,
     catalog_is_demo,
@@ -29,7 +30,7 @@ from .calculator import (
     select_rates,
 )
 from .hooks import on_calculation_saved
-from .inputs import FORM_DEFAULTS, inputs_snapshot
+from .inputs import FORM_DEFAULTS, ROUTE_DEFAULTS, inputs_snapshot
 from .models import (
     AuctionFeeTier,
     AuctionFixedFee,
@@ -67,6 +68,7 @@ FORM_LABELS = {
     'auction': dict(AuctionFeeTier.Auction.choices),
     'member_type': {'public': 'Приватна особа', 'licensed': 'Ліцензований дилер', 'broker': 'Брокер'},
     'payment_type': {'secured': 'Забезпечена', 'unsecured': 'Незабезпечена'},
+    'auction_location': {'general': 'Загальний тариф (решта США)'},  # until the owner names it in the admin
     'title_type': {'clean': 'Чистий (clean)', 'salvage': 'Salvage / Rebuildable', 'any': 'Будь-який'},
     'fuel_type': {'petrol': 'Бензин', 'diesel': 'Дизель', 'electric': 'Електро', 'hybrid': 'Гібрид',
                   'phev': 'Гібрид (PHEV)'},
@@ -221,7 +223,7 @@ class CalculateView(APIView):
             'rates_updated_on': result.rates_updated_on,
             # 9.51: «ставки аукціону станом на <дата>»; fees_stale - the check is older than 90 days
             **result.freshness,
-            'exclusions': texts.exclusions,
+            'exclusions': applicable_exclusions(texts.exclusions, breakdown),
             'exchange_rate_date': selected.usd_to_uah.date.isoformat(),
             'usd_to_uah': str(selected.usd_to_uah.rate),
             **exchange_rate_info(
@@ -361,6 +363,7 @@ class SharedCalculationView(APIView):
         texts = pricing_cache.get_calculator_settings()
         response = Response({
             **shared_calculation(calculation),
+            'exclusions': applicable_exclusions(texts.exclusions, calculation.breakdown),
             'warning': texts.result_warning,
             'estimate_note': texts.estimate_note,
             'demo_banner': {'title': texts.demo_banner_title, 'text': texts.demo_banner_text},
@@ -470,7 +473,7 @@ class ActiveRatesView(PageDataMixin, APIView):
         catalog = pricing_cache.get_catalog()
         texts = pricing_cache.get_calculator_settings()
         body = {
-            'options': build_form_options(catalog, today, FORM_DEFAULTS, FORM_LABELS),
+            'options': build_form_options(catalog, today, {**FORM_DEFAULTS, **ROUTE_DEFAULTS}, FORM_LABELS),
             # 2.7 (Q6, Q11): cities and service names without amounts; amounts - in the calculation and in the
             # staff/broker grid.
             **public_extra_options(catalog, today),

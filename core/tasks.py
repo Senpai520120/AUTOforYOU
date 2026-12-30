@@ -69,6 +69,16 @@ def send_celery_heartbeat():
 # (protection against junk and personal data in the name).
 _TASK_NAME_RE = re.compile(r'^[A-Za-z0-9_.]{1,100}$')
 ALERT_MAX_NAMES = 10
+# A person waits for these letters and nobody repeats them: one failure is enough for an alert.
+CRITICAL_LETTER_TASKS = (
+    'users.tasks.send_password_reset_email_task',
+    'integrations.tasks.send_lead_code_email_task',
+)
+
+
+def _alert_at_once_names() -> set:
+    """Periodic tasks and critical letters. A daily task would never reach the threshold within the window."""
+    return {entry['task'] for entry in settings.CELERY_BEAT_SCHEDULE.values()} | set(CRITICAL_LETTER_TASKS)
 
 
 def _build_failed_task_alert(total: int, window_minutes: int, per_task) -> str:
@@ -121,28 +131,60 @@ def send_owner_alert(text: str, subject: str) -> bool:
     return _send_failed_task_alert(text, subject, sync=True)
 
 
+def send_owner_alert_once(key: str, text: str, subject: str, cooldown_seconds: int) -> bool:
+    """One owner alert per key and pause. Does not raise; an undelivered alert gives the key back."""
+    try:
+        if not cache.add(key, 1, timeout=cooldown_seconds):
+            return False
+    except Exception:  # Redis unavailable: better to repeat the alert than to stay silent
+        logger.warning('owner_alert: cache unavailable, no deduplication')
+    try:
+        delivered = send_owner_alert(text, subject)
+    except Exception as exc:
+        logger.warning('owner_alert: not sent (%s)', type(exc).__name__)
+        delivered = False
+    if not delivered:
+        try:
+            cache.delete(key)
+        except Exception:
+            logger.warning('owner_alert: cache unavailable')
+    return delivered
+
+
+@shared_task(ignore_result=True)
+def send_owner_alert_task(key: str, text: str, subject: str, cooldown_seconds: int):
+    """For web requests: the visitor must not wait for Telegram and SMTP."""
+    send_owner_alert_once(key, text, subject, cooldown_seconds)
+
+
 @shared_task(ignore_result=True)
 def alert_failed_task_growth():
-    """Alert to the owner if >= threshold of permanently failed tasks accumulated within the window (9.55).
+    """Alert to the owner if >= threshold of permanently failed tasks accumulated within the window (9.55),
+    or at least one of a periodic task or a critical letter. A letter refused because of its own address waits
+    for the threshold.
 
     Window and threshold - FAILED_TASK_ALERT_WINDOW_MINUTES / _THRESHOLD. The same set of tasks is not sent
     more
     often than once per FAILED_TASK_ALERT_COOLDOWN_MINUTES (cache). Without a configured channel the task only
     writes a warning.
     """
+    from integrations.email import EmailRecipientRefused
     from task_ledger.models import FailedTask
 
     window = int(settings.FAILED_TASK_ALERT_WINDOW_MINUTES)
     since = timezone.now() - timedelta(minutes=window)
     rows = FailedTask.objects.filter(failed_at__gte=since)
     total = rows.count()
-    if total < int(settings.FAILED_TASK_ALERT_THRESHOLD):
+    by_threshold = total >= int(settings.FAILED_TASK_ALERT_THRESHOLD)
+    urgent = rows.filter(task_name__in=_alert_at_once_names()).exclude(
+        task_name__in=CRITICAL_LETTER_TASKS, exception_class=EmailRecipientRefused.__name__)
+    if not by_threshold and not urgent.exists():
         return
     per_task = list(rows.values_list('task_name').annotate(n=Count('id')).order_by('-n', 'task_name')[:ALERT_MAX_NAMES])
-    # Key: names of all failed tasks (not only the top 10) and the order of magnitude of the counter:
-    # growth from 5 to 500 gives a new alert.
+    # Key: names of all failed tasks (not only the top 10), the order of magnitude of the counter (growth from 5
+    # to 500 gives a new alert) and the reason: an early urgent alert must not swallow the threshold one.
     all_names = sorted(rows.order_by('task_name').values_list('task_name', flat=True).distinct())
-    names_key = hashlib.sha256(f"{'|'.join(all_names)}#{len(str(total))}".encode()).hexdigest()[:16]
+    names_key = hashlib.sha256(f"{'|'.join(all_names)}#{len(str(total))}#{by_threshold}".encode()).hexdigest()[:16]
     cache_key = f'core:failed_task_alert:{names_key}'
     cooldown = int(settings.FAILED_TASK_ALERT_COOLDOWN_MINUTES) * 60
     try:

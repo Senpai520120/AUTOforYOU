@@ -185,7 +185,8 @@ test.describe('GA4: only after consent', () => {
     await page.addInitScript(() => window.localStorage.setItem('cookie_consent', '{"level":"all"'));
     await expectNoRequest(page, isGa, async () => {
       await page.goto('/');
-      await expect(page.getByRole('dialog', { name: BANNER })).toBeVisible();
+      // Enabled = hydrated: the banner itself is already in the server HTML.
+      await expect(page.getByRole('button', { name: 'Прийняти всі' })).toBeEnabled();
     });
     await expect(gaScripts(page)).toHaveCount(0);
   });
@@ -244,7 +245,8 @@ test.describe('Cloudflare Web Analytics: no cookie and no consent', () => {
     await mockProviders(page, { analytics: { ga4_id: GA_ID } });
     await expectNoRequest(page, isCf, async () => {
       await page.goto('/');
-      await expect(page.getByRole('dialog', { name: BANNER })).toBeVisible();
+      // Enabled = hydrated: the banner itself is already in the server HTML.
+      await expect(page.getByRole('button', { name: 'Прийняти всі' })).toBeEnabled();
     });
   });
 });

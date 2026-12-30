@@ -3,6 +3,8 @@ import datetime
 from django.conf import settings
 from django.db import models
 
+from .defaults import PLACEHOLDERS_HELP
+
 
 class Notification(models.Model):
     class Type(models.TextChoices):
@@ -24,6 +26,7 @@ class Notification(models.Model):
         LEAD_UNDELIVERED = 'lead_undelivered', 'Заявку не доставлено брокеру'
         CONTACT_ANOMALY = 'contact_anomaly', 'Масовий перегляд телефонів'
         LISTING_EXPIRES_TODAY = 'listing_expires_today', 'Оголошення закінчується сьогодні'
+        LISTING_EXPIRES_TOMORROW = 'listing_expires_tomorrow', 'Оголошення закінчується завтра зранку'
         LISTING_EXPIRED = 'listing_expired', 'Оголошення знято з каталогу'
         MODERATION_PENDING = 'moderation_pending', 'Нове оголошення на модерації'
         REPORT_NEW = 'report_new', 'Нова скарга'
@@ -82,9 +85,8 @@ class NotificationTemplate(models.Model):
     """Notification text, editable in the admin (4.7, 06-C5). Placeholders are in notifications/defaults.py."""
     code = models.CharField(max_length=30, choices=Notification.Type.choices, unique=True, verbose_name='Тип')
     title = models.CharField(max_length=255, verbose_name='Заголовок',
-                             help_text='Плейсхолдери: {listing}, {sender}, {preview}, {rating}')
-    text = models.TextField(blank=True, verbose_name='Текст',
-                            help_text='Плейсхолдери: {listing}, {sender}, {preview}, {rating}')
+                             help_text=f'Плейсхолдери: {PLACEHOLDERS_HELP}')
+    text = models.TextField(blank=True, verbose_name='Текст', help_text=f'Плейсхолдери: {PLACEHOLDERS_HELP}')
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

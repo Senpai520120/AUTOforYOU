@@ -28,6 +28,7 @@ from local_listings.models import (
     StatusTrigger,
 )
 from local_listings.status import change_status, change_status_bulk
+from local_listings.submission import submit_ready_drafts
 from local_listings.tasks import run_dealer_feed, start_due_dealer_feeds
 from notifications.models import Notification
 from tests.base import CleanCacheTestCase
@@ -520,6 +521,17 @@ class GoneRowsTests(_Base):
         self.assertEqual(self.statuses(), [S.HIDDEN, S.HIDDEN, S.ACTIVE, S.ACTIVE])
         self.assertEqual(self.run_feed(*self.rows).updated, 2)
         self.assertEqual(self.statuses(), [S.ACTIVE] * 4)
+
+    def test_draft_gone_from_the_file_is_not_sent_with_the_ready_ones(self):
+        LocalListing.objects.filter(external_id='1').update(status=S.DRAFT)
+        give_photo(self.ad('1'))
+        own = make_local_listing(self.dealer, status=S.DRAFT, agreed_to_rules=True, legal_confirmed=True)
+        give_photo(own)
+        self.run_feed(*self.rows[1:])
+        self.assertEqual([row['listing_id'] for row in submit_ready_drafts(self.dealer)['rows']], [own.pk])
+        self.run_feed(*self.rows)
+        self.assertEqual([row['listing_id'] for row in submit_ready_drafts(self.dealer)['rows']][:1],
+                         [self.ad('1').pk])
 
     def test_ad_hidden_by_the_dealer_does_not_come_back_with_its_row(self):
         LocalListing.objects.filter(external_id='1').update(status=S.HIDDEN)

@@ -740,7 +740,8 @@ class AdminAnonymizeTests(AccountTestCase):
     def test_anonymize_action_uses_service(self):
         with mock.patch('users.admin.anonymize_user', wraps=anonymize_user) as spy:
             resp = self.client.post('/admin/users/customuser/', {
-                'action': 'anonymize', '_selected_action': [self.target.pk, self.root.pk]})
+                'action': 'anonymize', '_selected_action': [self.target.pk, self.root.pk],
+                'apply': '1', 'reason': 'запит'})
         self.assertEqual(resp.status_code, status.HTTP_302_FOUND)
         spy.assert_called_once()
         self.target.refresh_from_db()
@@ -751,7 +752,8 @@ class AdminAnonymizeTests(AccountTestCase):
     def test_other_superuser_skipped(self):
         other_root = make_staff('root2@test.com', superuser=True)
         self.client.post('/admin/users/customuser/', {
-            'action': 'anonymize', '_selected_action': [self.target.pk, other_root.pk]})
+            'action': 'anonymize', '_selected_action': [self.target.pk, other_root.pk],
+            'apply': '1', 'reason': 'запит'})
         other_root.refresh_from_db()
         self.target.refresh_from_db()
         self.assertIsNone(other_root.deleted_at)
@@ -763,7 +765,8 @@ class AdminAnonymizeTests(AccountTestCase):
         staff = make_staff('staff@test.com')
         staff.user_permissions.add(*Permission.objects.filter(codename__in=['change_customuser', 'view_customuser']))
         self.client.force_login(staff)
-        self.client.post('/admin/users/customuser/', {'action': 'anonymize', '_selected_action': [self.target.pk]})
+        self.client.post('/admin/users/customuser/', {
+            'action': 'anonymize', '_selected_action': [self.target.pk], 'apply': '1', 'reason': 'запит'})
         self.target.refresh_from_db()
         self.assertIsNone(self.target.deleted_at)
 

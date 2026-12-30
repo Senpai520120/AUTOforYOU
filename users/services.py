@@ -35,6 +35,10 @@ class DuplicatePendingError(Exception):
     pass
 
 
+class PrivilegedApplicantError(Exception):
+    """The applicant holds a role: approval would replace it, or add dealer rights to it unnoticed."""
+
+
 def apply_for_dealer(user, company_name, full_name, contact_phone, documents=''):
     """
     Creates a pending application. Raises DuplicatePendingError if a pending one exists.
@@ -81,7 +85,10 @@ def _decide(application, status, admin_user, reason='') -> bool:
 
 @transaction.atomic
 def approve_application(application, admin_user) -> bool:
-    """Make the applicant a verified dealer. False when the application is already decided."""
+    """Make the applicant a verified dealer. False when the application is already decided.
+
+    Raises PrivilegedApplicantError for a broker, moderator or admin; nothing is changed then.
+    """
     from local_listings.dealer_limits import drop_old_terms
 
     from .new_account import lock_users
@@ -91,7 +98,10 @@ def approve_application(application, admin_user) -> bool:
 
     user = application.user
     lock_users(user.pk)
-    user.refresh_from_db(fields=['is_verified_dealer', 'is_partner_dealer'])
+    user.refresh_from_db(fields=['role', 'is_verified_dealer', 'is_partner_dealer'])
+    if user.role in ROLE_GROUPS:
+        raise PrivilegedApplicantError(
+            f'Заявка №{application.pk}: заявник має роль «{user.get_role_display()}», спершу зніміть роль.')
     if not user.is_verified_dealer:
         drop_old_terms(user, admin_user)
     user.is_verified_dealer = True
@@ -230,8 +240,8 @@ def block_user(target, actor, reason, request=None, expires_at=None):
     Returns UserBlock, or None if the user is already blocked. Staff, a superuser
     and oneself cannot be blocked (first remove the role). The reason is mandatory.
     ``expires_at`` (9.5): when the block ends by itself; None - permanent.
-    Agreement with 1.8: anonymization does not delete UserBlock and the user row, but hashes
-    the email to protect against re-registration (the hash implementation - in 1.8).
+    Anonymization (1.8) keeps UserBlock and the user row, but replaces the email with a random one and
+    keeps nothing of the old address: after deletion a blocked person can register with it again.
     """
     from django.core.exceptions import ValidationError
 
@@ -437,11 +447,13 @@ def deletion_grace_days() -> int:
     return SiteSettings.load().account_deletion_grace_days
 
 
-def deletion_due_at(user, grace_days=None):
+def deletion_due_at(user):
     """When the cancellation period ends (None — deletion is not requested)."""
     if user.deletion_scheduled_at is None:
         return None
-    days = deletion_grace_days() if grace_days is None else grace_days
+    days = user.deletion_grace_days
+    if days is None:  # requested before the term was stored
+        days = deletion_grace_days()
     return user.deletion_scheduled_at + timedelta(days=days)
 
 
@@ -472,9 +484,11 @@ def schedule_account_deletion(user):
             raise AccountDeletionError('Акаунт уже видалено.')
         if locked.deletion_scheduled_at is None:
             locked.deletion_scheduled_at = timezone.now()
-            locked.save(update_fields=['deletion_scheduled_at'])
+            locked.deletion_grace_days = deletion_grace_days()
+            locked.save(update_fields=['deletion_scheduled_at', 'deletion_grace_days'])
             newly = True
         user.deletion_scheduled_at = locked.deletion_scheduled_at
+        user.deletion_grace_days = locked.deletion_grace_days
         _hide_active_listings(locked)
         cancel_for(locked.pk)
         revoke_all_sessions(user)
@@ -530,8 +544,8 @@ def anonymize_user(user, *, due_before=None) -> bool:
     Rows that other people refer to (deals, reviews, correspondence, complaints, payments)
     are not deleted — the other party sees «Користувач видалений» (deleted_at, users/display.py).
     ConsentRecord is not deleted: user is set to NULL by an explicit UPDATE bypassing the immutable manager.
-    due_before (Celery task): anonymize only if the deletion is still requested no later than this
-    date — otherwise the user managed to cancel it while the task was going through the list.
+    due_before (Celery task): anonymize only if the deletion is still requested and its term ends no
+    later than this moment — otherwise the user managed to cancel it while the task was going through the list.
     Returns False if the account is already anonymized or the deletion is cancelled.
     """
     from favorites import privacy as favorites_privacy
@@ -559,15 +573,15 @@ def anonymize_user(user, *, due_before=None) -> bool:
     )
 
     with transaction.atomic():
-        locked = CustomUser.objects.select_for_update().get(pk=user.pk)
+        locked = _lock_account(user.pk)
         if locked.is_superuser:
             raise AccountDeletionError('Акаунт суперкористувача видаляється вручну.')
         if locked.deleted_at is not None:
             return False
-        if due_before is not None and (
-            locked.deletion_scheduled_at is None or locked.deletion_scheduled_at > due_before
-        ):
-            return False
+        if due_before is not None:
+            due = deletion_due_at(locked)
+            if due is None or due > due_before:
+                return False
         email = locked.email
 
         anonymize_user_leads(locked)

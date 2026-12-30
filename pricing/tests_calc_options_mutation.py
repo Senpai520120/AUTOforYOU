@@ -26,6 +26,7 @@ from pricing.calculator import (
 )
 
 ON = date(2026, 6, 1)
+NO_ROUTE = {'auction_location': None, 'us_port': None, 'eu_port': None}
 OLD = date(2026, 1, 1)
 
 
@@ -113,9 +114,9 @@ class FormOptionsTests(SimpleTestCase):
 
     def test_defaults_kept_if_known_else_first_value(self):
         opts = build_form_options(self._catalog(), ON, {'member_type': 'public', 'payment_type': 'cash'})
-        self.assertEqual(opts['defaults'], {'member_type': 'public', 'payment_type': 'card', 'title_type': 'clean'})
+        self.assertEqual(opts['defaults'], {'member_type': 'public', 'payment_type': 'card', 'title_type': 'clean', **NO_ROUTE})
         empty = build_form_options(self._catalog(auction_fee_tiers=True), ON, {'member_type': 'public'})
-        self.assertEqual(empty['defaults'], {'member_type': None, 'payment_type': None, 'title_type': None})
+        self.assertEqual(empty['defaults'], {'member_type': None, 'payment_type': None, 'title_type': None, **NO_ROUTE})
 
 
 class UaDeliveryTests(SimpleTestCase):

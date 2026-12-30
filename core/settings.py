@@ -135,7 +135,7 @@ WSGI_APPLICATION = 'core.wsgi.application'
 # Example for Postgres: DATABASE_URL=postgres://user:pass@localhost:5432/autoforyou
 _DATABASE_URL = os.environ.get('DATABASE_URL', '')
 if _DATABASE_URL:
-    DATABASES = {'default': dj_database_url.parse(_DATABASE_URL, conn_max_age=600)}
+    DATABASES = {'default': dj_database_url.parse(_DATABASE_URL, conn_max_age=600, conn_health_checks=True)}
 else:
     DATABASES = {
         'default': {
@@ -164,11 +164,12 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # REDIS_URL not set → LocMemCache (dev, in process memory, no Redis).
 # REDIS_URL set → django-redis (prod / staging).
 _REDIS_URL = os.environ.get('REDIS_URL', '')
-# Without timeouts a hung Redis would hang every cache call, /healthz included.
+# Without timeouts a hung Redis would hang every cache call, /healthz included. Short: a request reads the cache
+# several times and waits this long for each read. Celery has its own connections and settings.
 REDIS_CACHE_OPTIONS = {
     'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-    'SOCKET_CONNECT_TIMEOUT': 5,
-    'SOCKET_TIMEOUT': 5,
+    'SOCKET_CONNECT_TIMEOUT': 1,
+    'SOCKET_TIMEOUT': 1,
 }
 CACHES = {
     'default': (
@@ -480,7 +481,8 @@ REST_FRAMEWORK = {
         # Photo upload (task 1.10): every request means decoding and re-saving the pictures.
         'uploads': os.environ.get('THROTTLE_UPLOADS_RATE', '150/hour'),
         'login': os.environ.get('THROTTLE_LOGIN_RATE', '10/min'),
-        'lead': os.environ.get('THROTTLE_LEAD_RATE', '5/hour'),
+        # 15: mobile operators put many subscribers behind one address (CGNAT), and refused attempts count too.
+        'lead': os.environ.get('THROTTLE_LEAD_RATE', '15/hour'),
         # 9.37: messages from the contact form, on IP (account when signed in).
         'feedback': os.environ.get('THROTTLE_FEEDBACK_RATE', '5/hour'),
         # 10.14: «надіслати собі розрахунок» (send the calculation to yourself), per IP;
@@ -1058,6 +1060,14 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'local_listings.tasks.warn_expiring_listings',
         'schedule': _crontab(hour=9, minute=15),
     },
+    # The last-day reminder of terms that end before the morning run; nobody is written to at night.
+    # expire_seconds: after midnight «tomorrow» would be another day.
+    'warn-early-expiring-listings-evening': {
+        'task': 'local_listings.tasks.warn_expiring_listings',
+        'schedule': _crontab(hour=19, minute=0),
+        'kwargs': {'evening': True},
+        'options': {'expire_seconds': 14400},
+    },
     # 9.22: takes the feeds whose daily time has come, a few at a time; nothing while DEALER_FEED_ENABLED=false
     'dealer-feeds-due': {
         'task': 'local_listings.tasks.start_due_dealer_feeds',
@@ -1085,9 +1095,11 @@ CELERY_BEAT_SCHEDULE = {
         'schedule': _crontab(minute='*/15'),
         'options': {'expire_seconds': 840},
     },
+    # The key keeps its old name: DatabaseScheduler would leave the row of a renamed entry running
     'expire-listings-daily': {
         'task': 'local_listings.tasks.expire_listings',
-        'schedule': _crontab(hour=9, minute=20),
+        'schedule': _crontab(minute='7-59/15'),
+        'options': {'expire_seconds': 840},
     },
     # Deletion of photos of rejected/sold listings older than N days (10.30)
     'purge-closed-listing-photos-daily': {

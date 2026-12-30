@@ -32,14 +32,40 @@ test.describe('Cookie banner (23-P7)', () => {
       expect(await storedLevel(page)).toBe(stored);
 
       await page.reload();
-      // The banner is not rendered before hydration, so "no banner" right after reload
-      // proves nothing. First wait for the hydrated state on /cookies.
+      // Right after a load the banner of a returning visitor is hidden by CSS, so "no banner" proves nothing
+      // about the hydrated page. First wait for the hydrated state on /cookies.
       await page.goto('/cookies');
       await expect(page.locator('strong', { hasText: label })).toBeVisible();
       await expect(page.getByRole('dialog', { name: BANNER })).toHaveCount(0);
       expect(await storedLevel(page)).toBe(stored);
     });
   }
+
+  test('the banner text is in the server HTML', async ({ page }) => {
+    const html = await (await page.request.get('/login')).text();
+    expect(html).toContain('Ми використовуємо файли cookie');
+    // At the end of the HTML a slow phone paints it in a second step, and that step becomes the LCP.
+    expect(html).toContain('<header');
+    expect(html.indexOf('Ми використовуємо файли cookie')).toBeLessThan(html.indexOf('<header'));
+  });
+
+  test('a first visitor sees the banner before hydration', async ({ page }) => {
+    await page.route('**/_next/static/**/*.js*', (route) => route.abort());
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    const banner = page.getByRole('dialog', { name: BANNER });
+    await expect(banner).toBeVisible();
+    await expect(banner.getByRole('button', { name: 'Прийняти всі' })).toBeDisabled();
+  });
+
+  test('a returning visitor does not see the banner before hydration', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('cookie_consent', 'necessary'));
+    // Without the bundles the page stays as the server sent it: only inline scripts and CSS act.
+    await page.route('**/_next/static/**/*.js*', (route) => route.abort());
+    await page.goto('/login', { waitUntil: 'domcontentloaded' });
+    const banner = page.getByRole('dialog', { name: BANNER, includeHidden: true });
+    await expect(banner).toHaveAttribute('data-unread', '');
+    await expect(banner).toBeHidden();
+  });
 
   test('/cookies: the current choice is shown and can be changed', async ({ page }) => {
     await page.goto('/');
@@ -83,7 +109,8 @@ test.describe('Cookie banner (23-P7)', () => {
 
     for (const path of ['/', '/ua', '/calculator']) {
       await page.goto(path);
-      await expect(page.getByRole('dialog', { name: BANNER })).toBeVisible();
+      // Enabled = hydrated: only then could the page's scripts have asked a third party.
+      await expect(page.getByRole('button', { name: 'Прийняти всі' })).toBeEnabled();
     }
     expect(await page.evaluate(() => localStorage.getItem('cookie_consent'))).toBeNull();
     expect(hits, `Сторонні запити до згоди: ${hits.join(', ')}`).toEqual([]);

@@ -8,7 +8,7 @@ import { C2C_CLOSED, type C2CFlags } from '@/lib/c2c-flags';
  * A short revalidate: wave 2 is switched on by a backend variable, without rebuilding the front end.
  */
 export async function getC2CFlags(): Promise<C2CFlags> {
-  const s = await getSiteSettings(30);
+  const s = await getSiteSettings();
   if (!s || s.c2c_enabled !== true) return C2C_CLOSED;
   const postingEnabled = s.c2c_public_posting_enabled === true;
   return {

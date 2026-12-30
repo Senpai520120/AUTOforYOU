@@ -27,9 +27,8 @@ export const HYBRID_FUELS = ['hybrid', 'phev'];
 export const HYBRID_ENGINES: CalcOption[] = [{ value: 'petrol', label: 'Бензиновий' }, { value: 'diesel', label: 'Дизельний' }];
 
 // There are no lists of values here (09-C1): all selects are built from GET /api/v1/pricing/rates/.
-function pick(options: CalcOption[], wanted: string | null | undefined): string {
-  if (wanted && options.some(o => o.value === wanted)) return wanted;
-  return options[0]?.value ?? '';
+function pick(options: CalcOption[], ...wanted: (string | null | undefined)[]): string {
+  return wanted.find(value => value && options.some(o => o.value === value)) ?? options[0]?.value ?? '';
 }
 
 // 10.17: without a query the numeric fields are empty (the hint is in the placeholder), so no foreign values
@@ -58,12 +57,34 @@ function repairChoiceFromQuery(data: CalcRatesResponse, params: URLSearchParams)
   return data.repair_cost_ranges?.some(r => String(r.id) === wanted) ? wanted! : '';
 }
 
+// The auction fee choices, each narrowing the ones after it.
+export const TIER_KEYS = ['auction', 'member_type', 'payment_type', 'title_type'] as const;
+export type TierKey = typeof TIER_KEYS[number];
+
+/** The values of one choice that have a fee tier with the choices before it; null - nothing to narrow by. */
+export function tierValues(form: CalcForm, options: CalcRatesResponse['options'], key: TierKey): string[] | null {
+  if (!options.combinations?.length) return null;
+  const earlier = TIER_KEYS.slice(0, TIER_KEYS.indexOf(key));
+  return options.combinations.filter(c => earlier.every(k => c[k] === form[k])).map(c => c[key]);
+}
+
+/** A choice without a fee tier gives way to the default one if it has a tier, otherwise to the first one that has. */
+export function withTier(form: CalcForm, options: CalcRatesResponse['options']): CalcForm {
+  return TIER_KEYS.reduce((moved, key) => {
+    const values = tierValues(moved, options, key);
+    if (!values || values.includes(moved[key] ?? '')) return moved;
+    const fallback = key === 'auction' ? null : options.defaults[key];
+    return { ...moved, [key]: fallback && values.includes(fallback) ? fallback : values[0] };
+  }, form);
+}
+
 export function initialForm(data: CalcRatesResponse, params: URLSearchParams): CalcForm {
   const o = data.options;
-  const usPort = pick(o.us_ports, params.get('us_port'));
+  // Untouched, the route is the general estimate one, the same as on the home and model pages.
+  const usPort = pick(o.us_ports, params.get('us_port'), o.defaults.us_port);
   const euChoices = o.eu_ports.filter(p => o.us_ports.find(u => u.value === usPort)?.eu_ports.includes(p.value));
   const usState = params.get('us_state') ?? '';
-  return {
+  return withTier({
     auction_price_usd: priceFromQuery(params.get('auction_price_usd')) ?? '',
     engine_cc: volumeFromQuery(params.get('engine_cc')),
     fuel_type: pick(o.fuel_types, params.get('fuel_type')),
@@ -71,9 +92,9 @@ export function initialForm(data: CalcRatesResponse, params: URLSearchParams): C
     hybrid_engine: pick(HYBRID_ENGINES, params.get('hybrid_engine')),
     battery_capacity_kwh: params.get('battery_capacity_kwh') ?? '',
     auction: pick(o.auctions, params.get('auction')),
-    auction_location: pick(o.auction_locations.filter(l => l.us_ports.includes(usPort)), params.get('auction_location')),
+    auction_location: pick(o.auction_locations.filter(l => l.us_ports.includes(usPort)), params.get('auction_location'), o.defaults.auction_location),
     us_port: usPort,
-    eu_port: pick(euChoices, params.get('eu_port')),
+    eu_port: pick(euChoices, params.get('eu_port'), o.defaults.eu_port),
     member_type: pick(o.member_types, params.get('member_type') ?? o.defaults.member_type),
     payment_type: pick(o.payment_types, params.get('payment_type') ?? o.defaults.payment_type),
     title_type: pick(o.title_types, params.get('title_type') ?? o.defaults.title_type),
@@ -82,7 +103,19 @@ export function initialForm(data: CalcRatesResponse, params: URLSearchParams): C
     repair_choice: repairChoiceFromQuery(data, params),
     repair_min_usd: params.get('repair_min_usd') ?? '',
     repair_max_usd: params.get('repair_max_usd') ?? '',
-  };
+  }, o);
+}
+
+export function withUsPort(form: CalcForm, options: CalcRatesResponse['options'], port: string): CalcForm {
+  const eu = options.us_ports.find(p => p.value === port)?.eu_ports ?? [];
+  return { ...form, us_port: port, eu_port: eu.includes(form.eu_port) ? form.eu_port : (eu[0] ?? '') };
+}
+
+/** A port without a route from the location is swapped for one that has it. */
+export function withLocation(form: CalcForm, options: CalcRatesResponse['options'], location: string): CalcForm {
+  const ports = options.auction_locations.find(l => l.value === location)?.us_ports;
+  const moved = { ...form, auction_location: location };
+  return ports ? withUsPort(moved, options, ports.includes(form.us_port) ? form.us_port : ports[0]) : moved;
 }
 
 export function toInputs(form: CalcForm, requiresBattery: boolean): CalcInputs {

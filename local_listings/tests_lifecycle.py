@@ -3,6 +3,8 @@
 from datetime import timedelta
 from unittest import mock
 
+from django.conf import settings
+from django.contrib.auth.models import Permission
 from django.core import mail
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError
@@ -15,8 +17,9 @@ from audit.models import AuditAction, AuditLog
 from deals.models import Deal, Review
 from favorites.models import Favorite
 from messaging.models import Conversation
-from notifications.models import EmailUnsubscribe, Notification
+from notifications.models import EmailUnsubscribe, Notification, NotificationPreference
 from reports.models import Report
+from site_settings.models import SiteSettings
 from tests.factories import auth_client, make_local_listing, make_moderator, make_staff, make_user
 from tests.test_uploads import admin_form_data, image_bytes, use_temp_media
 
@@ -951,3 +954,195 @@ class AuthMatrixTests(APITestCase):
         self.assertEqual(auth_client(make_user()).delete(detail(listing.pk)).status_code, 404)  # not visible to them
         active = approved(make_user())
         self.assertEqual(auth_client(make_user()).delete(detail(active.pk)).status_code, 403)
+
+
+class AdminUnblockActionTests(TestCase):
+    """L1: a moderator lifts a block made from a report in the admin."""
+
+    URL = '/admin/local_listings/locallisting/'
+
+    def setUp(self):
+        self.owner = make_user()
+        self.moderator = make_moderator()
+        self.client.force_login(self.moderator)
+
+    def blocked(self, source=BlockedSource.REPORT, owner=None):
+        listing = approved(owner or self.owner)
+        block_listing(listing, make_moderator(), 'x', source)
+        return listing
+
+    def unblock(self, *listings):
+        data = {'action': 'unblock', '_selected_action': [listing.pk for listing in listings]}
+        response = self.client.post(self.URL, data, follow=True)
+        self.assertEqual(response.status_code, 200)
+        for listing in listings:
+            listing.refresh_from_db()
+
+    def test_report_block_is_lifted_and_audited(self):
+        listing = self.blocked()
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.ACTIVE)
+        entry = AuditLog.objects.get(action=AuditAction.LISTING_UNBLOCK)
+        self.assertEqual(entry.actor, self.moderator)
+
+    def test_block_by_the_owners_ban_stays(self):
+        listing = self.blocked(BlockedSource.USER_BAN)
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.BLOCKED)
+
+    def test_report_block_of_a_banned_owner_stays(self):
+        listing = self.blocked()
+        self.owner.is_banned = True
+        self.owner.save(update_fields=['is_banned'])
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.BLOCKED)
+
+    def test_own_listing_is_left_to_another_moderator(self):
+        listing = self.blocked(owner=self.moderator)
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.BLOCKED)
+
+    def test_staff_without_the_moderation_permission_cannot(self):
+        listing = self.blocked()
+        clerk = make_staff()
+        clerk.user_permissions.set(Permission.objects.filter(
+            codename__in=['view_locallisting', 'change_locallisting']))
+        self.client.force_login(clerk)
+        self.unblock(listing)
+        self.assertEqual(listing.status, S.BLOCKED)
+
+
+class TermTimingTests(TestCase):
+    """L6: the term is honoured within minutes, and terms of the early hours are still reminded about."""
+
+    def setUp(self):
+        self.owner = make_user()
+        self.midnight = timezone.localtime(timezone.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def at(self, **delta):
+        return mock.patch('django.utils.timezone.now', return_value=self.midnight + timedelta(**delta))
+
+    def codes(self):
+        return list(Notification.objects.filter(user=self.owner).values_list('type', flat=True))
+
+    def test_evening_run_reminds_only_about_the_first_hours_of_tomorrow(self):
+        tonight = approved(self.owner, expires_at=self.midnight + timedelta(hours=23))
+        early = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        later = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=15))
+        soon = approved(self.owner, expires_at=self.midnight + timedelta(days=2))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        for listing in (tonight, early, later, soon):
+            listing.refresh_from_db()
+        self.assertEqual(
+            [tonight.expiry_final_warned, early.expiry_final_warned, later.expiry_final_warned, soon.expiry_warned],
+            [False, True, False, False])
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'])
+        note = Notification.objects.get(user=self.owner)
+        self.assertIn('завтра зранку', note.title)
+        self.assertEqual([letter.subject for letter in mail.outbox], [note.title])
+
+    def test_morning_run_does_not_repeat_the_evening_reminder(self):
+        approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=9, minutes=25))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        with self.at(days=1, hours=9, minutes=15):
+            warn_expiring_listings()
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'])
+
+    def test_term_prolonged_between_the_runs_gets_no_second_reminder(self):
+        listing = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        with self.at(hours=20):
+            renew_listing_free(listing, self.owner)
+        with self.at(days=1, hours=9, minutes=15):
+            warn_expiring_listings()
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'])
+
+    def test_overlapping_reminder_runs_send_once(self):
+        for hours in (1, 2):
+            approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=hours))
+        real = __import__('notifications.services', fromlist=['notify']).notify
+        overlaps = []
+
+        def notify_while_the_next_run_starts(*args, **kwargs):
+            if not overlaps:
+                overlaps.append(True)
+                warn_expiring_listings(evening=True)
+            return real(*args, **kwargs)
+
+        with self.at(hours=19), mock.patch('notifications.services.notify', notify_while_the_next_run_starts):
+            warn_expiring_listings(evening=True)
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'] * 2)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_failed_reminder_releases_the_claim_for_the_next_run(self):
+        listing = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19), mock.patch('notifications.services.notify', side_effect=RuntimeError):
+            with self.assertLogs('local_listings.tasks', 'ERROR'):
+                warn_expiring_listings(evening=True)
+        listing.refresh_from_db()
+        self.assertFalse(listing.expiry_final_warned)
+        with self.at(hours=19, minutes=30):
+            warn_expiring_listings(evening=True)
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'])
+
+    def test_renewed_term_gets_its_own_reminder_in_its_own_time(self):
+        listing = approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        with self.at(hours=20):
+            renew_listing_free(listing, self.owner)
+        listing.refresh_from_db()
+        day_before = timezone.localtime(listing.expires_at) - timedelta(days=1)
+        with mock.patch('django.utils.timezone.now', return_value=day_before.replace(hour=19, minute=0)):
+            warn_expiring_listings(evening=True)
+        self.assertEqual(self.codes(), ['listing_expires_tomorrow'] * 2)
+
+    def test_evening_run_respects_the_expiry_day_switch(self):
+        row = SiteSettings.load()
+        row.listing_expiry_remind_on_day = False
+        row.save()
+        approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        self.assertEqual(self.codes(), [])
+
+    def test_evening_reminder_follows_the_notification_preferences(self):
+        NotificationPreference.objects.create(user=self.owner, muted=['my_ads:site'])
+        EmailUnsubscribe.objects.create(user=self.owner, kind='listing_expiring')
+        approved(self.owner, expires_at=self.midnight + timedelta(days=1, hours=3))
+        with self.at(hours=19):
+            warn_expiring_listings(evening=True)
+        self.assertEqual((self.codes(), len(mail.outbox)), ([], 0))
+
+    def test_repeated_runs_expire_and_notify_once(self):
+        approved(self.owner, expires_at=self.midnight + timedelta(hours=3))
+        with self.at(hours=3, minutes=7):
+            expire_listings()
+            expire_listings()
+        self.assertEqual(self.codes(), ['listing_expired'])
+
+    def test_a_run_overlapping_the_previous_one_does_not_notify_twice(self):
+        for hours in (1, 2):
+            approved(self.owner, expires_at=self.midnight + timedelta(hours=hours))
+        real = __import__('notifications.services', fromlist=['notify']).notify
+        overlaps = []
+
+        def notify_while_the_next_run_starts(*args, **kwargs):
+            if not overlaps:
+                overlaps.append(True)
+                expire_listings()
+            return real(*args, **kwargs)
+
+        with self.at(hours=3), mock.patch('notifications.services.notify', notify_while_the_next_run_starts):
+            expire_listings()
+        self.assertEqual(self.codes(), ['listing_expired', 'listing_expired'])
+
+    def test_beat_runs_both_often_enough(self):
+        schedule = settings.CELERY_BEAT_SCHEDULE
+        self.assertEqual(schedule['expire-listings-daily']['schedule'].minute, {7, 22, 37, 52})
+        self.assertEqual(len(schedule['expire-listings-daily']['schedule'].hour), 24)
+        evening = schedule['warn-early-expiring-listings-evening']
+        self.assertEqual((evening['schedule'].hour, evening['kwargs']), ({19}, {'evening': True}))

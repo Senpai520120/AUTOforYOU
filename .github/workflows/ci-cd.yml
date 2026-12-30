@@ -97,7 +97,7 @@ jobs:
           DOMAIN: example.com
           SITE_URL: https://example.com
           TLS_MODE: letsencrypt
-          NUM_PROXIES: "0"
+          NUM_PROXIES: "1"
           REDIS_URL: redis://localhost:6379/0
           TURNSTILE_SITE_KEY: ci-deploy-check-site-key
           TURNSTILE_SECRET_KEY: ci-deploy-check-secret-key
@@ -365,6 +365,13 @@ jobs:
           echo "frontend did not come back after restart" >&2
           exit 1
 
+      - name: The gunicorn access log hides the unsubscribe token
+        run: |
+          set -euo pipefail
+          curl -s -o /dev/null http://localhost/api/v1/notifications/unsubscribe/e2e-probe-token/
+          $DC logs backend | grep -F '/api/v1/notifications/unsubscribe/***/'
+          if $DC logs backend | grep -F 'e2e-probe-token'; then exit 1; fi
+
       - name: Backup, restore, verify (7.4)
         run: |
           set -euo pipefail
@@ -392,7 +399,11 @@ jobs:
           dump=$(ls -1 backups/autoforyou_*.dump | tail -n 1)
           test -n "$dump"
           $DC exec -T backend python manage.py shell -c "from django.contrib.auth import get_user_model as g; g().objects.filter(email='backup-check@e2e.test').delete()"
+          # A database newer than the dump: a table added after the backup holds a foreign key to an old one.
+          sql() { $DC exec -T db sh -c 'psql -X -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"' sh "$1"; }
+          sql "CREATE TABLE newer_schema_probe (user_id bigint REFERENCES users_customuser (id))"
           ./scripts/restore.sh "$dump" --yes
+          test "$(sql "SELECT to_regclass('public.newer_schema_probe') IS NULL")" = t
           test "$($DC exec -T backend python manage.py shell -c "from django.contrib.auth import get_user_model as g; print(g().objects.filter(email='backup-check@e2e.test').count())" | tail -n 1 | tr -d '[:space:]')" = "1"
           # Check on a temporary DB (the working one is not touched) and from the «cloud»; a foreign passphrase - refusal, the marker is not updated.
           ./scripts/backup-verify.sh --file "$dump"

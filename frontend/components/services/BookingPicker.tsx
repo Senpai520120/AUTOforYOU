@@ -45,6 +45,8 @@ export default function BookingPicker({ proId }: { proId: number }) {
       setSent(true);
     } catch (e) {
       fail(e);
+      // A refused time (taken, passed, removed) must not stay a button: the server says what is free now.
+      servicesApi.freeSlots(proId).then(setSlots).catch(() => undefined);
     }
   });
 

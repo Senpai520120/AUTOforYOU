@@ -4,6 +4,7 @@ import { isLocalMediaUrl } from '@/lib/media';
 import { Listing } from '@/lib/types';
 import { listingSlug } from '@/lib/utils';
 import Badge from '@/components/ui/Badge';
+import LinkPending from '@/components/ui/LinkPending';
 import { DEMO_LOT_LABEL, IMPORT_FUEL_LABELS, IMPORT_STATUS_LABELS, damageLabel } from '@/lib/labels';
 import { formatNumber } from '@/lib/format';
 import { formatLitres } from '@/lib/engine-volume';
@@ -27,6 +28,7 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
       <article className="bg-card rounded-xl border border-border overflow-hidden transition-colors group-hover:border-foreground/40">
         {/* Photo */}
         <div className="relative h-48 bg-muted">
+          <LinkPending />
           {imgSrc ? (
             <Image
               src={imgSrc}

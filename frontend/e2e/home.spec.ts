@@ -180,7 +180,7 @@ test.describe('13.19: cabinet teaser, guest', () => {
     page.on('request', r => { if (r.url().includes('/me/calculations/')) calls.push(r.url()); });
     await page.goto('/');
     const teaser = page.getByTestId('home-cabinet-teaser');
-    await expect(teaser.getByRole('heading', { name: 'Збережемо розрахунок і статус заявки' })).toBeVisible();
+    await expect(teaser.getByRole('heading', { name: 'З акаунтом нові розрахунки та заявки зберігаються в кабінеті' })).toBeVisible();
     await expect(teaser.getByRole('link')).toHaveAttribute('href', '/register');
     expect(calls).toEqual([]);
   });

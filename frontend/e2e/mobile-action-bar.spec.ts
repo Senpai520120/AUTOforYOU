@@ -70,7 +70,8 @@ test.describe('Mobile panel: guest @mobile', () => {
       const { id } = await seededListing(api);
       await page.goto(`/local/${id}`);
       const banner = page.getByRole('dialog', { name: 'Налаштування файлів cookie' });
-      await expect(banner).toBeVisible();
+      // Enabled = hydrated: only then does the bar move above the banner.
+      await expect(banner.getByRole('button', { name: 'Лише необхідні' })).toBeEnabled();
       await expect(bar(page)).toBeVisible();
       const barBox = (await bar(page).boundingBox())!;
       const bannerBox = (await banner.boundingBox())!;

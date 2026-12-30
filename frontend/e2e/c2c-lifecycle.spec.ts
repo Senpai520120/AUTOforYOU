@@ -76,6 +76,9 @@ test.describe('Listing lifecycle (4.3b)', () => {
     await page.getByRole('tab', { name: 'Архів' }).click();
     const row = card(page, 'LcRenew');
     await expect(row.getByText('Закінчилося', { exact: true })).toBeVisible();
+    // The backend lets the owner edit and delete an expired ad, so the cabinet offers both.
+    await expect(row.getByRole('link', { name: 'Редагувати' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Видалити' })).toBeVisible();
     await expectNoRequest(
       page,
       (r) => /\/(promote|payments)\//.test(r.url()),

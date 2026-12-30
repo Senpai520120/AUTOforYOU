@@ -35,6 +35,7 @@ import MvsRegistryBlock from '@/components/local/MvsRegistryBlock';
 import SimilarListings from '@/components/local/SimilarListings';
 import ShareListing from '@/components/local/ShareListing';
 import PhotoViewer from '@/components/local/PhotoViewer';
+import PhotoStrip from '@/components/local/PhotoStrip';
 import RecentlyViewed from '@/components/local/RecentlyViewed';
 import {
   CalendarDays, CarFront, ChevronRight, CircleAlert, Cog, FileCheck, Fuel, Palette, Gauge, MapPin, Maximize2, Pencil, Phone, Settings2, ShieldCheck, Star,
@@ -83,12 +84,10 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
   const { phone, loading: phoneLoading, error: phoneError } = phoneReveal;
 
   const images = listing.images.length > 0 ? listing.images : [{ id: 0, image: null, source_url: '', is_primary: true }];
-  const activeSrc = images[activeImg]?.image || images[activeImg]?.source_url || PLACEHOLDER_SVG;
   // 10.3: photo addresses that did not load; a placeholder via state, without a request loop.
   const [failedSrcs, setFailedSrcs] = useState<ReadonlySet<string>>(() => new Set());
   const markFailed = (src: string) =>
     setFailedSrcs((prev) => (prev.has(src) ? prev : new Set(prev).add(src)));
-  const mainImg = failedSrcs.has(activeSrc) ? PLACEHOLDER_SVG : activeSrc;
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerOpener = useRef<HTMLButtonElement>(null);
   const viewerPhotos = images.map((img, i) => {
@@ -195,27 +194,32 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
           {/* Same name as the catalog card photo: the photo morphs on card -> listing navigation (10.36 item 11). */}
           <ViewTransition name={listingPhotoTransition(listing.id)} share="listing-photo" default="none">
           <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-muted">
-            <Image
-              src={mainImg}
-              alt={`${listing.make} ${listing.model} ${listing.year}`}
-              fill
-              className="object-cover"
-              sizes="(max-width: 1024px) 100vw, 60vw"
-              priority
-              unoptimized={isLocalMediaUrl(mainImg)}
-              onError={() => markFailed(activeSrc)}
-            />
+            <PhotoStrip count={images.length} index={activeImg} onIndexChange={setActiveImg} testId="gallery-strip"
+              renderPhoto={(i, current) => (
+                // A click on the photo opens the gallery too; the keyboard has the button in the corner.
+                <div className={`absolute inset-0 ${listing.images.length > 0 ? 'cursor-zoom-in' : ''}`}
+                  onClick={listing.images.length > 0 ? () => setViewerOpen(true) : undefined}>
+                  <Image
+                    src={viewerPhotos[i].src}
+                    alt={current ? `${listing.make} ${listing.model} ${listing.year}` : ''}
+                    fill
+                    className="object-cover"
+                    sizes="(max-width: 1024px) 100vw, 60vw"
+                    priority={i === 0}
+                    unoptimized={isLocalMediaUrl(viewerPhotos[i].src)}
+                    onError={() => markFailed(images[i].image || images[i].source_url)}
+                  />
+                </div>
+              )} />
             {listing.images.length > 0 && (
               <button
                 ref={viewerOpener}
                 type="button"
                 onClick={() => setViewerOpen(true)}
                 aria-label="Відкрити фото на весь екран"
-                className="absolute inset-0 flex cursor-zoom-in items-end justify-end rounded-xl p-2 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring"
+                className="absolute right-2 bottom-2 inline-flex size-11 cursor-zoom-in items-center justify-center rounded-full bg-black/60 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
-                <span className="inline-flex size-11 items-center justify-center rounded-full bg-black/60 text-white">
-                  <Maximize2 className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-                </span>
+                <Maximize2 className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -384,7 +388,7 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
             </div>
           )}
 
-          {social && isOwner && ['active', 'pending', 'rejected', 'hidden'].includes(listing.status) && (
+          {social && isOwner && ['active', 'pending', 'rejected', 'hidden', 'expired'].includes(listing.status) && (
             <div className="mt-3 flex gap-2">
               <Button asChild variant="outline" className="flex-1 border-primary font-medium text-primary hover:bg-primary/5 hover:text-primary">
                 <Link href={`/local/${listing.id}/edit`}>

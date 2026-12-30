@@ -13,6 +13,8 @@ Sending is asynchronous (Celery `send_email_task`, timeout `EMAIL_TIMEOUT`). SMT
 `IntegrationHealth`; the recipient address and secrets do not get into the log or the journal.
 """
 import logging
+import re
+import smtplib
 
 from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
@@ -42,6 +44,27 @@ EMAIL_UNAVAILABLE_DETAIL = 'Відправка листів тимчасово �
 
 class EmailDeliveryError(OSError):
     """A sending failure (network, SMTP). OSError: Celery `ResilientTask` retries such tasks."""
+
+
+class EmailRecipientRefused(EmailDeliveryError):
+    """The server refused this very address for good (a mistyped mailbox, say): not an outage of our mail."""
+
+
+# A reply to RCPT is about the recipient by its code or by its enhanced status (RFC 3463): x.1.x the address, x.2.x
+# the mailbox. x.1.7 and x.1.8 are about the sender, 5.7.x is policy (relaying, authentication): our side.
+BAD_ADDRESS_CODES = (501, 550, 551, 553, 556)
+_RECIPIENT_STATUS = re.compile(rb'[45]\.(?:1\.(?![78]\b)|2\.)\d')
+_SENDER_OR_POLICY_STATUS = re.compile(rb'[45]\.1\.[78]\b|5\.7\.')
+
+
+def _is_recipient_refusal(exc) -> bool:
+    if not isinstance(exc, smtplib.SMTPRecipientsRefused) or not exc.recipients:
+        return False
+    return all(
+        not _SENDER_OR_POLICY_STATUS.search(reply)
+        and (code in BAD_ADDRESS_CODES or _RECIPIENT_STATUS.match(reply))
+        for code, reply in exc.recipients.values()
+    )
 
 
 class EmailRejected(Exception):
@@ -165,13 +188,14 @@ def deliver_email(to, subject, body, headers=None) -> str:
         record_error('email', EmailDeliveryError(safe))
         logger.warning('Email: sending error (%s)', type(exc).__name__)
         if isinstance(exc, OSError):
-            raise EmailDeliveryError(safe) from None
+            error = EmailRecipientRefused if _is_recipient_refusal(exc) else EmailDeliveryError
+            raise error(safe) from None
         raise EmailRejected(safe) from None
     record_success('email')
     return 'real'
 
 
-def send_email(to, subject, body, *, sync=False, raise_errors=False, headers=None) -> dict:
+def send_email(to, subject, body, *, sync=False, raise_errors=False, headers=None, critical=False) -> dict:
     """Puts the email into the queue. Never raises an exception: a business operation does not fail because of
 mail.
 
@@ -183,6 +207,7 @@ mail.
     retries.
     `headers` - a dict of additional email headers; it goes into the queue only if set (backward
     compatibility).
+    `critical=True` - a queued letter whose failure alerts the owner at once (the lead code).
     """
     res = EmailProvider().resolution()
     if not res.configured:
@@ -192,11 +217,12 @@ mail.
         if sync:
             deliver_email(to, subject, body, headers) if headers else deliver_email(to, subject, body)
         else:
-            from .tasks import send_email_task
+            from .tasks import send_email_task, send_lead_code_email_task
+            task = send_lead_code_email_task if critical else send_email_task
             if headers:
-                send_email_task.delay(to, subject, body, headers)
+                task.delay(to, subject, body, headers)
             else:
-                send_email_task.delay(to, subject, body)
+                task.delay(to, subject, body)
     except ExternalNetworkBlocked:
         raise
     except Exception as exc:

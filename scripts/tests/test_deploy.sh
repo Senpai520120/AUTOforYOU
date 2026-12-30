@@ -104,6 +104,7 @@ POSTGRES_PASSWORD=test-only-pg-pass
 DATABASE_URL=postgres://autoforyou:test-only-pg-pass@db:5432/autoforyou
 REDIS_PASSWORD=Strong0RedisXyz
 DEBUG=false
+NUM_PROXIES=1
 DOMAIN=shop.example.test
 ALLOWED_HOSTS=shop.example.test,localhost
 SITE_URL=https://shop.example.test
@@ -191,8 +192,16 @@ for bad_line in "DEBUG = true" "DEBUG: true" "export DEBUG=true"; do
     new_project; mkenv "$bad_line"
     run_deploy
     [ "$RC" -ne 0 ] && ok "line '$bad_line': code != 0" || bad "line '$bad_line': expected code != 0"
-    contains "line '$bad_line': the line number is given" "$OUT" "line 12"
+    contains "line '$bad_line': the line number is given" "$OUT" "line 13"
 done
+new_project; mkenv 'NUM_PROXIES=0'
+run_deploy
+[ "$RC" -ne 0 ] && ok "NUM_PROXIES=0 is refused: code != 0" || bad "NUM_PROXIES=0: expected code != 0"
+contains "NUM_PROXIES=0: message" "$OUT" "needs NUM_PROXIES=1"
+new_project; mkenv 'NUM_PROXIES=0'
+STUB_ENV="NUM_PROXIES=1" run_deploy
+[ "$RC" -ne 0 ] && ok "NUM_PROXIES from the shell does not override the file: code != 0" || bad "shell NUM_PROXIES=1 over file 0: expected code != 0"
+contains "NUM_PROXIES from the shell: message" "$OUT" "needs NUM_PROXIES=1"
 new_project; mkenv 'DEBUG="True"'
 run_deploy
 [ "$RC" -ne 0 ] && ok 'DEBUG="True" in quotes is recognized as enabled: code != 0' || bad 'DEBUG="True": expected code != 0'
@@ -277,6 +286,7 @@ lacks "deploy: current tag is not removed" "$(docker_log)" "image rm autoforyou-
 lacks "deploy: previous tag (for rollback) is not removed" "$(docker_log)" "image rm autoforyou-backend:a1a1a1a"
 lacks "deploy: tag :local is not removed" "$(docker_log)" "image rm autoforyou-backend:local"
 lacks "deploy: foreign images are not touched" "$(docker_log)" "image rm other-app"
+contains "deploy: build cache older than a week is pruned" "$(docker_log)" "builder prune -f --filter until=168h"
 contains "deploy: waits for healthy services" "$(docker_log)" "--wait"
 contains "deploy: smoke goes to /healthz" "$(docker_log)" "/healthz"
 contains "deploy: smoke via --resolve on 127.0.0.1" "$(docker_log)" "--resolve shop.example.test:443:127.0.0.1"

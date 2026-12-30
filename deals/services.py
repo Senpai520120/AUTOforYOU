@@ -1,9 +1,12 @@
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from local_listings.antispam import contacts_error, detect_contacts
 from users.display import public_display_name
+from users.new_account import lock_users
 
 from .models import CancelReason, Deal, Review
 
@@ -38,9 +41,12 @@ ALLOWED_TRANSITIONS = {
 
 _NOT_PROPOSED_TEXT = 'Угода не в статусі «Запропоновано».'
 _ALREADY_SOLD_TEXT = 'Оголошення вже продано'
+_SELLER_GONE_TEXT = 'Продавець зараз недоступний, угоду підтвердити не можна.'
+_BUYER_GONE_TEXT = 'Покупець зараз недоступний, запропонувати угоду не можна.'
 _CANCEL_NOTE = {
     CancelReason.SOLD_TO_OTHER: 'Продавець уклав угоду з іншим покупцем',
     CancelReason.SOLD_ELSEWHERE: 'Оголошення продано поза сайтом',
+    CancelReason.ACCOUNT_CLOSED: 'Акаунт іншої сторони недоступний',
 }
 
 
@@ -75,6 +81,33 @@ def cancel_open_deals(listing, reason: str, exclude_deal_id: int | None = None) 
 
 
 @transaction.atomic
+def cancel_deals_of(user_id: int) -> int:
+    """Cancel the proposed deals of an account that is blocked or erased, on both sides, and tell the others.
+
+    The caller holds the account lock; then listings and their deals are locked, as everywhere.
+    """
+    open_deals = Deal.objects.filter(Q(seller_id=user_id) | Q(buyer_id=user_id), status=Deal.Status.PROPOSED)
+    count = 0
+    for listing_id in sorted(set(open_deals.values_list('listing_id', flat=True))):
+        listing = _lock_listing(listing_id)
+        note = _CANCEL_NOTE[CancelReason.ACCOUNT_CLOSED]
+        for deal in open_deals.select_for_update().filter(listing=listing):
+            deal.status = Deal.Status.CANCELLED
+            deal.cancel_reason = CancelReason.ACCOUNT_CLOSED
+            deal.save(update_fields=['status', 'cancel_reason'])
+            other_id = deal.buyer_id if deal.seller_id == user_id else deal.seller_id
+            _notify(other_id, 'deal_cancelled', {'listing': f'{_listing_label(listing)} ({note})'})
+            count += 1
+    return count
+
+
+def _is_active_account(user_id: int) -> bool:
+    return get_user_model().objects.filter(
+        pk=user_id, is_active=True, is_banned=False, deletion_scheduled_at__isnull=True, deleted_at__isnull=True,
+    ).exists()
+
+
+@transaction.atomic
 def propose_deal(listing, seller, buyer_id: int) -> Deal:
     """
     Seller proposes a deal. Buyer must have a conversation about this listing.
@@ -105,6 +138,9 @@ def propose_deal(listing, seller, buyer_id: int) -> Deal:
     if not buyer_talked:
         raise ValueError('Покупець не писав по цьому оголошенню.')
     _ensure_not_blocked(seller.pk, buyer_id)
+    # Read under the buyer's row lock taken above: a ban or an erasure being saved is seen.
+    if not _is_active_account(buyer_id):
+        raise ValueError(_BUYER_GONE_TEXT)
 
     # A cancelled deal does not block a new proposal to the same buyer (06-Q4).
     if Deal.objects.filter(listing=listing, buyer_id=buyer_id).exclude(status=Deal.Status.CANCELLED).exists():
@@ -132,11 +168,14 @@ def confirm_deal(deal: Deal, buyer) -> Deal:
 
     if deal.buyer_id != buyer.pk:
         raise ValueError('Тільки покупець може підтвердити угоду.')
-    # Lock order: listing, then deal. Statuses are checked on the locked rows, not on stale objects.
+    # Lock order: seller account (a block holds it), listing, deal. Statuses are checked on the locked rows.
+    lock_users(deal.seller_id)
     listing = _lock_listing(deal.listing_id)
     locked = Deal.objects.select_for_update().get(pk=deal.pk)
     if not _can_transition(locked, Deal.Status.CONFIRMED):
         raise ValueError(_NOT_PROPOSED_TEXT)
+    if not _is_active_account(locked.seller_id):
+        raise ValueError(_SELLER_GONE_TEXT)
 
     Status = LocalListing.Status
     if listing.status == Status.SOLD or Deal.objects.filter(

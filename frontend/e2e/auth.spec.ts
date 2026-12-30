@@ -35,11 +35,23 @@ test.describe('Login (23-P1)', () => {
   });
 });
 
+test.describe('The sign-in form without any script', () => {
+  test.use({ storageState: GUEST, javaScriptEnabled: false });
+
+  // A form that appears only in the browser draws late and moves the page under the thumb.
+  test('is already in the HTML of the server, with the reason for the sign-in', async ({ page, loginPage }) => {
+    await loginPage.goto('/local/new');
+
+    await expect(loginPage.email).toBeVisible();
+    await expect(loginPage.submitButton).toBeVisible();
+    await expect(page.getByTestId('listing-submit-notice')).toBeVisible();
+  });
+});
+
 test.describe('Login before the page\'s JavaScript has loaded', () => {
   test.use({ storageState: GUEST });
 
-  // Only the bundles are held back, so React never hydrates. Inline scripts must run: they reveal the
-  // form that the server streams inside <Suspense>.
+  // Only the bundles are held back, so React never hydrates: the form is the one the server rendered.
   test.beforeEach(async ({ page }) => {
     await page.route('**/_next/static/**', (route) =>
       route.request().resourceType() === 'script' ? route.abort() : route.continue(),
