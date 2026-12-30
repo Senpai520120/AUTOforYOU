@@ -14,7 +14,7 @@ liqpay==1.0.1
 # Prompt 7: PostgreSQL URL parser and S3 storage
 dj-database-url==3.2.0
 django-storages[s3]==1.14.6
-boto3==1.45.6
+boto3==1.45.7
 # Prompt 9: Redis cache (enabled via REDIS_URL; without it — LocMemCache)
 django-redis==7.0.0
 # Prompt 10: Celery (Redis broker, reuses REDIS_URL; without it — eager mode)
