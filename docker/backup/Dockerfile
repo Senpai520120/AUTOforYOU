@@ -1,6 +1,6 @@
 # Backup service (task 7.4). The major version of pg_dump matches the server: the same image as db
 # in docker-compose.yml (when changing the db version, change it here too, otherwise pg_dump refuses to work).
-FROM postgres:18.4-alpine
+FROM postgres:18.7-alpine
 
 RUN apk add --no-cache aws-cli curl gnupg tzdata
 
