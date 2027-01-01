@@ -60,7 +60,9 @@ class TokenObtainPairSerializer(jwt_serializers.TokenObtainPairSerializer):
 
     def validate(self, attrs):
         User = get_user_model()
-        by_email = User.objects.filter(email__iexact=attrs.get(self.username_field, ''))
+        email = attrs.get(self.username_field)
+        # `iexact=None` is IS NULL: an empty value must not reach an account without an address.
+        by_email = User.objects.filter(email__iexact=email) if email else User.objects.none()
         lift_expired_ban(by_email.first())  # before the password check: an inactive account is refused by it
         try:
             return super().validate(attrs)

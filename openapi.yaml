@@ -115,8 +115,8 @@ paths:
   /api/v1/auth/external/{provider}/callback/:
     get:
       operationId: v1_auth_external_callback_retrieve
-      description: Signs in, or finishes connecting from the cabinet. A refusal leads
-        to ?auth_error=<code>.
+      description: 'Signs in, or finishes what was started from the cabinet: connecting,
+        adding a first email, deleting the account. A refusal leads to ?auth_error=<code>.'
       summary: Return from Google or Telegram
       parameters:
       - in: path
@@ -157,9 +157,9 @@ paths:
   /api/v1/auth/external/google/signup/:
     get:
       operationId: v1_auth_external_google_signup_retrieve
-      description: 'The page between Google and a new account: the same consents and
-        limits as registration.'
-      summary: What Google told about the person signing up
+      description: 'The page between a provider and a new account: the same consents
+        and limits as registration.'
+      summary: What the provider told about the person signing up
       tags:
       - auth
       security:
@@ -175,16 +175,61 @@ paths:
           description: No response body
     post:
       operationId: v1_auth_external_google_signup_create
-      description: 'The page between Google and a new account: the same consents and
-        limits as registration.'
-      summary: Create the account confirmed by Google
+      description: 'The page between a provider and a new account: the same consents
+        and limits as registration.'
+      summary: Create the account confirmed by the provider
       tags:
       - auth
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/GoogleSignupRequest'
+              $ref: '#/components/schemas/SignupRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          description: No response body
+        '400':
+          description: No response body
+        '403':
+          description: No response body
+        '404':
+          description: No response body
+        '429':
+          description: No response body
+  /api/v1/auth/external/telegram/signup/:
+    get:
+      operationId: v1_auth_external_telegram_signup_retrieve
+      description: 'The page between a provider and a new account: the same consents
+        and limits as registration.'
+      summary: What the provider told about the person signing up
+      tags:
+      - auth
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+        '400':
+          description: No response body
+        '404':
+          description: No response body
+        '429':
+          description: No response body
+    post:
+      operationId: v1_auth_external_telegram_signup_create
+      description: 'The page between a provider and a new account: the same consents
+        and limits as registration.'
+      summary: Create the account confirmed by the provider
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
         required: true
       security:
       - {}
@@ -222,6 +267,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedCalculationList'
           description: ''
+  /api/v1/auth/me/delete/telegram/:
+    post:
+      operationId: v1_auth_me_delete_telegram_create
+      summary: 'Delete an account without a password: confirm in Telegram'
+      tags:
+      - me
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletionRedirect'
+          description: ''
+        '400':
+          description: No response body
+        '401':
+          description: No response body
+        '429':
+          description: No response body
   /api/v1/auth/me/email/:
     get:
       operationId: v1_auth_me_email_retrieve
@@ -245,14 +312,18 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/EmailChangeRequest'
+              $ref: '#/components/schemas/EmailChangePostRequest'
         required: true
       security:
       - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailChangeStarted'
+          description: ''
         '400':
           description: No response body
         '401':
@@ -8300,6 +8371,13 @@ components:
       - created_at
       - rating
       - text
+    DeletionRedirect:
+      type: object
+      properties:
+        redirect_url:
+          type: string
+      required:
+      - redirect_url
     DirectMessagesEnum:
       enum:
       - everyone
@@ -8326,22 +8404,30 @@ components:
       - rear
       - awd
       type: string
-    EmailChangeRequest:
+    EmailChangePostRequest:
       type: object
       properties:
-        password:
-          type: string
-          writeOnly: true
-          minLength: 1
-          maxLength: 128
         new_email:
           type: string
           format: email
           minLength: 1
-          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          description: Required when the account has a password. Without one, send
+            only `new_email`.
       required:
       - new_email
-      - password
+    EmailChangeStarted:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: 'With a password: the letter has been requested.'
+        redirect_url:
+          type: string
+          format: uri
+          description: 'Without a password: confirm in Telegram at this address.'
     EmailChangeTokenRequest:
       type: object
       properties:
@@ -8683,21 +8769,6 @@ components:
       - hybrid
       - gas
       type: string
-    GoogleSignupRequest:
-      type: object
-      properties:
-        first_name:
-          type: string
-          maxLength: 150
-        agreed_to_terms:
-          type: boolean
-        confirmed_age_18:
-          type: boolean
-        attribution:
-          nullable: true
-      required:
-      - agreed_to_terms
-      - confirmed_age_18
     Groups:
       type: object
       properties:
@@ -14172,6 +14243,21 @@ components:
       - id
       - status_display
       - vehicle_count
+    SignupRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          maxLength: 150
+        agreed_to_terms:
+          type: boolean
+        confirmed_age_18:
+          type: boolean
+        attribution:
+          nullable: true
+      required:
+      - agreed_to_terms
+      - confirmed_age_18
     SlotCreateRequest:
       type: object
       properties:
@@ -14590,6 +14676,7 @@ components:
           type: string
           format: email
           readOnly: true
+          nullable: true
         first_name:
           type: string
           title: Ім'я
@@ -14659,6 +14746,9 @@ components:
         has_password:
           type: boolean
           readOnly: true
+        telegram_confirmation:
+          type: boolean
+          readOnly: true
       required:
       - created_at
       - deletion_scheduled_for
@@ -14672,6 +14762,7 @@ components:
       - is_verified_dealer
       - phone_verified
       - role
+      - telegram_confirmation
       - telegram_id
       - verified_phone
     UserProfileRequest:

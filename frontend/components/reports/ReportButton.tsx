@@ -13,6 +13,8 @@ import { Textarea } from '@/components/shadcn/textarea';
 import { focusOnMount } from '@/lib/focus';
 import { ICON_STROKE } from '@/lib/utils';
 import { FIELD_CLASS } from '@/components/local/field-classes';
+import EmailNotVerified from '@/components/ui/EmailNotVerified';
+import { isEmailNotVerified } from '@/lib/email-verify';
 
 /** What the complaint is about: an ad, or a person (their seller page or a dialogue with them). */
 type Target = { listingId: number } | { sellerId: number } | { conversationId: number };
@@ -52,6 +54,7 @@ export default function ReportButton(props: Props) {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  const [needsEmail, setNeedsEmail] = useState(false);
 
   // Nobody complains about themselves (the own seller page).
   if (authLoading) return null;
@@ -72,6 +75,7 @@ export default function ReportButton(props: Props) {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setNeedsEmail(false);
     try {
       if ('listingId' in props) await reportsApi.create({ listing: props.listingId, reason, comment });
       else {
@@ -82,7 +86,9 @@ export default function ReportButton(props: Props) {
     } catch (err: unknown) {
       // 10-Q6: the server's refusal reason from err.data (detail, non_field_errors, the first field).
       const fromServer = err instanceof ApiError && err.status < 500 ? firstDataMessage(err.data) : null;
-      setError(fromServer ?? (err instanceof ApiError ? getErrorMessage(err) : 'Не вдалося подати скаргу.'));
+      // 9.94: without an email the server's «підтвердіть email» leads nowhere; offer to add one.
+      if (isEmailNotVerified(err) && !user.email) setNeedsEmail(true);
+      else setError(fromServer ?? (err instanceof ApiError ? getErrorMessage(err) : 'Не вдалося подати скаргу.'));
     } finally {
       setLoading(false);
     }
@@ -135,6 +141,7 @@ export default function ReportButton(props: Props) {
                     placeholder="Опишіть проблему..."
                   />
                 </div>
+                {needsEmail && <EmailNotVerified />}
                 {error && (
                   <p role="alert" className="flex items-start gap-2 text-sm text-destructive">
                     <CircleAlert className="mt-0.5 size-4 shrink-0" strokeWidth={ICON_STROKE} aria-hidden="true" />

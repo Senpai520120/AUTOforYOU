@@ -141,7 +141,7 @@ export default function RegisterForm({ nextParam, hint }: { nextParam: string | 
       <div className="bg-card border border-border rounded-2xl p-8 shadow-sm">
         <h1 className="text-2xl font-medium text-foreground mb-6">Реєстрація</h1>
         <LoginReasonNotice next={next} />
-        {/* For Google the first visit is the sign-up: its callback leads to the consent page. */}
+        {/* The first visit through a provider is the sign-up: its callback leads to the consent page. */}
         <SocialSignInButtons config={config ?? hint} next={next} />
         {hasSocialSignIn(config ?? hint) && (
           <p className="my-4 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">або заповніть форму</p>

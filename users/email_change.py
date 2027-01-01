@@ -10,6 +10,7 @@ nothing the holder of the account can change, and meanwhile nobody else can take
 import hashlib
 import secrets
 from datetime import timedelta
+from typing import NamedTuple
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -34,7 +35,7 @@ from .emails import (
 from .models import EmailChangeRequest, EmailChangeUndo, ExternalIdentity, OidcIdentity
 from .serializers import EmailChangeSerializer
 from .services import forget_email_in_admin_history, revoke_all_sessions
-from .throttles import clear_email_slot
+from .throttles import clear_email_slot, consume_email_slot
 
 
 def _digest(token):
@@ -88,6 +89,50 @@ def _address_taken(email, user):
     return others.exists() or reserved_for_undo(email, user)
 
 
+def _store_request(locked, new_email):
+    """Replaces any pending request of the locked account; returns the tokens of the confirm and cancel links."""
+    confirm_token, cancel_token = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    EmailChangeRequest.objects.update_or_create(user=locked, defaults={
+        'new_email': new_email, 'binding': _binding(locked), 'created_at': timezone.now(),
+        'confirm_hash': _digest(confirm_token), 'cancel_hash': _digest(cancel_token),
+    })
+    return confirm_token, cancel_token
+
+
+def _write_to_new_address(user, new_email, confirm_token):
+    """The link for a free address, the "you already have an account" letter for a taken one.
+
+    False if the letter could not be queued.
+    """
+    owner = get_user_model().objects.filter(email__iexact=new_email).first()
+    if owner is not None:
+        return send_already_registered_email(owner)
+    if reserved_for_undo(new_email, user):
+        return True
+    return send_email_change_confirmation(
+        new_email, confirm_token, new_password_needed=_returned_to(user, new_email) is not None,
+        first_email=user.email is None,
+    )
+
+
+def request_first_email(lock_owner, new_email):
+    """An address for an account that has none (9.94): there is no previous one to tell.
+
+    `lock_owner()` proves who is asking and returns the locked row, inside this transaction.
+    False if the letter could not be queued: then nothing is kept.
+    """
+    with transaction.atomic():
+        locked = lock_owner()
+        # Over the limit of letters per address the answer is the same and nothing changes.
+        if not consume_email_slot(new_email, 'change'):
+            return True
+        confirm_token, _ = _store_request(locked, new_email)
+    if _write_to_new_address(locked, new_email, confirm_token):
+        return True
+    EmailChangeRequest.objects.filter(confirm_hash=_digest(confirm_token)).delete()
+    return False
+
+
 def request_email_change(user, new_email, password):
     """Stores the request and sends both letters. Behaves the same whether the address is taken or free.
 
@@ -96,25 +141,16 @@ def request_email_change(user, new_email, password):
 
     False if the notice to the current address could not be queued: then nothing is sent or kept.
     """
-    confirm_token, cancel_token = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     with transaction.atomic():
         locked = lock_authenticated_user(user)
         if not locked.check_password(password):
             raise ValidationError({'password': [EmailChangeSerializer.WRONG_PASSWORD]})
-        EmailChangeRequest.objects.update_or_create(user=locked, defaults={
-            'new_email': new_email, 'binding': _binding(locked), 'created_at': timezone.now(),
-            'confirm_hash': _digest(confirm_token), 'cancel_hash': _digest(cancel_token),
-        })
+        confirm_token, cancel_token = _store_request(locked, new_email)
     if not send_email_change_notice(locked, new_email, cancel_token):
         # Without the notice the owner of the account could not learn about the change and cancel it.
         EmailChangeRequest.objects.filter(confirm_hash=_digest(confirm_token)).delete()
         return False
-    owner = get_user_model().objects.filter(email__iexact=new_email).first()
-    if owner is not None:
-        send_already_registered_email(owner)
-    elif not reserved_for_undo(new_email, locked):
-        returning = _returned_to(locked, new_email) is not None
-        send_email_change_confirmation(new_email, confirm_token, new_password_needed=returning)
+    _write_to_new_address(locked, new_email, confirm_token)
     return True
 
 
@@ -173,8 +209,13 @@ def _give_account_back(user, record):
     clear_email_slot(user.email)
 
 
+class ConfirmedEmail(NamedTuple):
+    user: object
+    password_reset_required: bool  # the account was given back: nobody stays signed in
+
+
 def confirm_email_change(token, request=None):
-    """Applies the change and ends all sessions. Returns the user, or None for any unusable link.
+    """Applies the change and ends all sessions. Returns ConfirmedEmail, or None for any unusable link.
 
     A return to an address that can still undo gives the account back to its owner: whoever made the
     changes in between knew the password.
@@ -209,15 +250,16 @@ def confirm_email_change(token, request=None):
                 revoke_all_sessions(user)
             else:
                 _give_account_back(user, returned_to)
-            forget_email_in_admin_history(user, old_email)
-            undo_token = None if returned_to else _new_undo_token(user, old_email)
             log_action(user, AuditAction.USER_EMAIL_CHANGE, user, request=request)
-            # Last, so that a failure here rolls the whole change back.
-            if not send_email_changed_notice(old_email, user.email, undo_token):
-                raise NoticeNotQueued
+            if old_email:  # a first address (9.94) leaves nothing behind to forget, undo or tell
+                forget_email_in_admin_history(user, old_email)
+                undo_token = None if returned_to else _new_undo_token(user, old_email)
+                # Last, so that a failure here rolls the whole change back.
+                if not send_email_changed_notice(old_email, user.email, undo_token):
+                    raise NoticeNotQueued
     except IntegrityError:  # another account took the address between the check and the save
         return None
-    return user
+    return ConfirmedEmail(user, password_reset_required=returned_to is not None)
 
 
 def undo_email_change(token, request=None):
