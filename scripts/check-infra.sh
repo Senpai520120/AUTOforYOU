@@ -85,6 +85,7 @@ check_nginx() {
         nginx_run TLS_MODE="$mode" TRUSTED_PROXY_IPS=10.0.0.0/8 'nginx -t' || { echo "nginx -t: TLS_MODE=$mode" >&2; bad=1; }
     done
     # Another spelling of the admin address must not open it (502 inside = passed to the backend, shown as 503).
+    # shellcheck disable=SC2016  # expanded by the shell inside the container
     nginx_run TLS_MODE=external TRUSTED_PROXY_IPS=10.0.0.0/8 'nginx && sleep 1 &&
         code() { curl -s --path-as-is -o /dev/null -w "%{http_code}" -H "Host: ci.example.test" "http://127.0.0.1$1"; } &&
         [ "$(code /admin/login/)" = 503 ] && for p in /admin%2Flogin/ //admin/login/ /%61dmin/login/ /x/../admin/login/; do
