@@ -14,6 +14,7 @@ export MSYS_NO_PATHCONV=1   # Git Bash does not rewrite paths inside containers
 NGINX_IMAGE=nginx:1.31-alpine
 SHELLCHECK_IMAGE=koalaman/shellcheck:v0.9.0
 LINUX_IMAGE=ubuntu:24.04
+PYTHON_IMAGE=python:3.12
 ALL_SECTIONS="lf shellcheck compose nginx shell-tests cloudflare"
 
 hostpath() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
@@ -22,9 +23,9 @@ need_docker() { docker info > /dev/null 2>&1 || { echo "Docker is unavailable: s
 
 check_lf() {
     local bad=0
-    git ls-files --eol -- '*.sh' | awk '$1 != "i/lf" {print; bad=1} END {exit bad}' || bad=1
+    git ls-files --eol -- '*.sh' 'scripts/systemd/*' | awk '$1 != "i/lf" {print; bad=1} END {exit bad}' || bad=1
     # -U: grep in Git Bash otherwise strips \r and does not see CRLF.
-    if git ls-files -z '*.sh' | xargs -0 grep -lIU $'\r'; then echo "CRLF in *.sh" >&2; bad=1; fi
+    if git ls-files -z '*.sh' 'scripts/systemd/*' | xargs -0 grep -lIU $'\r'; then echo "CRLF in *.sh or systemd units" >&2; bad=1; fi
     # Runnable scripts must have the execute bit in git: on Windows it is lost ("Permission denied" on Linux)
     # (2026-11-16: init-letsencrypt.sh, update-cloudflare-ips.sh, tests/test_image_tag.sh). lib-*.sh: source.
     local noexec
@@ -122,6 +123,14 @@ check_shell_tests() {
             run_quiet "scripts/tests/$t.sh" || bad=1
         fi
     done
+    # Needs git and python3 besides flock, which ubuntu:24.04 does not have: on Windows in the python image.
+    echo "-- test_auto_deploy"
+    if is_windows; then
+        need_docker || return 1
+        run_quiet docker run --rm -v "$(hostpath "$ROOT"):/repo:ro" -w /repo "$PYTHON_IMAGE" bash scripts/tests/test_auto_deploy.sh || bad=1
+    else
+        run_quiet scripts/tests/test_auto_deploy.sh || bad=1
+    fi
     # Separately and always on the host: needs openssl (ubuntu:24.04 has none, Git Bash has it).
     echo "-- test_check_tls"
     run_quiet scripts/tests/test_check_tls.sh || bad=1
