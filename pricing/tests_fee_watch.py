@@ -19,7 +19,7 @@ from tests.base import CleanCacheTestCase
 START = date(2026, 1, 1)
 SERVICE = {
     ('copart', 'secured', 1500): 670, ('copart', 'secured', 16000): 1490,
-    ('copart', 'unsecured', 1500): 755, ('iaai', 'standard', 8500): 1245,
+    ('copart', 'unsecured', 1500): 755, ('iaai', 'standard', 8500): 1230,
 }
 OWNER = override_settings(FAILED_TASK_ALERT_CHAT_ID='100', FAILED_TASK_ALERT_EMAIL='')
 REAL_CLIENT = httpx.Client
@@ -122,7 +122,7 @@ class CheckAuctionFeesTaskTests(FeeWatchCase):
         check_auction_fees()
         [text] = self._messages()
         self.assertIn('1 з 4', text)
-        self.assertIn('IAAI (secured), ставка $8500: у нас $1230.00, там $1285', text)
+        self.assertIn('IAAI (secured), ставка $8500: у нас $1230.00, там $1300', text)
         self.assertIn(fee_watch.SOURCE_PAGES['iaai'], text)
         self.assertNotIn(fee_watch.SOURCE_PAGES['copart'], text)
         self.assertEqual(list(AuctionFeeTier.objects.order_by('pk').values()), before)
