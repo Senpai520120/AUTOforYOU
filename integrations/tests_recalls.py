@@ -105,6 +105,27 @@ class RecallsTests(APITestCase):
         self.assertEqual(g.call_count, 2)
         self.assertIsNone(cache.get(RECALLS_DOWN_KEY))
 
+    def test_unknown_car_is_an_empty_answer_and_not_a_failure(self):
+        answer = httpx.Response(400, request=httpx.Request('GET', 'https://api.nhtsa.gov/'), json={
+            'Count': 0, 'Message': 'Results returned successfully', 'results': []})
+        with patch('httpx.get', return_value=answer):
+            resp = self.client.get(URL, QUERY)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()['count'], 0)
+        health = IntegrationHealth.objects.get(provider_key='nhtsa_recalls')
+        self.assertEqual(health.error_count, 0)
+        self.assertIsNotNone(health.last_success_at)
+
+    def test_bad_request_without_a_result_list_is_a_failure(self):
+        for answer in ({'json': {'message': 'Bad request'}}, {'text': 'not json'}):
+            cache.clear()
+            IntegrationHealth.objects.all().delete()
+            response = httpx.Response(400, request=httpx.Request('GET', 'https://api.nhtsa.gov/'), **answer)
+            with self.subTest(answer=answer), patch('httpx.get', return_value=response):
+                resp = self.client.get(URL, QUERY)
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(IntegrationHealth.objects.get(provider_key='nhtsa_recalls').error_count, 1)
+
     def test_failure_is_retried_after_the_pause(self):
         with patch('httpx.get', side_effect=httpx.ConnectError('down')):
             self.client.get(URL, QUERY)
