@@ -134,7 +134,7 @@ class StrictThrottlesStayClosedTests(ThrottleBrokenCacheMixin, TestCase):
 
     SIGN_IN = [
         (user_views.CookieTokenObtainView, 'post'), (user_views.CookieTokenRefreshView, 'post'),
-        (social_views.SocialCallbackView, 'get'), (social_views.GoogleSignupView, 'post'),
+        (social_views.SocialCallbackView, 'get'), (social_views.SignupView, 'post'),
         (oidc_views.OidcStartView, 'get'), (oidc_views.OidcCallbackView, 'get'),
     ]
     REGISTRATION_AND_PASSWORD = [

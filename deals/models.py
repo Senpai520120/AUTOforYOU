@@ -66,7 +66,7 @@ class Deal(models.Model):
         ]
 
     def __str__(self):
-        return f'Угода #{self.pk}: {self.seller.email} → {self.buyer.email} [{self.status}]'
+        return f'Угода #{self.pk}: {self.seller} → {self.buyer} [{self.status}]'
 
     def clean(self):
         from django.core.exceptions import ValidationError
@@ -106,4 +106,4 @@ class Review(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'Відгук #{self.pk}: {self.rating}★ від {self.author.email} про {self.target.email}'
+        return f'Відгук #{self.pk}: {self.rating}★ від {self.author} про {self.target}'

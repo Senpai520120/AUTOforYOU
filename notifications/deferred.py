@@ -32,6 +32,8 @@ def deliver_or_defer_email(
     letter must not fail because of it.
     """
     # Named in the journal for match letters only: their daily limit counts these rows.
+    if not user.email:  # an account without an address (9.94): nothing was lost
+        return False
     group = SAVED_SEARCHES if kind == 'saved_search' else ''
     try:
         with transaction.atomic():
