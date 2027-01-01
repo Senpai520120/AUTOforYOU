@@ -25,7 +25,7 @@
     {% for item in items %}
       <tr>
         <th scope="row">{{ item.label }}</th>
-        <td class="number">{% if item.url %}<a href="{{ item.url }}">{{ item.count }}</a>{% else %}{{ item.count }}{% endif %}</td>
+        <td class="number">{% if item.url %}<a href="{{ item.url }}">{{ item.count|default_if_none:"—" }}</a>{% else %}{{ item.count|default_if_none:"—" }}{% endif %}</td>
         <td>{{ item.waiting|default:"—" }}</td>
       </tr>
     {% endfor %}

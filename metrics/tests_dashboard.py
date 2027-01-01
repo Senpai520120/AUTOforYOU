@@ -327,9 +327,11 @@ class IndexQueuesTests(TestCase):
     def test_staff_without_rights_sees_no_queue(self):
         self.assertEqual(self._labels(make_staff()), [])
 
-    def test_empty_queue_is_not_shown(self):
+    def test_empty_queue_is_shown_as_zero(self):
         LocalListing.objects.filter(status=LocalListing.Status.PENDING).update(status=LocalListing.Status.ACTIVE)
-        self.assertNotIn("Оголошення на модерації", self._labels(make_staff(superuser=True)))
+        self.client.force_login(make_staff(superuser=True))
+        items = self.client.get(reverse("admin:index")).context["waiting_items"]
+        self.assertEqual({item["label"]: item["count"] for item in items}["Оголошення на модерації"], 0)
 
 
 class SiteSectionsTests(TestCase):

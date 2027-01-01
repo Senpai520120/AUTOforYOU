@@ -1,0 +1,19 @@
+{% load i18n %}
+{% comment %}
+Django's admin/app_list.html with group explanations and a collapsible group. The table structure
+(th[scope=row] > a) is what the sidebar filter of nav_sidebar.js searches.
+{% endcomment %}
+{% for app in app_list %}
+  <div class="app-{{ app.app_label }} module">
+    {% if on_home and app.collapsed %}
+      <details>
+        <summary>{{ app.name }}</summary>
+        {% include "admin/app_table.html" %}
+      </details>
+    {% else %}
+      {% include "admin/app_table.html" %}
+    {% endif %}
+  </div>
+{% empty %}
+  <p>{% translate 'You don’t have permission to view or edit anything.' %}</p>
+{% endfor %}

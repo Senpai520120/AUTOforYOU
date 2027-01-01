@@ -50,7 +50,7 @@ check_debug_hosts(os.environ, debug=DEBUG, allowed_hosts=ALLOWED_HOSTS)
 
 # ─── Applications ───────────────────────────────────────────────────────────
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'core.admin_config.AutoforyouAdminConfig',  # django.contrib.admin with the project's admin site
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -115,7 +115,8 @@ ROOT_URLCONF = 'core.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        # django.contrib.admin precedes the apps, so APP_DIRS alone would not let the project override it.
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [

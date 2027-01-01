@@ -1,5 +1,10 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-01 — admin in the look of the site, branch `feat/admin-look`
+- Own admin site (`core/admin_site.py`): menu and home page grouped by meaning, unlisted models fall into «Технічне»; access rules unchanged.
+- Home page: «Потребує уваги» cards (zero is shown, a broken counter shows «—»), styles in `core/static/core/admin.css` (light and dark), overrides in `templates/admin/`.
+- Checked: all backend tests (two `bash` entrypoint tests fail on Windows with and without this change), headless Chrome screenshots at 1280 and 390 px. Not checked: Playwright, the Docker image behind nginx, a real phone.
+
 ## 2026-12-30 — 10.41 fixes after the specialist reviews, branch `review-fixes`
 - Leads: the owner is alerted when a lead channel, the captcha provider or the exchange rate fails, the broker is reminded once about an unanswered lead, `launch_check` refuses a launch without a working channel, `NUM_PROXIES=1` and `ADMIN_ALLOWED_IPS`.
 - Calculator: one default route everywhere (one car gave two totals), only fee combinations that exist are offered, insurance is named among the exclusions, the form is in the first HTML.
