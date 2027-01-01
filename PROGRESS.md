@@ -1,5 +1,10 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-01 — 9.96 code from the email for the admin, branch `feat/admin-email-code`
+- With `ADMIN_EMAIL_CODE_ENABLED=true` every admin page asks for a 6-digit code after the password; off by default. `core/admin_code.py`, page `/admin/code/`, command `admin_login_code`.
+- Staff cannot change their own email on the site while it is on: the code is sent there.
+- Migration `audit/0023`. nginx limits the code page like the admin login.
+
 ## 2027-01-01 — admin in the look of the site, branch `feat/admin-look`
 - Own admin site (`core/admin_site.py`): menu and home page grouped by meaning, unlisted models fall into «Технічне»; access rules unchanged.
 - Home page: «Потребує уваги» cards (zero is shown, a broken counter shows «—»), styles in `core/static/core/admin.css` (light and dark), overrides in `templates/admin/`.

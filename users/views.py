@@ -29,6 +29,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from core.admin_code import email_is_second_factor
 from core.links import site_url
 from core.throttles import PageDataMixin
 from integrations.base import MODE_DEMO
@@ -459,6 +460,9 @@ class PasswordChangeView(APIView):
         return set_auth_cookies(response, refresh.access_token, refresh)
 
 
+STAFF_EMAIL_CHANGE_DETAIL = (
+    'На адресу працівника приходить код входу в керування, тому її змінює лише адміністратор в адмінці.'
+)
 EMAIL_CHANGE_REQUESTED_DETAIL = (
     'Ми надіслали лист на нову адресу. Email зміниться лише після підтвердження за посиланням із нього. '
     'Якщо листа немає за кілька хвилин, перевірте «Спам» і правильність адреси. '
@@ -501,6 +505,8 @@ class EmailChangeView(APIView):
     def post(self, request):
         if not request.user.has_usable_password():
             return Response({'detail': NO_PASSWORD_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
+        if email_is_second_factor(request.user):
+            return Response({'detail': STAFF_EMAIL_CHANGE_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
         serializer = EmailChangeSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         if not (email_configured() and site_url()):

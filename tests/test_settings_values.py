@@ -81,7 +81,7 @@ class DefaultTests(SimpleTestCase):
     def test_every_section_is_on_in_the_tests(self):
         ours = load(('manage.py', 'test'))
         left_off = {name for name in ours if name.endswith('_ENABLED') and ours[name] is False}
-        self.assertEqual(left_off, {'GOOGLE_LOGIN_ENABLED', 'TELEGRAM_LOGIN_ENABLED', 'OIDC_ENABLED', 'SMS_VERIFY_ENABLED', 'LEGACY_CARS_API_ENABLED', 'PAYMENTS_LEGACY_CHECKOUT_ENABLED'})
+        self.assertEqual(left_off, {'GOOGLE_LOGIN_ENABLED', 'TELEGRAM_LOGIN_ENABLED', 'OIDC_ENABLED', 'SMS_VERIFY_ENABLED', 'LEGACY_CARS_API_ENABLED', 'PAYMENTS_LEGACY_CHECKOUT_ENABLED', 'ADMIN_EMAIL_CODE_ENABLED'})
         self.assertEqual([ours[name] for name in ('SECTION_PAUSES_ACTIVE', 'LIQPAY_SANDBOX', 'PHONE_VERIFICATION_REQUIRED', 'CAPTCHA_ON_LOGIN', 'OIDC_CREATE_USERS', 'PRIVATE_MEDIA_USE_X_ACCEL')], [False] * 6)
         self.assertEqual(ours['LOG_LEVEL'], 'WARNING')
 

@@ -30,6 +30,15 @@ class ApiLimitTests(SimpleTestCase):
         self.assertCountEqual(unlimited, [reverse('liqpay-callback'), reverse('telegram-webhook')])
 
 
+class AdminSignInLimitTests(SimpleTestCase):
+    def test_password_and_code_pages_are_limited_by_one_key(self):
+        template = _read('templates', 'default.conf.template')
+        pattern = re.search(r'^map \$uri \$admin_login_key \{\n\s+~(\S+)\s+\$visitor;', template, re.M)[1]
+        for uri in ('/admin/login/', '/admin/code/'):
+            self.assertTrue(re.search(pattern, uri), uri)
+        self.assertFalse(re.search(pattern, '/admin/users/customuser/'))
+
+
 class ErrorLogTests(SimpleTestCase):
     """The nginx error log holds the full client IP and the query string: ordinary events must not reach it."""
 

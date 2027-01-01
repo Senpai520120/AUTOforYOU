@@ -257,12 +257,15 @@ def check_proxy_access() -> list:
                                        'задайте NUM_PROXIES=1 у .env'))
     else:
         findings.append(Finding(OK, 'NUM_PROXIES=1'))
-    if not _value('ADMIN_ALLOWED_IPS', ENV).strip(' ,'):
-        findings.append(Finding(ERROR, 'ADMIN_ALLOWED_IPS порожній: /admin/ відкрита всьому інтернету без другого '
-                                       'фактора; впишіть у .env свою статичну IP або адресу VPN (через кому) і виконайте '
-                                       'docker compose up -d'))
-    else:
+    if _value('ADMIN_ALLOWED_IPS', ENV).strip(' ,'):
         findings.append(Finding(OK, 'ADMIN_ALLOWED_IPS: задано'))
+    elif settings.ADMIN_EMAIL_CODE_ENABLED:
+        findings.append(Finding(OK, 'ADMIN_EMAIL_CODE_ENABLED=true: вхід в /admin/ підтверджується кодом із листа'))
+    else:
+        findings.append(Finding(ERROR, 'ADMIN_ALLOWED_IPS порожній: /admin/ відкрита всьому інтернету без другого '
+                                       'фактора; задайте в .env ADMIN_EMAIL_CODE_ENABLED=true (код на email після '
+                                       'пароля) або ADMIN_ALLOWED_IPS (статична IP чи адреса VPN, через кому) і '
+                                       'виконайте docker compose up -d'))
     return findings
 
 

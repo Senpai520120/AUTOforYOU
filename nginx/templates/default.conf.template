@@ -14,9 +14,9 @@ gzip_types text/plain text/css application/javascript text/javascript applicatio
 
 # Login/registration (12-S10): ${NGINX_AUTH_RATE} per IP. A coarse grid on top of the Django limits.
 limit_req_zone $visitor zone=auth:10m rate=${NGINX_AUTH_RATE};
-# Admin login: the key is only for /admin/login/, other paths have an empty key = no limit.
+# Admin sign-in (password and the code from the email): other paths have an empty key = no limit.
 map $uri $admin_login_key {
-    ~^/admin/login/$  $visitor;
+    ~^/admin/(login|code)/$  $visitor;
     default           "";
 }
 limit_req_zone $admin_login_key zone=admin_login:10m rate=${NGINX_AUTH_RATE};

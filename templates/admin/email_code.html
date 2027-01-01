@@ -1,0 +1,49 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/login.css' %}">{% endblock %}
+{% block bodyclass %}{{ block.super }} login{% endblock %}
+{% block usertools %}{% endblock %}
+{% block nav-global %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1 class="afy-code-title">Підтвердіть вхід</h1>
+  {% if masked_email %}<p>Лист із 6-значним кодом надсилаємо на <strong>{{ masked_email }}</strong>.</p>{% endif %}
+  {% if notice %}<p class="afy-code-notice" role="status">{{ notice }}</p>{% endif %}
+  {% if error %}<p class="errornote" id="code-error" role="alert">{{ error }}</p>{% endif %}
+
+  {% if not unavailable %}
+  <form class="afy-code-form" method="post" action="{% url 'admin:code' %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="form-row">
+      <label for="id_code">Код із листа</label>
+      <input type="text" name="code" id="id_code" inputmode="numeric" autocomplete="one-time-code" maxlength="8"
+             autofocus required{% if error %} aria-invalid="true" aria-describedby="code-error"{% endif %}>
+    </div>
+    <div class="submit-row">
+      <input type="submit" class="default" value="Увійти">
+    </div>
+  </form>
+
+  {% endif %}
+
+  <div class="afy-code-actions">
+    {% if not unavailable %}
+    <form method="post" action="{% url 'admin:code' %}">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="button" name="resend" value="1">Надіслати код ще раз</button>
+    </form>
+    {% endif %}
+    <form method="post" action="{% url 'admin:logout' %}">
+      {% csrf_token %}
+      <button type="submit" class="button">Вийти</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

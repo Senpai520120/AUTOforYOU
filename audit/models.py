@@ -16,6 +16,7 @@ class AuditAction(models.TextChoices):
     LISTING_BLOCK = 'listing.block', 'Оголошення заблоковано'
     LISTING_UNBLOCK = 'listing.unblock', 'Оголошення розблоковано'
     LISTING_REGISTRY_CHECK = 'listing.registry_check', 'Авто перевірено в реєстрі'
+    ADMIN_CODE_ISSUED = 'admin.code_issued', 'Видано код входу в адмінку з сервера'
     REPORT_DISMISS = 'report.dismiss', 'Скаргу відхилено'
     REPORT_REVIEW = 'report.review', 'Скаргу розглянуто'
     REPORT_DIALOGUE_VIEW = 'report.dialogue_view', 'Відкрито діалог за скаргою'

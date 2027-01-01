@@ -467,3 +467,45 @@ a.afy-card-alert {
     display: table;
   }
 }
+
+/* ─── Code from the email (9.96) ─── */
+.afy-code-title {
+  font-size: 1.25rem;
+  margin: 0 0 12px;
+}
+
+.afy-code-notice {
+  background: var(--message-success-bg);
+  border-radius: var(--afy-control-radius);
+  padding: 8px 12px;
+}
+
+.afy-code-form input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  font-size: 1.25rem;
+  letter-spacing: 0.25em;
+}
+
+.login .afy-code-form .submit-row {
+  background: none;
+  border: 0;
+}
+
+.login .afy-code-form .submit-row input {
+  width: 100%;
+  min-height: 44px;
+}
+
+.afy-code-actions .button {
+  min-height: 40px;
+  padding: 8px 14px;
+}
+
+.afy-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}

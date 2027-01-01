@@ -1,5 +1,13 @@
 """Presentation of the Django admin: names and grouping of the menu. Access rules stay Django's own."""
+from functools import update_wrapper
+
 from django.contrib import admin
+from django.contrib.auth.views import redirect_to_login
+from django.urls import path, reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+
+from . import admin_code, admin_code_views
 
 # (slug, title, explanation, model labels in display order)
 GROUPS = (
@@ -81,3 +89,25 @@ class AutoforyouAdminSite(admin.AdminSite):
         apps = super().get_app_list(request, app_label)
         # The page of one app keeps Django's list: its title and breadcrumbs name that app.
         return apps if app_label else group_apps(apps)
+
+    def admin_view(self, view, cacheable=False):
+        """Every admin page goes through here, custom ones too: the second sign-in step is enforced once."""
+        def gated(request, *args, **kwargs):
+            if admin_code.needs_code(request) and request.path != reverse('admin:logout', current_app=self.name):
+                return redirect_to_login(request.get_full_path(), reverse('admin:code', current_app=self.name))
+            return view(request, *args, **kwargs)
+        return super().admin_view(update_wrapper(gated, view), cacheable)
+
+    def each_context(self, request):
+        context = super().each_context(request)
+        if admin_code.needs_code(request):  # no menu and no account links before the code
+            context.update(has_permission=False, available_apps=[], is_nav_sidebar_enabled=False)
+        return context
+
+    def get_urls(self):
+        # Not through admin_view: this is the page that admin_view sends people to.
+        code = path('code/', never_cache(csrf_protect(self.code_view)), name='code')
+        return [code, *super().get_urls()]
+
+    def code_view(self, request):
+        return admin_code_views.code_page(self, request)

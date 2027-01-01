@@ -48,6 +48,17 @@ def is_locked(email):
     return remaining if remaining > 0 else None
 
 
+def count_attempt(key, window):
+    """One more attempt in a fixed window of `window` seconds; returns how many there are now."""
+    # add + incr: atomic on Redis, without the race "read — write".
+    cache.add(key, 0, timeout=window)
+    try:
+        return cache.incr(key)
+    except ValueError:  # the key expired between add and incr
+        cache.set(key, 1, timeout=window)
+        return 1
+
+
 def reserve_attempt(email, ip):
     """Take a login attempt BEFORE the password check (otherwise parallel requests bypass the threshold).
 
@@ -56,13 +67,7 @@ def reserve_attempt(email, ip):
     """
     window = settings.LOGIN_FAILURE_WINDOW_MINUTES * 60
     key = _fail_key(email)
-    # add + incr: atomic on Redis, without the race "read — write".
-    cache.add(key, 0, timeout=window)
-    try:
-        count = cache.incr(key)
-    except ValueError:  # the key expired between add and incr
-        cache.set(key, 1, timeout=window)
-        count = 1
+    count = count_attempt(key, window)
     if count <= settings.LOGIN_MAX_FAILURES:
         return count, None
     lockout = settings.LOGIN_LOCKOUT_MINUTES * 60
