@@ -23,6 +23,14 @@ def flush_expired_tokens():
     call_command('clearsessions')
 
 
+@shared_task(base=ResilientTask, soft_time_limit=900, time_limit=960)
+def purge_orphan_avatars():
+    """Profile photo files that no account refers to. Once a day."""
+    from .avatars import delete_orphan_files
+
+    return delete_orphan_files()
+
+
 @shared_task(soft_time_limit=900, time_limit=960)
 def lift_expired_bans():
     """Ends temporary blocks whose term is over (9.5). Sign-ins do the same, this covers who does not try."""

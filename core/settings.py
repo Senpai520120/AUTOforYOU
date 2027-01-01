@@ -50,7 +50,7 @@ check_debug_hosts(os.environ, debug=DEBUG, allowed_hosts=ALLOWED_HOSTS)
 
 # ─── Applications ───────────────────────────────────────────────────────────
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'core.admin_config.AutoforyouAdminConfig',  # django.contrib.admin with the project's admin site
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -115,7 +115,8 @@ ROOT_URLCONF = 'core.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        # django.contrib.admin precedes the apps, so APP_DIRS alone would not let the project override it.
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -202,6 +203,11 @@ UPLOAD_IMAGE_ALLOWED_FORMATS = [
     if f.strip()
 ]
 UPLOAD_IMAGE_JPEG_QUALITY = int(os.environ.get('UPLOAD_IMAGE_JPEG_QUALITY', '85'))
+# Profile photo, pixels: the stored square, the small copy shown next to names, and the smallest accepted side.
+# The frontend holds the same minimum (frontend/lib/avatar.ts).
+AVATAR_SIDE = 512
+AVATAR_THUMB_SIDE = 128
+AVATAR_MIN_SIDE = 200
 # Hosts from which upload_lot_photos may download lot photos (and redirects). Empty - transfer is off.
 # `*.example.com` - any subdomain of example.com.
 LOT_PHOTO_ALLOWED_HOSTS = [
@@ -366,6 +372,8 @@ CAPTCHA_MIN_FILL_SECONDS = int(os.environ.get('CAPTCHA_MIN_FILL_SECONDS', '3'))
 CAPTCHA_LOGIN_AFTER_FAILURES = int(os.environ.get('CAPTCHA_LOGIN_AFTER_FAILURES', '3'))
 CAPTCHA_ON_LOGIN = os.environ.get('CAPTCHA_ON_LOGIN', 'false').lower() in _TRUE
 IS_TESTING = _TESTING
+# 9.96: after the password the admin also asks for a one-time code sent to the account's email.
+ADMIN_EMAIL_CODE_ENABLED = os.environ.get('ADMIN_EMAIL_CODE_ENABLED', 'false').strip().lower() in _TRUE
 
 # ─── Login via SSO: Keycloak, AD accounts (task SSO-1) ──────────────────────
 # Keycloak answers "who are you"; roles, bans and deletion stay here. false - no oidc/ routes (404), no
@@ -816,6 +824,8 @@ EMAIL_RETRY_BACKOFF_MAX = _positive_int_env('EMAIL_RETRY_BACKOFF_MAX', 900)
 EMAIL_MAX_RETRIES = _positive_int_env('EMAIL_MAX_RETRIES', 6)
 # How many of the latest OutboxMessage records to keep (demo modes of email and Telegram).
 DEMO_OUTBOX_KEEP = _positive_int_env('DEMO_OUTBOX_KEEP', 200)
+# 9.96: how long a passed admin code holds in one session, then a new one is asked for.
+ADMIN_EMAIL_CODE_SESSION_HOURS = _positive_int_env('ADMIN_EMAIL_CODE_SESSION_HOURS', 12)
 
 # ─── NBU exchange rate (task 3.4a) ───────────────────────────────────────────────
 # Base URL of the NBU API without query; the provider adds the valcode/date/json parameters.
@@ -1111,6 +1121,11 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'users.tasks.flush_expired_tokens',
         'schedule': _crontab(hour=3, minute=30),
     },
+    # Profile photo files left behind by a failed removal (9.95)
+    'purge-orphan-avatars-daily': {
+        'task': 'users.tasks.purge_orphan_avatars',
+        'schedule': _crontab(hour=4, minute=20),
+    },
     # Temporary blocks whose term is over (9.5)
     'lift-expired-bans-hourly': {
         'task': 'users.tasks.lift_expired_bans',
@@ -1338,6 +1353,7 @@ if _TESTING:
     # Otherwise counts of queries depend on when the cached pauses expire; core/tests_switches.py turns it on.
     SECTION_PAUSES_ACTIVE = False
     INTERNAL_SSR_KEY = ''
+    ADMIN_EMAIL_CODE_ENABLED = False  # the tests of the admin sign in with a password only
     CARVERTICAL_PARTNER_URL = ''
     CELERY_HEARTBEAT_URL = ''
     FAILED_TASK_ALERT_CHAT_ID = ''
@@ -1356,6 +1372,7 @@ if _TESTING:
     EMAIL_TIMEOUT = 10
     EMAIL_RETRY_BACKOFF, EMAIL_RETRY_BACKOFF_MAX, EMAIL_MAX_RETRIES = 60, 900, 6
     DEMO_OUTBOX_KEEP = 200
+    ADMIN_EMAIL_CODE_SESSION_HOURS = 12
     NBU_API_URL = 'https://nbu.example.test/exchange'
     FEE_CHECK_ENABLED = True
     FEE_CHECK_API_URL = 'https://fees.example.test'

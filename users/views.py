@@ -21,7 +21,7 @@ from drf_spectacular.utils import extend_schema, extend_schema_view, inline_seri
 from rest_framework import generics, permissions, status
 from rest_framework import serializers as drf_serializers
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
-from rest_framework.parsers import JSONParser
+from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, BaseThrottle, ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
@@ -29,14 +29,16 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from core.admin_code import email_is_second_factor
 from core.links import site_url
 from core.throttles import PageDataMixin
+from core.uploads import ImageUploadError
 from integrations.base import MODE_DEMO
 from integrations.captcha import captcha_public_config, require_captcha
 from integrations.email import EMAIL_UNAVAILABLE_DETAIL, EmailProvider, email_configured
 from telegram_bot.models import unlink_telegram
 
-from . import lockout, social
+from . import avatars, lockout, social
 from .authentication import enforce_csrf, lock_authenticated_user
 from .cookies import clear_auth_cookies, set_auth_cookies
 from .email_change import (
@@ -461,6 +463,9 @@ class PasswordChangeView(APIView):
         return set_auth_cookies(response, refresh.access_token, refresh)
 
 
+STAFF_EMAIL_CHANGE_DETAIL = (
+    'На адресу працівника приходить код входу в керування, тому її змінює лише адміністратор в адмінці.'
+)
 EMAIL_CHANGE_REQUESTED_DETAIL = (
     'Ми надіслали лист на нову адресу. Email зміниться лише після підтвердження за посиланням із нього. '
     'Якщо листа немає за кілька хвилин, перевірте «Спам» і правильність адреси. '
@@ -519,6 +524,8 @@ class EmailChangeView(APIView):
         },
     )
     def post(self, request):
+        if email_is_second_factor(request.user):
+            return Response({'detail': STAFF_EMAIL_CHANGE_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
         # Without a password a first address is confirmed in Telegram (9.94): an open session alone must not add one.
         by_telegram = not request.user.has_usable_password()
         if by_telegram:
@@ -781,6 +788,48 @@ class ProfileView(PageDataMixin, generics.RetrieveUpdateDestroyAPIView):
         return clear_auth_cookies(response)
 
 
+@extend_schema_view(
+    post=extend_schema(
+        tags=['me'], summary='Upload or replace my profile photo',
+        request={'multipart/form-data': {'type': 'object', 'properties': {
+            'image': {'type': 'string', 'format': 'binary'}}}},
+        responses={200: UserProfileSerializer, 400: None, 401: None, 429: None},
+    ),
+    delete=extend_schema(
+        tags=['me'], summary='Remove my profile photo', request=None,
+        responses={200: UserProfileSerializer, 401: None},
+    ),
+)
+class AvatarView(APIView):
+    """Only one's own photo: the account is taken from the session, never from the address."""
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser]
+
+    def get_throttles(self):
+        # An upload is decoded and re-encoded, so it spends the photo limit; removal does not.
+        if self.request.method == 'POST':
+            self.throttle_scope = 'uploads'
+            return [UserRateThrottle(), ScopedRateThrottle()]
+        return super().get_throttles()
+
+    def post(self, request):
+        upload = request.FILES.get('image')
+        if upload is None:
+            raise ValidationError({'detail': 'Файл не передано (поле image).'})
+        try:
+            avatars.set_avatar(request.user, upload)
+        except ImageUploadError as error:
+            raise ValidationError({'detail': str(error)})
+        return self._profile(request)
+
+    def delete(self, request):
+        avatars.remove_avatar(request.user)
+        return self._profile(request)
+
+    def _profile(self, request):
+        return Response(UserProfileSerializer(request.user, context={'request': request}).data)
+
+
 @extend_schema(
     tags=['auth'],
     summary='Cancel the account deletion (during the cancellation period)',
@@ -794,7 +843,7 @@ class CancelDeletionView(APIView):
 
     def post(self, request):
         cancel_account_deletion(request.user)
-        return Response(UserProfileSerializer(request.user).data)
+        return Response(UserProfileSerializer(request.user, context={'request': request}).data)
 
 
 @extend_schema(

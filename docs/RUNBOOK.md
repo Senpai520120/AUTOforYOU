@@ -152,6 +152,16 @@ The watchdog reported that the certificate check ping is missing — this means 
 - **Check:** `docker compose logs --tail 100 backup`, `ls -l backups/.last_success`.
 - **Action:** the container itself catches up the missed window after start and retries the failure after 30 minutes (`docker/backup/loop.sh`). Manually: `./scripts/backup.sh --now`; checking the copy — `./scripts/backup-verify.sh`.
 
+## 9. The admin asks for a code and no letter arrives
+
+Applies with `ADMIN_EMAIL_CODE_ENABLED=true`: after the password `/admin/` asks for a 6-digit code from the email.
+
+- **Check:** the message on the code page says whether mail is not configured, the account has no email or sending failed; `docker compose logs --tail 100 backend` for `Email: sending error`.
+- **Action (way in without mail):** `docker compose exec backend python manage.py admin_login_code you@your-domain` prints a code. Then sign in with the password and enter it. It works once, for 10 minutes; the command also lifts the block after too many wrong tries, and the issue is written to the audit log.
+- **Limits:** one letter a minute and 5 an hour; 5 wrong tries cancel a code, 15 wrong tries an hour block code entry for up to an hour (the command above lifts the block). A passed code holds 12 hours (`ADMIN_EMAIL_CODE_SESSION_HOURS`).
+- A code you did not ask for means somebody knows the password: change it at once.
+- **If Redis is down** the codes do not work at all: restore Redis first (section 4).
+
 ## If you are not available
 
 All access is in the password manager: VPS, Cloudflare, the domain registrar, BotFather, R2, GitHub, the backup encryption password. Emergency access is held by a trusted person. **Without the backup encryption password the copy in R2 cannot be restored.**

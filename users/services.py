@@ -607,6 +607,8 @@ def anonymize_user(user, *, due_before=None) -> bool:
         undos.delete()
 
         files = local_listings_privacy.erase_ads(locked)
+        files += [photo.name for photo in (locked.avatar, locked.avatar_thumbnail) if photo]
+        locked.avatar = locked.avatar_thumbnail = ''
         pricing_privacy.erase_user_data(locked)
         shipments_privacy.erase_user_data(locked)
         # The consent journal is immutable for ConsentRecord.objects; the record remains as proof.

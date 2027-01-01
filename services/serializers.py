@@ -362,9 +362,10 @@ class ReviewReplySerializer(serializers.Serializer):
 
 
 class ReviewReportSerializer(serializers.Serializer):
-    # A car wanted or pledged is about an ad, not about a review or a request of the feed.
-    reason = serializers.ChoiceField(
-        choices=[c for c in Report.Reason.choices if c[0] != Report.Reason.WANTED_OR_PLEDGE])
+    # A car wanted or pledged is about an ad, a profile photo about a person: neither is about a review or a
+    # request of the feed.
+    reason = serializers.ChoiceField(choices=[
+        c for c in Report.Reason.choices if c[0] not in (Report.Reason.WANTED_OR_PLEDGE, Report.Reason.PROFILE_PHOTO)])
     comment = serializers.CharField(required=False, allow_blank=True, default='', max_length=1000)
 
 

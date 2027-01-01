@@ -1,8 +1,24 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-01 — 9.96 code from the email for the admin, branch `feat/admin-email-code`
+- With `ADMIN_EMAIL_CODE_ENABLED=true` every admin page asks for a 6-digit code after the password; off by default. `core/admin_code.py`, page `/admin/code/`, command `admin_login_code`.
+- Staff cannot change their own email on the site while it is on: the code is sent there.
+- Migration `audit/0023`. nginx limits the code page like the admin login.
+
+## 2027-01-01 — admin in the look of the site, branch `feat/admin-look`
+- Own admin site (`core/admin_site.py`): menu and home page grouped by meaning, unlisted models fall into «Технічне»; access rules unchanged.
+- Home page: «Потребує уваги» cards (zero is shown, a broken counter shows «—»), styles in `core/static/core/admin.css` (light and dark), overrides in `templates/admin/`.
+- Checked: all backend tests (two `bash` entrypoint tests fail on Windows with and without this change), headless Chrome screenshots at 1280 and 390 px. Not checked: Playwright, the Docker image behind nginx, a real phone.
+
 ## 2027-01-01 — 9.97 images built in CI, branch `feat/ci-images`
 - Job `images` (off until the variable `PUBLISH_IMAGES=true`) publishes the three images to ghcr.io; `deploy.sh --pull-images` downloads and checks them; `auto-deploy.sh` uses it with `AUTODEPLOY_IMAGE_REGISTRY`.
 - Tests on stubs, each new check verified by mutation. Not checked: a real push to ghcr.io, a real download and start on a server.
+
+## 2027-01-01 — profile photo (9.95), branch `feat/profile-photo`
+- `users/avatars.py`: upload and removal at `/api/v1/auth/profile/avatar/` through `core/uploads.py` (512 px square and a 128 px copy), files removed on replace, removal, anonymisation; photo in the data export.
+- Shown in the header, profile, dialogs, the seller block of an ad and the seller page; never for a participant shown as a master; hidden for banned, deleted and inactive accounts. Without a photo: a letter on a colour taken from the name.
+- Complaint reason «Неприйнятне фото», moderator actions on complaints and users (audit `user.avatar_remove`, notice to the user). Migrations: `users/0040_avatar`, `reports/0010_avatar`, `audit/0024_avatar`.
+- Open: the privacy policy does not name the profile photo (owner and lawyer). Not run: Playwright `profile-photo.spec.ts` on the e2e stack, a real phone, security-reviewer.
 
 ## 2027-01-01 — 9.94 registration through Telegram, branch `claude/amazing-kowalevski-8fef87`
 - An account without an email: sign-up through Telegram with consents, the address added and the account deleted after a confirmation in Telegram. Migration `users/0039`, flag `TELEGRAM_LOGIN_ENABLED` stays off.

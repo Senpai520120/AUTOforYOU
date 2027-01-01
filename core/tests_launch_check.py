@@ -640,6 +640,11 @@ class ProxyAccessTests(LaunchCheckTestCase):
         code, out = self.run_check(env={'ADMIN_ALLOWED_IPS': ''})
         self.assertFails(code, out, 'ADMIN_ALLOWED_IPS порожній')
 
+    def test_code_by_email_closes_the_admin_without_an_ip_list(self):
+        _code, out = self.run_check(env={'ADMIN_ALLOWED_IPS': ''}, ADMIN_EMAIL_CODE_ENABLED=True)
+        self.assertNotIn('ADMIN_ALLOWED_IPS порожній', out)
+        self.assertIn('ADMIN_EMAIL_CODE_ENABLED=true', out)
+
     def test_development_is_not_asked(self):
         _code, out = self.run_check(DEBUG=True, NUM_PROXIES_COUNT=0, env={'ADMIN_ALLOWED_IPS': ''})
         self.assertNotIn('NUM_PROXIES', out)

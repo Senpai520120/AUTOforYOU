@@ -42,6 +42,15 @@ docker build "${labels[@]}" -f Dockerfile.frontend -t "$(image frontend)" \
 docker build "${labels[@]}" -t "$(image backup)" ./docker/backup
 
 # Pushed only when all three are built: a server never sees a partly published commit from a failed build.
+# ghcr.io sometimes answers "denied" to a push that succeeds a moment later (first run, 2027-01-01).
+push() { # $1 = reference
+    local i
+    for i in 1 2 3; do
+        docker push "$1" && return 0
+        [ "$i" = 3 ] || sleep "${PUBLISH_RETRY_SLEEP:-20}"
+    done
+    return 1
+}
 for name in backend frontend backup; do
-    docker push "$(image "$name")"
+    push "$(image "$name")" || die "could not push $(image "$name")."
 done

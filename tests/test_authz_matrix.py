@@ -81,6 +81,7 @@ from tests.factories import (
     make_moderator,
     make_offer,
     make_open_request,
+    make_photo,
     make_pro,
     make_staff,
     make_user,
@@ -230,6 +231,10 @@ def st_user(c):
     return list(CustomUser.objects.filter(pk=c.u['a'].pk).values_list(
         'password', 'session_version', 'first_name', 'last_name', 'phone', 'telegram_id', 'role',
         'deletion_scheduled_at', 'deleted_at', 'email'))
+
+
+def st_avatar(c):
+    return list(CustomUser.objects.filter(pk=c.u['a'].pk).values_list('avatar', 'avatar_thumbnail'))
 
 
 def st_account(c):
@@ -406,6 +411,9 @@ MATRIX: list[Case] = [
          note='удаление ставится только своему аккаунту (пароль - свой)'),
     Case('auth-profile-cancel-deletion', 'post', other=200, state=st_user,
          note='отмена - только своего удаления'),
+    Case('auth-profile-avatar', 'post', other=200, state=st_avatar, fmt='multipart',
+         payload=lambda c: {'image': make_photo(side=256)}, note='фото завантажується лише своє'),
+    Case('auth-profile-avatar', 'delete', other=200, state=st_avatar, note='прибирається лише своє фото'),
     Case('me-export', 'get', other=200, forbid=lambda c: [c.u['a'].email, 'СТО Секрет', 'Іван'],
          note='выгрузка только своих данных'),
 

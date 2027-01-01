@@ -1,0 +1,511 @@
+/*
+ * Admin in the look of the site's cabinet. Colours are the tokens of frontend/app/globals.css converted to hex.
+ * Django's own CSS variables are redefined, so its pages and the custom templates follow without extra rules.
+ * No external fonts or files: a locally installed Plex, otherwise the system font.
+ */
+:root,
+html[data-theme="light"] {
+  --afy-page: #f4f5f7;
+  --afy-card: #ffffff;
+  --afy-radius: 12px;
+  --afy-control-radius: 8px;
+
+  --primary: #111418;
+  --primary-fg: #ffffff;
+  --secondary: #111418;
+  --accent: #c6f433;
+  --body-fg: #111418;
+  --body-bg: var(--afy-card);
+  --body-quiet-color: #4b5563;
+  --body-medium-color: #374151;
+  --body-loud-color: #000000;
+  --header-color: #ffffff;
+  --header-branding-color: #ffffff;
+  --header-bg: #111418;
+  --header-link-color: #ffffff;
+  --breadcrumbs-fg: #4b5563;
+  --breadcrumbs-link-fg: #3f6212;
+  --breadcrumbs-bg: var(--afy-page);
+  --link-fg: #3f6212;
+  --link-hover-color: #1a2e05;
+  --link-selected-fg: #3f6212;
+  --hairline-color: #e5e7eb;
+  --border-color: #d1d5db;
+  --error-fg: #b91c1c;
+  --message-success-bg: #e6f4ea;
+  --message-warning-bg: #fff4cc;
+  --message-error-bg: #fde8e8;
+  --darkened-bg: #f3f4f6;
+  --selected-bg: #eef0f3;
+  --selected-row: #f0fbd0;
+  --button-fg: #ffffff;
+  --button-bg: #374151;
+  --button-hover-bg: #1f2937;
+  --default-button-bg: #111418;
+  --default-button-hover-bg: #374151;
+  --default-button-fg: #ffffff;
+  --close-button-bg: #4b5563;
+  --close-button-hover-bg: #374151;
+  --delete-button-bg: #b91c1c;
+  --delete-button-hover-bg: #991b1b;
+  --object-tools-fg: #ffffff;
+  --object-tools-bg: #4b5563;
+  --object-tools-hover-bg: #374151;
+  --font-family-primary: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* The dark palette is written twice: Django picks the theme by the system setting or by its own switch. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --afy-page: #111418;
+    --afy-card: #1b1f25;
+    --primary: #c6f433;
+    --primary-fg: #111418;
+    --secondary: #2a3038;
+    --body-bg: var(--afy-card);
+    --body-fg: #f4f5f7;
+    --body-quiet-color: #aab2bf;
+    --body-medium-color: #d1d5db;
+    --body-loud-color: #ffffff;
+    --header-bg: #0b0d10;
+    --breadcrumbs-bg: var(--afy-page);
+    --breadcrumbs-fg: #aab2bf;
+    --breadcrumbs-link-fg: #c6f433;
+    --link-fg: #c6f433;
+    --link-hover-color: #e2fa91;
+    --link-selected-fg: #c6f433;
+    --hairline-color: #2d333c;
+    --border-color: #4b5563;
+    --error-fg: #f87171;
+    --message-success-bg: #17361f;
+    --message-warning-bg: #3d3208;
+    --message-error-bg: #45181a;
+    --darkened-bg: #22272f;
+    --selected-bg: #262c34;
+    --selected-row: #2c3616;
+    --button-bg: #3a414c;
+    --button-hover-bg: #4b5563;
+    --default-button-bg: #c6f433;
+    --default-button-hover-bg: #d6f86f;
+    --default-button-fg: #111418;
+  }
+}
+
+html[data-theme="dark"] {
+  --afy-page: #111418;
+  --afy-card: #1b1f25;
+  --primary: #c6f433;
+  --primary-fg: #111418;
+  --secondary: #2a3038;
+  --body-bg: var(--afy-card);
+  --body-fg: #f4f5f7;
+  --body-quiet-color: #aab2bf;
+  --body-medium-color: #d1d5db;
+  --body-loud-color: #ffffff;
+  --header-bg: #0b0d10;
+  --breadcrumbs-bg: var(--afy-page);
+  --breadcrumbs-fg: #aab2bf;
+  --breadcrumbs-link-fg: #c6f433;
+  --link-fg: #c6f433;
+  --link-hover-color: #e2fa91;
+  --link-selected-fg: #c6f433;
+  --hairline-color: #2d333c;
+  --border-color: #4b5563;
+  --error-fg: #f87171;
+  --message-success-bg: #17361f;
+  --message-warning-bg: #3d3208;
+  --message-error-bg: #45181a;
+  --darkened-bg: #22272f;
+  --selected-bg: #262c34;
+  --selected-row: #2c3616;
+  --button-bg: #3a414c;
+  --button-hover-bg: #4b5563;
+  --default-button-bg: #c6f433;
+  --default-button-hover-bg: #d6f86f;
+  --default-button-fg: #111418;
+}
+
+body {
+  background: var(--afy-page);
+}
+
+/* ─── Header ─── */
+#header {
+  /* The header is a flex child of the page column: without this long pages squeeze it under its content. */
+  flex-shrink: 0;
+  padding: 12px 24px;
+  gap: 8px 16px;
+}
+
+#site-name {
+  font-weight: 700;
+}
+
+#site-name a:link,
+#site-name a:visited {
+  color: var(--header-color);
+}
+
+#site-name .afy-logo-accent {
+  color: var(--accent);
+}
+
+#user-tools {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.8125rem;
+}
+
+.afy-site-link {
+  color: var(--header-link-color);
+  border: 1px solid #4b5563;
+  border-radius: var(--afy-control-radius);
+  padding: 6px 12px;
+}
+
+div.breadcrumbs {
+  padding: 12px 24px 0;
+}
+
+/* ─── Cards ─── */
+.module,
+#changelist .changelist-form-container,
+#changelist-filter,
+.inline-group {
+  background: var(--afy-card);
+  border: 1px solid var(--hairline-color);
+  border-radius: var(--afy-radius);
+}
+
+.module,
+.inline-group {
+  overflow: hidden;
+}
+
+/* The list page is a .module itself: its two parts are the cards. */
+#changelist.module {
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+
+.form-row {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+#content-related {
+  background: transparent;
+}
+
+.module h2,
+.module caption,
+.inline-group h2,
+#changelist-filter h2 {
+  background: var(--darkened-bg);
+  color: var(--body-fg);
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 10px 12px;
+}
+
+.module caption a.section,
+.module caption a.section:visited {
+  color: var(--body-fg);
+}
+
+.module table {
+  width: 100%;
+}
+
+td,
+th {
+  padding: 10px 12px;
+  vertical-align: middle;
+}
+
+/* ─── Controls ─── */
+.button,
+input[type="submit"],
+input[type="button"],
+.submit-row input,
+a.button {
+  border-radius: var(--afy-control-radius);
+}
+
+.button.default,
+input[type="submit"].default,
+.submit-row input.default {
+  color: var(--default-button-fg);
+}
+
+input[type="text"],
+input[type="password"],
+input[type="email"],
+input[type="url"],
+input[type="number"],
+input[type="tel"],
+input[type="search"],
+textarea,
+select,
+.vTextField {
+  border-radius: var(--afy-control-radius);
+}
+
+.object-tools a:link,
+.object-tools a:visited {
+  border-radius: var(--afy-control-radius);
+}
+
+:focus-visible {
+  outline: 2px solid var(--link-fg);
+  outline-offset: 2px;
+}
+
+#header :focus-visible {
+  outline-color: var(--accent);
+}
+
+/* ─── Home page ─── */
+.dashboard #content {
+  width: auto;
+  max-width: 1200px;
+}
+
+.afy-home h2 {
+  font-size: 1.125rem;
+  margin: 0 0 12px;
+}
+
+.afy-cards,
+.afy-shortcuts {
+  margin: 0 0 24px;
+  padding: 0;
+}
+
+.afy-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.afy-cards li,
+.afy-shortcuts li {
+  list-style: none;
+  padding: 0;
+}
+
+a.afy-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  background: var(--afy-card);
+  border: 1px solid var(--hairline-color);
+  border-radius: var(--afy-radius);
+  color: var(--body-fg);
+}
+
+/* The long selectors are needed to beat Django's underline of links in the content. Cards, buttons and the rows of
+   the menu read as links without it; the underline returns on hover. */
+#content #content-main.afy-home a.afy-card,
+#content #content-main.afy-home .afy-shortcuts a,
+#content #content-main.afy-home .module th a,
+#content #content-main.afy-home .module .addlink,
+#content #content-main.afy-home .module .changelink,
+#content #content-main.afy-home .module .viewlink {
+  text-decoration: none;
+}
+
+#content #content-main.afy-home .module a:hover {
+  text-decoration: underline;
+}
+
+a.afy-card:hover {
+  border-color: var(--link-fg);
+  color: var(--body-fg);
+}
+
+a.afy-card-alert {
+  background: var(--selected-row);
+  border-color: var(--link-fg);
+}
+
+.afy-card-number {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.afy-card-note {
+  color: var(--body-quiet-color);
+  font-size: 0.75rem;
+}
+
+.afy-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.afy-shortcuts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.afy-shortcuts a {
+  display: inline-block;
+  padding: 8px 14px;
+  background: var(--afy-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--afy-control-radius);
+  font-weight: 600;
+}
+
+.afy-shortcuts .errornote {
+  margin: 0;
+}
+
+.afy-group-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--body-quiet-color);
+  font-weight: 400;
+  font-size: 0.75rem;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.module summary {
+  padding: 10px 12px;
+  background: var(--darkened-bg);
+  color: var(--body-fg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Inside an opened group the summary already names it. */
+.module details .section {
+  display: none;
+}
+
+/* ─── Lists and forms ─── */
+#changelist {
+  gap: 16px;
+  align-items: flex-start;
+}
+
+#changelist .changelist-form-container {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 12px 12px;
+}
+
+#changelist-filter {
+  overflow: hidden;
+}
+
+#changelist .results {
+  overflow-x: auto;
+}
+
+.submit-row {
+  border-radius: var(--afy-radius);
+  border: 1px solid var(--hairline-color);
+}
+
+@media (max-width: 767px) {
+  #header,
+  div.breadcrumbs {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  #content {
+    padding: 16px 12px;
+    min-width: 0;
+  }
+
+  #changelist {
+    align-items: stretch;
+  }
+
+  /* Django counts the row from the width of the screen, which is wider than the card. */
+  .aligned .form-row > div {
+    width: auto;
+  }
+
+  /* Django makes the fields as wide as the row and adds their padding on top of that. */
+  .form-row input,
+  .form-row select,
+  .form-row textarea {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+
+  #user-tools {
+    margin-left: 0;
+  }
+
+  /* Wide tables of the custom pages scroll on their own instead of stretching the page. */
+  #content-main > table,
+  #content-main fieldset table,
+  .inline-group .tabular {
+    display: block;
+    overflow-x: auto;
+    /* Keeps absolutely placed visually hidden labels inside the scrolling box instead of widening the page. */
+    position: relative;
+  }
+
+  .module details table,
+  .afy-home .module table {
+    display: table;
+  }
+}
+
+/* ─── Code from the email (9.96) ─── */
+.afy-code-title {
+  font-size: 1.25rem;
+  margin: 0 0 12px;
+}
+
+.afy-code-notice {
+  background: var(--message-success-bg);
+  border-radius: var(--afy-control-radius);
+  padding: 8px 12px;
+}
+
+.afy-code-form input[type="text"] {
+  box-sizing: border-box;
+  width: 100%;
+  font-size: 1.25rem;
+  letter-spacing: 0.25em;
+}
+
+.login .afy-code-form .submit-row {
+  background: none;
+  border: 0;
+}
+
+.login .afy-code-form .submit-row input {
+  width: 100%;
+  min-height: 44px;
+}
+
+.afy-code-actions .button {
+  min-height: 40px;
+  padding: 8px 14px;
+}
+
+.afy-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}

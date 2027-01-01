@@ -21,6 +21,7 @@ from rest_framework.exceptions import ValidationError
 
 from audit.models import AuditAction
 from audit.services import log_action
+from core.admin_code import email_is_second_factor
 from telegram_bot.models import TelegramLinkToken, unlink_telegram
 
 from .authentication import lock_authenticated_user
@@ -235,6 +236,7 @@ def confirm_email_change(token, request=None):
             usable = (
                 user.is_active and not user.is_banned and user.deleted_at is None
                 and user.deletion_scheduled_at is None
+                and not email_is_second_factor(user)
                 and constant_time_compare(change.binding, _binding(user))
             )
             if not claimed or not usable or _address_taken(change.new_email, user):

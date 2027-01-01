@@ -4,6 +4,7 @@ import DirectMessageButton from '@/components/messaging/DirectMessageButton';
 import LocalListingCard from '@/components/local/LocalListingCard';
 import EmptyState from '@/components/ui/EmptyState';
 import ReportButton from '@/components/reports/ReportButton';
+import Avatar from '@/components/ui/Avatar';
 import { Reviews, Stars } from '@/components/trust/SellerReputation';
 import { sellerPath } from '@/api/sellers';
 import { INTERNAL_API_URL, internalHeaders } from '@/lib/config.server';
@@ -75,6 +76,7 @@ export default async function SellerPage({ params, searchParams }: { params: Par
     <div className="max-w-6xl mx-auto">
       <section data-testid="seller-profile" className="bg-card border border-border rounded-xl p-5">
         <div className="flex flex-wrap items-center gap-2">
+          <Avatar name={s.display_name} url={s.avatar_url} size={64} />
           <h1 className="text-xl font-medium text-foreground">{s.display_name}</h1>
           {s.is_verified_dealer && (
             <span data-testid="verified-dealer" className="text-xs bg-link/10 text-link px-1.5 py-0.5 rounded font-medium">

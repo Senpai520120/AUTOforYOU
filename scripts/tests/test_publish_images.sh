@@ -20,6 +20,7 @@ mkdir -p "$TMP/bin"
 cat > "$TMP/bin/docker" <<'MOCK'
 #!/bin/sh
 echo "docker $*" >> "$STUB_LOG"
+if [ "$1" = push ] && [ "$(grep -c "^docker push" "$STUB_LOG")" -le "${STUB_PUSH_FAILS:-0}" ]; then exit 1; fi
 case "$*" in *"${STUB_FAIL:-no-failure}"*) exit 1 ;; esac
 exit 0
 MOCK
@@ -68,6 +69,13 @@ check "no image hosts (optional): code 0" 0 "$RC"
 publish STUB_FAIL=autoforyou-backup
 [ "$RC" -ne 0 ] && ok "failed build: code != 0" || bad "failed build: expected code != 0"
 lacks "failed build: nothing is pushed" "$(cat "$TMP/docker.log")" "docker push"
+
+publish STUB_PUSH_FAILS=2 PUBLISH_RETRY_SLEEP=0
+check "push refused twice: retried, code 0" 0 "$RC"
+check "push refused twice: two extra attempts" 5 "$(grep -c '^docker push' "$TMP/docker.log")"
+publish STUB_PUSH_FAILS=99 PUBLISH_RETRY_SLEEP=0
+[ "$RC" -ne 0 ] && ok "push always refused: code != 0" || bad "push always refused: expected code != 0"
+check "push always refused: stops after three attempts" 3 "$(grep -c '^docker push' "$TMP/docker.log")"
 
 for bad_value in PUBLIC_API_URL= PUBLIC_SITE_URL= PUBLIC_SITE_URL=shop.example.test PUBLIC_API_URL=https://user:pw@api.example.test; do
     publish "$bad_value"

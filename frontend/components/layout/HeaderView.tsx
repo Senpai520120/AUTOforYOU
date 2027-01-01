@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { CircleUser, Heart, MessageSquare, type LucideIcon } from 'lucide-react';
+import { Heart, MessageSquare, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { accountName } from '@/lib/format';
 import {
@@ -9,7 +9,9 @@ import {
 import DesktopNav from '@/components/layout/DesktopNav';
 import MobileNav from '@/components/layout/MobileNav';
 import { accountLinks, mainLinks, moreLinks } from '@/components/layout/nav-links';
+import Avatar from '@/components/ui/Avatar';
 import CountBadge from '@/components/ui/CountBadge';
+import { ownDisplayName } from '@/lib/avatar';
 import { accountTypesWithProfile } from '@/lib/cabinet';
 import { newRequestsCount } from '@/lib/plural';
 import { ACCOUNT_MENU_LABELS, SELL_LABEL } from '@/lib/labels';
@@ -56,7 +58,8 @@ export default function HeaderView({ sections, user, unreadMessages, unreadNotif
   return (
     <header data-on-dark className="relative bg-header text-header-foreground">
       <div data-testid="header-row" className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-x-3">
-        <Link href="/" className="flex items-center gap-2 min-h-11 font-medium text-xl shrink-0">
+        <Link href="/"
+          className="-mx-2.5 flex items-center gap-2 min-h-11 rounded-full px-2.5 font-medium text-xl shrink-0 transition-colors hover:bg-header-foreground/10">
           <span className="text-accent">AUTO</span>
           <span>forYOU</span>
         </Link>
@@ -85,7 +88,7 @@ export default function HeaderView({ sections, user, unreadMessages, unreadNotif
                     title={ACCOUNT_MENU_LABELS.trigger}
                     className="relative hidden lg:inline-flex min-h-11 min-w-11 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
                   >
-                    <CircleUser className="size-6" strokeWidth={ICON_STROKE} aria-hidden="true" />
+                    <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={32} eager />
                     {unreadTotal > 0 && <CountBadge count={unreadTotal} className="absolute -top-1 -right-1" />}
                   </Button>
                 </DropdownMenuTrigger>
@@ -107,7 +110,7 @@ export default function HeaderView({ sections, user, unreadMessages, unreadNotif
               <Link href="/register" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Реєстрація</Link>
             </>
           )}
-          <MobileNav links={navLinks} infoLinks={more} sell={sell} loggedIn={!!user} accountLinks={account} onLogout={onLogout} />
+          <MobileNav links={navLinks} infoLinks={more} sell={sell} user={user} accountLinks={account} onLogout={onLogout} />
         </div>
       </div>
     </header>

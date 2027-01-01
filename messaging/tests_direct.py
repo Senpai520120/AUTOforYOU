@@ -68,8 +68,8 @@ class StartTests(DirectBase):
         self.assertEqual(data['kind'], 'direct')
         self.assertEqual(data['subject_url'], f'/services/pro/{self.master.pk}')
         self.assertEqual(sorted(data['participants'], key=lambda p: p['is_me']), [
-            {'is_me': False, 'display_name': 'Петро Електрик', 'role': 'master'},
-            {'is_me': True, 'display_name': 'Олена К.', 'role': 'user'},
+            {'is_me': False, 'display_name': 'Петро Електрик', 'role': 'master', 'avatar_url': None},
+            {'is_me': True, 'display_name': 'Олена К.', 'role': 'user', 'avatar_url': None},
         ])
         self.assertEqual(data['messages'][0]['is_me'], True)
         self.assertNotIn('sender', data['messages'][0])
@@ -104,9 +104,9 @@ class StartTests(DirectBase):
         self.assertEqual(client.get(DIRECT, seller_page).data, {'conversation_id': by_seller.data['conversation_id']})
         rows = client.get('/api/v1/messages/conversations/').data['results']
         others = {row['id']: row['other_participant'] for row in rows}
-        self.assertEqual(others[by_master], {'is_me': False, 'display_name': 'Петро Електрик', 'role': 'master'})
+        self.assertEqual(others[by_master], {'is_me': False, 'display_name': 'Петро Електрик', 'role': 'master', 'avatar_url': None})
         self.assertEqual(others[by_seller.data['conversation_id']],
-                         {'is_me': False, 'display_name': 'Петро М.', 'role': 'seller'})
+                         {'is_me': False, 'display_name': 'Петро М.', 'role': 'seller', 'avatar_url': None})
         self.assertNotIn('Мельниченко', self.detail(self.client_user, by_master).content.decode())
         self.assertNotIn('Петро М.', self.detail(self.client_user, by_master).content.decode())
 
@@ -127,7 +127,7 @@ class StartTests(DirectBase):
                     yield from keys(item)
 
         data = self.detail(self.client_user, pk).json()
-        self.assertEqual(set(keys(data)), {'is_me', 'display_name', 'role'})
+        self.assertEqual(set(keys(data)), {'is_me', 'display_name', 'role', 'avatar_url'})
         self.assertFalse([m for m in data['messages'] if 'sender' in m])
 
     def test_get_finds_the_dialog(self):
@@ -140,7 +140,7 @@ class StartTests(DirectBase):
         other = make_pro(display_name='Автосервіс Схід')
         pk = self.start(other.user).data['conversation_id']
         data = self.detail(self.master_user, pk).data
-        self.assertIn({'is_me': False, 'display_name': 'Автосервіс Схід', 'role': 'master'}, data['participants'])
+        self.assertIn({'is_me': False, 'display_name': 'Автосервіс Схід', 'role': 'master', 'avatar_url': None}, data['participants'])
         self.assertEqual(data['subject_url'], f'/services/pro/{other.pk}')
 
     def test_an_unpublished_master_is_never_named_by_the_account(self):
@@ -169,7 +169,7 @@ class StartTests(DirectBase):
         MessagingPreference.objects.create(user=seller, direct_messages='everyone')
         pk = self.start(self.master_user, seller=seller.pk).data['conversation_id']
         row = auth_client(seller).get('/api/v1/messages/conversations/').data['results'][0]
-        self.assertEqual(row['other_participant'], {'is_me': False, 'display_name': 'Петро М.', 'role': 'user'})
+        self.assertEqual(row['other_participant'], {'is_me': False, 'display_name': 'Петро М.', 'role': 'user', 'avatar_url': None})
         self.assertEqual(row['subject_url'], '')
         mine = self.detail(self.master_user, pk).data
         self.assertEqual(mine['subject_url'], f'/sellers/{seller.pk}')
@@ -343,7 +343,7 @@ class ExistingDialogTests(DirectBase):
         anonymize_user(self.master_user)
         self.assertFalse(MessagingPreference.objects.exists())
         data = self.detail(self.client_user, self.pk).data
-        self.assertIn({'is_me': False, 'display_name': 'Користувач видалений', 'role': ''}, data['participants'])
+        self.assertIn({'is_me': False, 'display_name': 'Користувач видалений', 'role': '', 'avatar_url': None}, data['participants'])
         self.assertEqual(data['subject_url'], '')
         self.assertEqual(self.reply(self.client_user, self.pk).status_code, 400)
 

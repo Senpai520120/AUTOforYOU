@@ -11,6 +11,7 @@ import { localApi } from '@/api/local';
 import WriteSellerButton from '@/components/messaging/WriteSellerButton';
 import HeartButton from '@/components/favorites/HeartButton';
 import ReportButton from '@/components/reports/ReportButton';
+import Avatar from '@/components/ui/Avatar';
 import ChannelBadge from '@/components/local/ChannelBadge';
 import PartnerBadge from '@/components/dealers/PartnerBadge';
 import ImportOriginBadge from '@/components/ImportOriginBadge';
@@ -333,6 +334,7 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
 
           <Card className="mt-4 gap-0 p-4 shadow-none">
             <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-1.5">
+              <Avatar name={listing.owner_name} url={listing.seller_avatar_url} size={48} />
               <span>Продавець: <strong className="text-foreground">{listing.owner_name}</strong></span>
               {listing.seller_type === 'dealer' && (
                 <span data-testid="verified-dealer" className="rounded-sm bg-link/10 px-1.5 py-0.5 text-xs font-medium text-link">✓ {VERIFIED_DEALER_LABEL}</span>

@@ -6,6 +6,14 @@ location /media/ {
     include /etc/nginx/generated/security-headers-media.conf;
 }
 
+# Profile photos: a removed face must not stay in browsers and proxies for a week.
+location /media/avatars/ {
+    alias /media/avatars/;
+    add_header Content-Disposition $media_disposition always;
+    add_header Cache-Control "private, max-age=3600" always;
+    include /etc/nginx/generated/security-headers-media.conf;
+}
+
 # Tracking photos used to be public here before sanitize_existing_images - no longer served (task 1.10).
 location /media/tracking_photos/ {
     include /etc/nginx/generated/security-headers.conf;

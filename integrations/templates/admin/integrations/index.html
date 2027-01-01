@@ -1,26 +1,36 @@
 {% extends "admin/index.html" %}
 {% block content %}
-{% if waiting_items %}
-<div id="waiting-items">
-  <h2>Чекає на вас</h2>
-  <ul>
-  {% for item in waiting_items %}
-    <li><a href="{{ item.url }}">{{ item.label }}: {{ item.count }}</a>{% if item.waiting %} (найдовше чекає {{ item.waiting }}){% endif %}</li>
-  {% endfor %}
-  </ul>
+<div id="content-main" class="afy-home">
+  {% if waiting_items %}
+    <section id="waiting-items">
+      <h2>Потребує уваги</h2>
+      <ul class="afy-cards">
+        {% for item in waiting_items %}
+          <li>
+            <a class="afy-card{% if item.count %} afy-card-alert{% endif %}" href="{{ item.url }}">
+              <span class="afy-card-number">{{ item.count|default_if_none:"—" }}</span>
+              <span class="afy-card-label">{{ item.label }}</span>
+              {% if item.waiting %}<span class="afy-card-note">найдовше чекає {{ item.waiting }}</span>{% endif %}
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if dashboard_link or lot_import_link or integrations_status_link %}
+    <ul class="afy-shortcuts">
+      {% if dashboard_link %}<li><a href="{% url 'owner_dashboard' %}">Дашборд власника</a></li>{% endif %}
+      {% if lot_import_link %}<li><a href="{% url 'admin:integrations_import_lot' %}">Імпорт лоту</a></li>{% endif %}
+      {% if integrations_status_link %}
+        <li id="integrations-status-link">
+          <a href="{% url 'admin:integrations_status' %}">Статус інтеграцій</a>
+          {% if integrations_attention %}<strong class="errornote">потрібна увага: є помилка конфігурації або свіжа помилка провайдера</strong>{% endif %}
+        </li>
+      {% endif %}
+    </ul>
+  {% endif %}
+
+  {% include "admin/app_list.html" with app_list=app_list show_changelinks=True on_home=True %}
 </div>
-{% endif %}
-{% if dashboard_link %}
-<p><a href="{% url 'owner_dashboard' %}">Дашборд власника</a></p>
-{% endif %}
-{% if lot_import_link %}
-<p><a href="{% url 'admin:integrations_import_lot' %}">Імпорт лоту</a></p>
-{% endif %}
-{% if integrations_status_link %}
-<p id="integrations-status-link">
-  <a href="{% url 'admin:integrations_status' %}">Статус інтеграцій</a>
-  {% if integrations_attention %}<strong style="color:#ba2121"> - потрібна увага: є помилка конфігурації або свіжа помилка провайдера</strong>{% endif %}
-</p>
-{% endif %}
-{{ block.super }}
 {% endblock %}
