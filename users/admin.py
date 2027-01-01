@@ -17,6 +17,7 @@ from audit.models import AuditAction
 from audit.services import log_action
 from local_listings.dealer_limits import DealerGrantError, end_plans, grant_plan, set_partner
 from local_listings.models import DealerPlan
+from reports.services import remove_reported_avatar
 from telegram_bot.models import unlink_telegram
 
 from .email_change import drop_email_changes
@@ -217,6 +218,23 @@ def unban_users(modeladmin, request, queryset):
     modeladmin.message_user(request, f'Розблоковано: {count}.', messages.SUCCESS)
 
 
+def avatar_preview(user):
+    """The profile photo as the moderator sees it, blocked accounts included."""
+    if user is None or not user.avatar_thumbnail:
+        return '—'
+    return format_html('<img src="{}" alt="Фото профілю" width="96" height="96">', user.avatar_thumbnail.url)
+
+
+def remove_photos_of(modeladmin, request, users, reason: str) -> None:
+    """The moderator's removal, from the user list and from a complaint alike. The caller checks the right."""
+    removed = [remove_reported_avatar(user, request.user, reason, request=request) for user in users]
+    done, gone = sum(removed), len(removed) - sum(removed)
+    text = f'Прибрано фото: {done}.'
+    if gone:
+        text += f' Фото вже не було: {gone} (скарги на фото, якщо були, закрито).'
+    modeladmin.message_user(request, text, messages.SUCCESS if done else messages.WARNING)
+
+
 class DeletedFilter(admin.SimpleListFilter):
     title = 'видалений'
     parameter_name = 'deleted'
@@ -243,13 +261,13 @@ class CustomUserAdmin(UserAdmin):
     search_fields = ('email', 'phone')
     ordering = ('-created_at',)
     actions = [
-        ban_users, change_ban_term, keep_disabled, unban_users, 'assign_broker', 'revoke_broker', 'assign_moderator', 'revoke_moderator',
+        ban_users, change_ban_term, keep_disabled, unban_users, 'remove_photos', 'assign_broker', 'revoke_broker', 'assign_moderator', 'revoke_moderator',
         'anonymize', 'reset_phone_verification', 'assign_partner', 'revoke_partner', 'end_dealer_plans',
     ]
     # role and is_verified_dealer change only via actions/the service, not via the form.
     # is_banned - only via actions/block_user (UserBlock, journal, session revocation, hiding of listings).
     readonly_fields = ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'block_history', 'deletion_scheduled_at', 'deleted_at',
-                       'verified_phone', 'phone_verified_at', 'account_types', 'import_regions')
+                       'verified_phone', 'phone_verified_at', 'account_types', 'import_regions', 'photo')
 
     PRIVILEGE_FIELDS = ('is_superuser', 'is_staff', 'groups', 'user_permissions')
     ATTRIBUTION_FIELDS = ('first_touch_utm', 'first_touch_referrer', 'first_touch_entry_url')
@@ -284,6 +302,25 @@ class CustomUserAdmin(UserAdmin):
         if obj is not None and obj.is_staff and not request.user.is_superuser:
             return False
         return super().has_change_permission(request, obj)
+
+    @admin.display(description='Фото профілю')
+    def photo(self, obj):
+        return avatar_preview(obj)
+
+    @admin.action(permissions=['change'], description='Прибрати фото профілю (з причиною)')
+    def remove_photos(self, request, queryset):
+        if not request.user.has_perm('local_listings.moderate_locallisting'):
+            self.message_user(request, 'Немає права прибирати фото.', messages.ERROR)
+            return None
+        reason, response = ask_reason(
+            self, request, queryset, title='Прибирання фото профілю',
+            prompt='Вкажіть причину (її побачить користувач)', required_error='Вкажіть причину.')
+        if response is not None:
+            return response
+        if not request.user.is_superuser:
+            queryset = queryset.exclude(is_staff=True).exclude(is_superuser=True)
+        remove_photos_of(self, request, queryset, reason)
+        return None
 
     @admin.display(description='Історія блокувань')
     def block_history(self, obj):
@@ -472,7 +509,7 @@ class CustomUserAdmin(UserAdmin):
 
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
-        ('Особисті дані', {'fields': ('first_name', 'last_name', 'phone', 'verified_phone', 'phone_verified_at',
+        ('Особисті дані', {'fields': ('photo', 'first_name', 'last_name', 'phone', 'verified_phone', 'phone_verified_at',
                                     'account_types', 'import_regions')}),
         ('Роль и статус', {'fields': ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'block_history', 'is_email_verified')}),
         ('Права', {'fields': ('is_active', 'is_staff', 'is_superuser', 'groups', 'user_permissions')}),

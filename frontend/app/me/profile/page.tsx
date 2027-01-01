@@ -12,6 +12,7 @@ import { phoneError } from '@/lib/phone';
 import DirectAudienceSetting from '@/components/messaging/DirectAudienceSetting';
 import Link from 'next/link';
 import CabinetBackLink from '@/components/ui/CabinetBackLink';
+import AvatarSettings from '@/components/profile/AvatarSettings';
 
 const FIELD_KEYS = ['first_name', 'last_name', 'phone', 'account_types', 'import_regions'] as const;
 type FieldErrors = Partial<Record<(typeof FIELD_KEYS)[number], string>>;
@@ -85,6 +86,8 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
     <div className="max-w-2xl mx-auto">
       <CabinetBackLink />
       <h1 className="text-2xl font-medium text-foreground mt-2 mb-6">Профіль</h1>
+
+      <AvatarSettings user={user} onChanged={onSaved} />
 
       <section className="bg-card border border-border rounded-2xl p-6">
         <p className="text-sm text-muted-foreground mb-4">

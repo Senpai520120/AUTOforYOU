@@ -43,7 +43,7 @@ from messaging.direct import seller_page_accepts
 from metrics.models import MetricKey
 from metrics.services import record_metric
 from pricing.listing_estimate import listing_import_estimate
-from users.display import public_display_name
+from users.display import public_avatar_url, public_display_name
 from users.new_account import lock_users
 from vehicles.catalog import resolve_make, resolve_model
 from vehicles.models import VehicleMake, VehicleModel
@@ -908,6 +908,7 @@ counters, reviews, listings.
         return Response({
             'id': user.pk,
             'display_name': public_display_name(user),
+            'avatar_url': public_avatar_url(user, request),
             'member_since': member_since(user),
             'is_verified_dealer': bool(user.is_verified_dealer),
             'dealer_page_slug': public_slug(user),

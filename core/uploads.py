@@ -113,7 +113,7 @@ def _target_mode(img, fmt):
 
 
 def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_side=None, quarter_turn=False,
-                   as_jpeg=False):
+                   as_jpeg=False, square=False, min_side=None):
     """Check and re-save the picture. Returns a ContentFile with a safe name.
 
     max_bytes=None — the general limit UPLOAD_IMAGE_MAX_SIZE_MB; enforce_size=False — no byte limit
@@ -123,6 +123,7 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
     quarter_turn turns the picture 90 degrees clockwise (after exif_transpose).
     as_jpeg stores any format as JPEG, transparent parts on white: a small PNG can grow many times when
     re-encoded.
+    square cuts the middle square out (profile photos); min_side refuses a picture whose shorter side is less.
     """
     if enforce_size and max_bytes is None:
         max_bytes = default_max_bytes()
@@ -152,6 +153,8 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
             raise ImageUploadError(bad_type)
         if width * height > max_pixels:
             raise ImageUploadError(_too_many_pixels(max_pixels))
+        if min_side and min(width, height) < min_side:
+            raise ImageUploadError(f'Зображення замале: потрібно щонайменше {min_side}×{min_side} пікселів.')
         if getattr(img, 'is_animated', False) or getattr(img, 'n_frames', 1) > 1:
             raise ImageUploadError('Анімовані зображення не підтримуються.')
         if max_side and not quarter_turn:
@@ -169,6 +172,8 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
             # exif=/icc_profile=/pnginfo=/xmp=, and Pillow takes them from info (PNG icc, JPEG/WEBP xmp).
             clean = img if not isinstance(img, ImageFile.ImageFile) else img.copy()
             clean.info = {}
+            if square:
+                clean = _middle_square(clean)
             if max_side:
                 _shrink(clean, max_side)
             if as_jpeg and fmt != 'JPEG':
@@ -183,6 +188,12 @@ def sanitize_image(file, *, max_bytes=None, subdir='', enforce_size=True, max_si
 
 # A picture of 25 MP takes ~100 MB decoded, and a request brings up to ten: one at a time in a process.
 _decoding = threading.Lock()
+
+
+def _middle_square(img):
+    side = min(img.size)
+    left, top = (img.width - side) // 2, (img.height - side) // 2
+    return img.crop((left, top, left + side, top + side))
 
 
 def _shrink(img, max_side):

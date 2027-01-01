@@ -202,6 +202,11 @@ UPLOAD_IMAGE_ALLOWED_FORMATS = [
     if f.strip()
 ]
 UPLOAD_IMAGE_JPEG_QUALITY = int(os.environ.get('UPLOAD_IMAGE_JPEG_QUALITY', '85'))
+# Profile photo, pixels: the stored square, the small copy shown next to names, and the smallest accepted side.
+# The frontend holds the same minimum (frontend/lib/avatar.ts).
+AVATAR_SIDE = 512
+AVATAR_THUMB_SIDE = 128
+AVATAR_MIN_SIDE = 200
 # Hosts from which upload_lot_photos may download lot photos (and redirects). Empty - transfer is off.
 # `*.example.com` - any subdomain of example.com.
 LOT_PHOTO_ALLOWED_HOSTS = [
@@ -1110,6 +1115,11 @@ CELERY_BEAT_SCHEDULE = {
     'flush-expired-tokens-daily': {
         'task': 'users.tasks.flush_expired_tokens',
         'schedule': _crontab(hour=3, minute=30),
+    },
+    # Profile photo files left behind by a failed removal (9.95)
+    'purge-orphan-avatars-daily': {
+        'task': 'users.tasks.purge_orphan_avatars',
+        'schedule': _crontab(hour=4, minute=20),
     },
     # Temporary blocks whose term is over (9.5)
     'lift-expired-bans-hourly': {

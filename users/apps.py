@@ -13,6 +13,8 @@ class UsersConfig(AppConfig):
     verbose_name = 'Користувачі'
 
     def ready(self):
+        from . import avatars  # noqa: F401 - connects the file cleanup signal
+
         register(check_lockout_cache)
         register(check_captcha_provider)
 

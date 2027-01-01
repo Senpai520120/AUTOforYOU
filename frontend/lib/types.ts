@@ -17,6 +17,9 @@ export interface User {
   account_types?: AccountType[];
   import_regions?: ImportRegion[];
   has_master_profile?: boolean;
+  /** Profile photo: the small copy and the full one; null — none. */
+  avatar_url?: string | null;
+  avatar_full_url?: string | null;
   is_email_verified: boolean;
   is_staff: boolean;
   is_admin_role: boolean;
@@ -472,6 +475,7 @@ export interface LocalListing {
   seller_deal_count?: number;
   /** 8.6: only in the listing details — the seller block. */
   seller_id?: number;
+  seller_avatar_url?: string | null;
   /** 8.6: «YYYY-MM» — the seller's registration month. */
   seller_member_since?: string | null;
   seller_active_listings_count?: number;
@@ -581,6 +585,8 @@ export interface MessageParticipant {
   is_me?: boolean;
   display_name: string;
   role?: 'master' | 'seller' | 'dealer' | 'user' | '';
+  /** null — no photo, or the participant is shown as a master. */
+  avatar_url?: string | null;
 }
 
 /** 9.14: a private photo of a message; the URLs are paths of the API and need the session. */
@@ -779,7 +785,7 @@ export interface VinPrefillResult {
 // ─── Reports ─────────────────────────────────────────────────────────────────
 
 export type ReportReason = 'spam' | 'wrong_info' | 'inappropriate' | 'fraud' | 'duplicate' | 'insult' | 'other'
-  | 'wanted_or_pledge';
+  | 'wanted_or_pledge' | 'profile_photo';
 
 export interface MyReport {
   id: number;
@@ -937,6 +943,7 @@ export interface SellerReview {
 
 export interface SellerProfile {
   id: number;
+  avatar_url?: string | null;
   accepts_messages: boolean;
   display_name: string;
   member_since: string | null;

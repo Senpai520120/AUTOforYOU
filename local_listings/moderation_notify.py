@@ -147,3 +147,19 @@ def notify_account_warning(user, reason: str) -> None:
             logger.exception('account_warning notification failed: user=%s', user.pk)
 
     transaction.on_commit(_run)
+
+
+def notify_avatar_removed(user, reason: str) -> None:
+    """A moderator has removed the profile photo: the same channels as a warning."""
+    def _run():
+        try:
+            notify(user.pk, 'account_warning', {'reason': f'Фото профілю прибрано. {reason}'}, '/me/profile')
+            if user.email:
+                send_email(
+                    user.email, 'AUTOforYOU: фото профілю прибрано',
+                    f'Модератор прибрав ваше фото профілю.\nПричина: {reason}',
+                )
+        except Exception:
+            logger.exception('avatar_removed notification failed: user=%s', user.pk)
+
+    transaction.on_commit(_run)

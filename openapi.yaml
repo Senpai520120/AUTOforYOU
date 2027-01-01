@@ -831,6 +831,58 @@ paths:
           description: No response body
         '429':
           description: No response body
+  /api/v1/auth/profile/avatar/:
+    post:
+      operationId: v1_auth_profile_avatar_create
+      description: 'Only one''s own photo: the account is taken from the session,
+        never from the address.'
+      summary: Upload or replace my profile photo
+      tags:
+      - me
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                image:
+                  type: string
+                  format: binary
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+          description: ''
+        '400':
+          description: No response body
+        '401':
+          description: No response body
+        '429':
+          description: No response body
+    delete:
+      operationId: v1_auth_profile_avatar_destroy
+      description: 'Only one''s own photo: the account is taken from the session,
+        never from the address.'
+      summary: Remove my profile photo
+      tags:
+      - me
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+          description: ''
+        '401':
+          description: No response body
   /api/v1/auth/profile/cancel-deletion/:
     post:
       operationId: v1_auth_profile_cancel_deletion_create
@@ -10297,6 +10349,10 @@ components:
           type: string
           nullable: true
           readOnly: true
+        seller_avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
         sold_at:
           type: string
           format: date-time
@@ -10344,6 +10400,7 @@ components:
       - region
       - region_name
       - seller_active_listings_count
+      - seller_avatar_url
       - seller_avg_rating
       - seller_deal_count
       - seller_has_badge
@@ -10923,6 +10980,10 @@ components:
           type: string
           nullable: true
           readOnly: true
+        seller_avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
         sold_at:
           type: string
           format: date-time
@@ -10991,6 +11052,7 @@ components:
       - region
       - region_name
       - seller_active_listings_count
+      - seller_avatar_url
       - seller_avg_rating
       - seller_deal_count
       - seller_has_badge
@@ -11716,7 +11778,7 @@ components:
         id:
           type: integer
         reason:
-          $ref: '#/components/schemas/ReasonD10Enum'
+          $ref: '#/components/schemas/Reason967Enum'
         reason_label:
           type: string
         created_at:
@@ -12495,6 +12557,9 @@ components:
         role:
           type: string
           description: master, seller, dealer or user; direct dialogs only
+        avatar_url:
+          type: string
+          nullable: true
       required:
       - display_name
     PartnerStatusEnum:
@@ -13506,7 +13571,7 @@ components:
         end:
           type: string
           format: time
-    ReasonD10Enum:
+    Reason967Enum:
       enum:
       - spam
       - wrong_info
@@ -13515,6 +13580,7 @@ components:
       - duplicate
       - insult
       - wanted_or_pledge
+      - profile_photo
       - other
       type: string
     Region:
@@ -13657,7 +13723,7 @@ components:
           format: int64
         reason:
           allOf:
-          - $ref: '#/components/schemas/ReasonD10Enum'
+          - $ref: '#/components/schemas/Reason967Enum'
           title: Причина
         comment:
           type: string
@@ -13683,7 +13749,7 @@ components:
           format: int64
         reason:
           allOf:
-          - $ref: '#/components/schemas/ReasonD10Enum'
+          - $ref: '#/components/schemas/Reason967Enum'
           title: Причина
         comment:
           type: string
@@ -14659,7 +14725,17 @@ components:
         has_password:
           type: boolean
           readOnly: true
+        avatar_url:
+          type: string
+          nullable: true
+          readOnly: true
+        avatar_full_url:
+          type: string
+          nullable: true
+          readOnly: true
       required:
+      - avatar_full_url
+      - avatar_url
       - created_at
       - deletion_scheduled_for
       - email
@@ -14729,6 +14805,7 @@ components:
       - fraud
       - spam
       - insult
+      - profile_photo
       - other
       type: string
     UserReportCreateRequest:

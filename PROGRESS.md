@@ -1,5 +1,11 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-01 — profile photo (9.95), branch `feat/profile-photo`
+- `users/avatars.py`: upload and removal at `/api/v1/auth/profile/avatar/` through `core/uploads.py` (512 px square and a 128 px copy), files removed on replace, removal, anonymisation; photo in the data export.
+- Shown in the header, profile, dialogs, the seller block of an ad and the seller page; never for a participant shown as a master; hidden for banned, deleted and inactive accounts. Without a photo: a letter on a colour taken from the name.
+- Complaint reason «Неприйнятне фото», moderator actions on complaints and users (audit `user.avatar_remove`, notice to the user). Migrations: `users/0039_avatar` (needs a merge migration if another `users/0039` lands first), `reports/0010_avatar`, `audit/0023_avatar`.
+- Open: the privacy policy does not name the profile photo (owner and lawyer). Not run: Playwright `profile-photo.spec.ts` on the e2e stack, a real phone, security-reviewer.
+
 ## 2026-12-30 — 10.41 fixes after the specialist reviews, branch `review-fixes`
 - Leads: the owner is alerted when a lead channel, the captcha provider or the exchange rate fails, the broker is reminded once about an unanswered lead, `launch_check` refuses a launch without a working channel, `NUM_PROXIES=1` and `ADMIN_ALLOWED_IPS`.
 - Calculator: one default route everywhere (one car gave two totals), only fee combinations that exist are offered, insurance is named among the exclusions, the form is in the first HTML.

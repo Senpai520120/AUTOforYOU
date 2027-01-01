@@ -35,6 +35,7 @@ def _profile(user):
         'first_name': user.first_name,
         'last_name': user.last_name,
         'phone': user.phone,
+        'avatar': user.avatar.url if user.avatar else '',
         'role': user.role,
         'is_verified_dealer': user.is_verified_dealer,
         'is_partner_dealer': user.is_partner_dealer,

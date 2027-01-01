@@ -21,6 +21,7 @@ class AuditAction(models.TextChoices):
     REPORT_DIALOGUE_VIEW = 'report.dialogue_view', 'Відкрито діалог за скаргою'
     USER_ANONYMIZE = 'user.anonymize', 'Акаунт анонімізовано'
     USER_WARN = 'user.warn', 'Користувача попереджено'
+    USER_AVATAR_REMOVE = 'user.avatar_remove', 'Фото профілю прибрано'
     USER_BLOCK = 'user.block', 'Користувача заблоковано'
     USER_UNBLOCK = 'user.unblock', 'Користувача розблоковано'
     USER_BLOCK_TERM = 'user.block_term', 'Строк блокування змінено'

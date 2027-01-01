@@ -1,12 +1,15 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import Avatar from '@/components/ui/Avatar';
 import CountBadge from '@/components/ui/CountBadge';
 import { useId, useState, type ReactNode } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/shadcn/sheet';
+import { ownDisplayName } from '@/lib/avatar';
 import { ACCOUNT_MENU_LABELS, SELL_LABEL } from '@/lib/labels';
+import type { User } from '@/lib/types';
 import { ICON_STROKE } from '@/lib/utils';
 import type { NavLink } from '@/components/layout/nav-links';
 
@@ -20,13 +23,14 @@ interface Props {
   infoLinks: NavLink[];
   /** Submitting a listing is open: the separate button. */
   sell: boolean;
-  loggedIn: boolean;
+  /** null — a guest. */
+  user: User | null;
   accountLinks: AccountLink[];
   onLogout: () => void;
 }
 
 /** Burger menu below lg: a side sheet with the same items as the desktop header. */
-export default function MobileNav({ links, infoLinks, sell, loggedIn, accountLinks, onLogout }: Props) {
+export default function MobileNav({ links, infoLinks, sell, user, accountLinks, onLogout }: Props) {
   const pathname = usePathname();
   // Open "on this route": a pathname change closes the menu without setState in an effect.
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -76,8 +80,12 @@ export default function MobileNav({ links, infoLinks, sell, loggedIn, accountLin
           )}
           {links.length > 0 && <MenuGroup title="Каталог">{links.map(l => navLink(l))}</MenuGroup>}
           <MenuGroup title="Кабінет">
-            {loggedIn ? (
+            {user ? (
               <>
+                <div className="flex items-center gap-3 px-4 py-2">
+                  <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={40} />
+                  <span className="min-w-0 truncate text-sm">{ownDisplayName(user) || user.email}</span>
+                </div>
                 {accountLinks.map(l => (
                   <Link key={l.href} href={l.href} onClick={close} aria-current={isCurrent(l.href) ? 'page' : undefined}
                     className={`${item} justify-between ${l.className ?? ''}`}>

@@ -11,6 +11,7 @@ from .social_views import (
 )
 from .views import (
     AuthConfigView,
+    AvatarView,
     CancelDeletionView,
     CookieTokenObtainView,
     CookieTokenRefreshView,
@@ -65,6 +66,7 @@ urlpatterns = [
     path('password-reset/confirm/', PasswordResetConfirmView.as_view(), name='auth-password-reset-confirm'),
     path('password-change/', PasswordChangeView.as_view(), name='auth-password-change'),
     path('profile/', ProfileView.as_view(), name='auth-profile'),
+    path('profile/avatar/', AvatarView.as_view(), name='auth-profile-avatar'),
     path('profile/cancel-deletion/', CancelDeletionView.as_view(), name='auth-profile-cancel-deletion'),
     # Personal account
     path('me/email/', EmailChangeView.as_view(), name='me-email'),
