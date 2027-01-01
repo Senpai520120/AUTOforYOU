@@ -528,6 +528,8 @@ def forget_email_in_admin_history(user, email):
     placeholder = f'customuser#{user.pk}'
     LogEntry.objects.filter(
         content_type=ContentType.objects.get_for_model(user), object_id=str(user.pk)).update(object_repr=placeholder)
+    if not email:  # there is no address to look for, and an empty one would match every entry
+        return
     # The whole address only: deleting n@example.com must not touch the history of ivan@example.com.
     address = re.compile(rf"(?<![\w.!#$%&'*+/=?^`{{|}}~-]){re.escape(email)}(?![\w-]|\.\w)", re.IGNORECASE)
     mentions = models.Q(object_repr__icontains=email) | models.Q(change_message__icontains=email)
@@ -668,6 +670,16 @@ def _audit(actor, user, action, role, request=None):
     log_action(actor, code, user, request=request, after={'role': role, 'current_role': user.role})
 
 
+NO_EMAIL_RIGHTS = (
+    'Акаунт без email: призначення прав відключає вхід через Telegram, тож увійти буде нічим. '
+    'Спочатку додайте адресу.'
+)
+
+
+class RoleGrantError(Exception):
+    """The role cannot be given to this account; the text says why."""
+
+
 @transaction.atomic
 def assign_role(user, role, actor=None, request=None) -> bool:
     """
@@ -676,6 +688,8 @@ def assign_role(user, role, actor=None, request=None) -> bool:
     """
     from django.contrib.auth.models import Group
 
+    if not user.email:
+        raise RoleGrantError(NO_EMAIL_RIGHTS)
     group, _ = Group.objects.get_or_create(name=ROLE_GROUPS[role])
     other_groups = user.groups.filter(name__in=ROLE_GROUPS.values()).exclude(pk=group.pk)
     changed = (

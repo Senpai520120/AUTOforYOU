@@ -74,7 +74,7 @@ test.describe('Email change (9.15)', () => {
     const link = await emailChangeLink(request, newEmail, 'confirm');
     await page.goto(link);
     await page.getByRole('button', { name: 'Підтвердити email' }).click();
-    await expect(page.getByRole('status')).toHaveText('Email змінено.');
+    await expect(page.getByRole('status')).toHaveText('Email підтверджено.');
 
     await page.goto('/me/security');
     await expect(page.getByText(`Зараз: ${newEmail}`)).toBeVisible();
@@ -110,7 +110,7 @@ test.describe('Email change (9.15)', () => {
     await requestChange(page, newEmail, password);
     await page.goto(await emailChangeLink(request, newEmail, 'confirm'));
     await page.getByRole('button', { name: 'Підтвердити email' }).click();
-    await expect(page.getByRole('status')).toHaveText('Email змінено.');
+    await expect(page.getByRole('status')).toHaveText('Email підтверджено.');
 
     // The owner of the old address is on another device without logging in.
     const owner = await secondDevice(browser);

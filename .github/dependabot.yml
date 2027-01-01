@@ -28,6 +28,11 @@ updates:
           - "storybook"
           - "@storybook/*"
           - "eslint-plugin-storybook"
+    ignore:
+      # 2026-12-30: eslint-config-next 16.5.3 (latest) requires typescript <6.1.0, npm ci fails with ERESOLVE (PR #218).
+      # Remove when `npm view eslint-config-next peerDependencies.typescript` allows a newer TypeScript.
+      - dependency-name: "typescript"
+        versions: [">=6.1"]
   # Dockerfile.backend, Dockerfile.frontend and images in docker-compose*.yml (pinned by tags).
   - package-ecosystem: docker
     directory: "/"

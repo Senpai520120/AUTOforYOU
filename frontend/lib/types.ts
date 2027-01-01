@@ -4,7 +4,8 @@ export type ImportRegion = 'usa' | 'europe' | 'asia';
 
 export interface User {
   id: number;
-  email: string;
+  /** null — made through Telegram and no email added yet (9.94). */
+  email: string | null;
   first_name: string;
   last_name: string;
   phone: string;
@@ -25,8 +26,10 @@ export interface User {
   is_admin_role: boolean;
   created_at: string;
   telegram_id: number | null;
-  /** false — the account was made through Google and has no password yet. */
+  /** false — the account was made through Google or Telegram and has no password yet. */
   has_password?: boolean;
+  /** 9.94: no password, Telegram connected and switched on — actions are confirmed in Telegram. */
+  telegram_confirmation?: boolean;
   /** 4.10: the phone is confirmed by one's own contact in Telegram (without it, posting listings is closed). */
   phone_verified?: boolean;
   verified_phone?: string | null;

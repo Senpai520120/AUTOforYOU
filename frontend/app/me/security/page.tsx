@@ -69,53 +69,58 @@ export default function SecurityPage() {
       <CabinetBackLink />
       <h1 className="text-2xl font-medium text-foreground mt-2 mb-6">Безпека</h1>
 
-      <EmailChangeSection email={user.email} />
+      <EmailChangeSection email={user.email} telegramConfirmation={Boolean(user.telegram_confirmation)} />
 
       <section className="bg-card border border-border rounded-2xl p-6 mb-6">
         <h2 className="text-lg font-medium text-foreground mb-4">Зміна пароля</h2>
-        <form method="post" ref={formRef} onSubmit={submit} className="space-y-4">
-          <div>
-            <label htmlFor="old-password" className="block text-sm font-medium text-foreground mb-1">Поточний пароль</label>
-            <input id="old-password" type="password" required autoComplete="current-password" className={input}
-              {...invalid('old_password', 'old-password-error')}
-              value={oldPassword} onChange={(e) => { setOldPassword(e.target.value); fixed('old_password'); }} />
-            <FieldError id="old-password-error" text={fieldErrors.old_password} />
-          </div>
-          <div>
-            <label htmlFor="new-password" className="block text-sm font-medium text-foreground mb-1">Новий пароль</label>
-            <input id="new-password" type="password" required autoComplete="new-password" className={input}
-              aria-invalid={!!fieldErrors.new_password}
-              aria-describedby={fieldErrors.new_password ? 'new-password-rules new-password-error' : 'new-password-rules'}
-              value={password} onChange={(e) => { setPassword(e.target.value); fixed('new_password'); }} />
-            <FieldError id="new-password-error" text={fieldErrors.new_password} />
-          </div>
-          <div>
-            <label htmlFor="new-password2" className="block text-sm font-medium text-foreground mb-1">Повторіть новий пароль</label>
-            <input id="new-password2" type="password" required autoComplete="new-password" className={input}
-              {...invalid('new_password2', 'new-password2-error')}
-              value={password2} onChange={(e) => { setPassword2(e.target.value); fixed('new_password2'); }} />
-            <FieldError id="new-password2-error" text={fieldErrors.new_password2} />
-          </div>
-          <PasswordRequirements id="new-password-rules" password={password} password2={password2} />
-          {hasSignInMethods && (
-            <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
-              <input type="checkbox" className="size-4" checked={disconnectMethods}
-                onChange={(e) => setDisconnectMethods(e.target.checked)} />
-              Відключити інші способи входу
-            </label>
-          )}
-          {error && <p role="alert" data-testid="form-error" className="text-destructive text-sm">{error}</p>}
-          {done && (
-            <p role="status" className="text-success text-sm">Пароль змінено, інші пристрої вийшли з акаунту</p>
-          )}
-          <button type="submit" disabled={saving}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-5 py-2.5 rounded-xl disabled:opacity-60 transition-colors">
-            {saving ? 'Зберігаємо...' : 'Змінити пароль'}
-          </button>
-        </form>
+        {user.email ? (
+          <form method="post" ref={formRef} onSubmit={submit} className="space-y-4">
+            <div>
+              <label htmlFor="old-password" className="block text-sm font-medium text-foreground mb-1">Поточний пароль</label>
+              <input id="old-password" type="password" required autoComplete="current-password" className={input}
+                {...invalid('old_password', 'old-password-error')}
+                value={oldPassword} onChange={(e) => { setOldPassword(e.target.value); fixed('old_password'); }} />
+              <FieldError id="old-password-error" text={fieldErrors.old_password} />
+            </div>
+            <div>
+              <label htmlFor="new-password" className="block text-sm font-medium text-foreground mb-1">Новий пароль</label>
+              <input id="new-password" type="password" required autoComplete="new-password" className={input}
+                aria-invalid={!!fieldErrors.new_password}
+                aria-describedby={fieldErrors.new_password ? 'new-password-rules new-password-error' : 'new-password-rules'}
+                value={password} onChange={(e) => { setPassword(e.target.value); fixed('new_password'); }} />
+              <FieldError id="new-password-error" text={fieldErrors.new_password} />
+            </div>
+            <div>
+              <label htmlFor="new-password2" className="block text-sm font-medium text-foreground mb-1">Повторіть новий пароль</label>
+              <input id="new-password2" type="password" required autoComplete="new-password" className={input}
+                {...invalid('new_password2', 'new-password2-error')}
+                value={password2} onChange={(e) => { setPassword2(e.target.value); fixed('new_password2'); }} />
+              <FieldError id="new-password2-error" text={fieldErrors.new_password2} />
+            </div>
+            <PasswordRequirements id="new-password-rules" password={password} password2={password2} />
+            {hasSignInMethods && (
+              <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
+                <input type="checkbox" className="size-4" checked={disconnectMethods}
+                  onChange={(e) => setDisconnectMethods(e.target.checked)} />
+                Відключити інші способи входу
+              </label>
+            )}
+            {error && <p role="alert" data-testid="form-error" className="text-destructive text-sm">{error}</p>}
+            {done && (
+              <p role="status" className="text-success text-sm">Пароль змінено, інші пристрої вийшли з акаунту</p>
+            )}
+            <button type="submit" disabled={saving}
+              className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-5 py-2.5 rounded-xl disabled:opacity-60 transition-colors">
+              {saving ? 'Зберігаємо...' : 'Змінити пароль'}
+            </button>
+          </form>
+        ) : (
+          <p className="text-sm text-muted-foreground">Пароль працює разом з email. Спочатку додайте email.</p>
+        )}
       </section>
 
-      <SignInMethodsSection version={methodsVersion} onConnectedChange={setHasSignInMethods} />
+      <SignInMethodsSection version={methodsVersion} hasEmail={Boolean(user.email)}
+        onConnectedChange={setHasSignInMethods} />
 
       <SessionsSection onLogoutAll={logoutAll} />
     </div>

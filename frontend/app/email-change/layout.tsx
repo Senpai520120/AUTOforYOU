@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Зміна email',
+  title: 'Email акаунту',
   robots: { index: false },
 };
 

@@ -6,10 +6,12 @@ from django.contrib import admin, messages
 from django.contrib.admin import helpers
 from django.contrib.admin.utils import unquote
 from django.contrib.auth.admin import UserAdmin
-from django.contrib.auth.forms import UserChangeForm
+from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.http import HttpResponseRedirect
 from django.template.response import TemplateResponse
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 
@@ -24,9 +26,11 @@ from .email_change import drop_email_changes
 from .models import ConsentRecord, CustomUser, DealerApplication, TrustedShop, UserBlock
 from .services import (
     BLOCK_REASON_REQUIRED,
+    NO_EMAIL_RIGHTS,
     UNBLOCK_REASON_REQUIRED,
     AccountDeletionError,
     PrivilegedApplicantError,
+    RoleGrantError,
     anonymize_user,
     approve_application,
     assign_role,
@@ -51,6 +55,20 @@ SUPPORT_EMAIL_CHANGE_NOTE = (
 ACCOUNT_CHANGED = 'Акаунт змінився, поки сторінка була відкрита. Оновіть сторінку і внесіть зміни ще раз.'
 
 
+EMAIL_REQUIRED_TO_STAY = 'Email не можна прибрати: без нього людина не зможе відновити доступ.'
+NO_EMAIL_PASSWORD = (
+    'Акаунт без email: пароль відключає вхід через Telegram, а увійти паролем нікуди. Спочатку додайте адресу.'  # noqa: S105 - a message to the operator
+)
+PRIVILEGE_FIELDS = ('is_superuser', 'is_staff', 'groups', 'user_permissions')
+
+
+class AccountAddForm(AdminUserCreationForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The model allows no address only for a Telegram sign-up.
+        self.fields['email'].required = True
+
+
 class AccountChangeForm(UserChangeForm):
     """Refuses a page opened before the account changed hands.
 
@@ -73,6 +91,12 @@ class AccountChangeForm(UserChangeForm):
         stored = CustomUser.objects.select_for_update().get(pk=self.instance.pk)
         if cleaned.get('seen_state') != self._state_of(stored):
             raise ValidationError(ACCOUNT_CHANGED)
+        # An address with its own error is not in `cleaned` at all.
+        if 'email' in cleaned and not cleaned['email']:
+            if stored.email:
+                raise ValidationError(EMAIL_REQUIRED_TO_STAY)
+            if any(cleaned.get(name) for name in PRIVILEGE_FIELDS):
+                raise ValidationError(NO_EMAIL_RIGHTS)
         return cleaned
 
 
@@ -256,6 +280,7 @@ class DeletedFilter(admin.SimpleListFilter):
 class CustomUserAdmin(UserAdmin):
     model = CustomUser
     form = AccountChangeForm
+    add_form = AccountAddForm
     list_display = ('email', 'role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'is_email_verified', 'is_staff', 'created_at')
     list_filter = ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'is_email_verified', 'is_staff', DeletedFilter)
     search_fields = ('email', 'phone')
@@ -269,7 +294,7 @@ class CustomUserAdmin(UserAdmin):
     readonly_fields = ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'block_history', 'deletion_scheduled_at', 'deleted_at',
                        'verified_phone', 'phone_verified_at', 'account_types', 'import_regions', 'photo')
 
-    PRIVILEGE_FIELDS = ('is_superuser', 'is_staff', 'groups', 'user_permissions')
+    PRIVILEGE_FIELDS = PRIVILEGE_FIELDS
     ATTRIBUTION_FIELDS = ('first_touch_utm', 'first_touch_referrer', 'first_touch_entry_url')
 
     def _can_see_attribution(self, request):
@@ -405,6 +430,9 @@ class CustomUserAdmin(UserAdmin):
         # Django's view saves the password itself, so the row before and after tells whether one was set.
         with transaction.atomic():
             before = self.get_object(request, unquote(id))
+            if before is not None and not before.email and self.has_change_permission(request, before):
+                self.message_user(request, NO_EMAIL_PASSWORD, messages.ERROR)
+                return HttpResponseRedirect(reverse('admin:users_customuser_change', args=[before.pk]))
             response = super().user_change_password(request, id, form_url)
             if before is not None:
                 user = CustomUser.objects.get(pk=before.pk)
@@ -436,8 +464,15 @@ class CustomUserAdmin(UserAdmin):
         if not request.user.is_superuser:
             self.message_user(request, 'Ролі призначає лише суперкористувач.', messages.ERROR)
             return
-        n = sum(func(u, role, request.user, request=request) for u in queryset)
+        n, refused = 0, []
+        for user in queryset:
+            try:
+                n += func(user, role, request.user, request=request)
+            except RoleGrantError as error:
+                refused.append(f'№{user.pk}: {error}')
         self.message_user(request, f'{text}: {n}.', level)
+        if refused:
+            self.message_user(request, ' '.join(refused), messages.ERROR)
 
     @admin.action(permissions=['change'], description='Скинути підтвердження телефону')
     def reset_phone_verification(self, request, queryset):

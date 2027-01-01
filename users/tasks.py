@@ -66,6 +66,8 @@ account exists."""
     from .emails import send_password_reset_email
     from .services import lift_expired_ban_of
 
+    if not email:  # `iexact=None` is IS NULL: it would find an account without an address
+        return
     lift_expired_ban_of(email__iexact=email)
     user = get_user_model().objects.filter(email__iexact=email, is_active=True).first()
     if user is not None:

@@ -10,7 +10,7 @@ import { focusOnMount } from './focus';
 import { focusFirstInvalid, keepFieldFocus, splitFieldErrors } from './form-errors';
 import { isPlainEnter } from './keyboard';
 import { diffPayload, mapFormErrors } from './listing-form';
-import { connectErrorText, signInErrorText } from './social-login';
+import { confirmErrorText, connectErrorText, signInErrorText } from './social-login';
 import { mockFetch } from './testing/api';
 import { phoneErrorText } from './usePhoneReveal';
 
@@ -166,6 +166,22 @@ describe('sign in', () => {
     expect(connectErrorText('other', null)).toBe('Не вдалося підключити зовнішній сервіс. Спробуйте ще раз.');
     expect([signInErrorText('throttled', 'google'), connectErrorText('throttled', 'google')]).toEqual([TOO_MANY_ATTEMPTS, TOO_MANY_ATTEMPTS]);
   });
+
+  it('through Telegram without an account does not ask to register first', () => {
+    const text = signInErrorText('no_account', 'telegram');
+    expect(text).toContain('Акаунта з цим Telegram ще немає. Натисніть «Увійти через Telegram» ще раз');
+    expect(text).not.toContain('Спочатку зареєструйтеся');
+  });
+
+  it.each([
+    [null, ''],
+    ['wrong_account', 'Це інший Telegram. Підтвердьте тим, який підключено до цього акаунта.'],
+    ['not_allowed', 'Зараз цю дію підтвердити не можна. Увійдіть ще раз і повторіть.'],
+    ['mail_unavailable', 'Відправка листів тимчасово не працює. Спробуйте пізніше.'],
+    ['cancelled', 'Підтвердження в Telegram скасовано.'],
+    ['throttled', TOO_MANY_ATTEMPTS],
+    ['failed', 'Не вдалося підтвердити через Telegram. Спробуйте ще раз.'],
+  ])('a refused confirmation in Telegram: %s', (code, text) => expect(confirmErrorText(code)).toBe(text));
 });
 
 describe('an error of the ad form', () => {

@@ -15,6 +15,7 @@ from rest_framework.test import APIClient
 from listings.models import Listing
 from local_listings.models import City, LocalListing, Region
 from users.jwt import VersionedRefreshToken
+from users.models import ExternalIdentity
 from vehicles.models import Vehicle
 
 TEST_PASSWORD = 'testpass123'
@@ -32,6 +33,13 @@ def make_user(email=None, *, verified=True, password=TEST_PASSWORD, **kw):
         email = f'user{_next()}@test.com'
     kw.setdefault('is_email_verified', verified)
     return get_user_model().objects.create_user(email=email, password=password, **kw)
+
+
+def make_telegram_account(subject, **kw):
+    """An account without an email and a password, signing in through this Telegram (9.94)."""
+    user = get_user_model().objects.create_user_without_email(**kw)
+    ExternalIdentity.objects.create(user=user, provider='telegram', subject=str(subject))
+    return user
 
 
 def make_dealer(email=None, **kw):

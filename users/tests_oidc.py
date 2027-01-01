@@ -25,6 +25,8 @@ from . import oidc
 from .jwt import SESSION_CLAIM
 from .models import CustomUser, OidcIdentity, UserSession
 from .oidc_views import FLOW_COOKIE, FLOW_COOKIE_SALT, safe_next
+from .tests_social import KEY as SOCIAL_KEY
+from .tests_telegram_signup import HijackedAddressTestCase
 
 START = '/api/v1/auth/oidc/start/'
 CALLBACK = '/api/v1/auth/oidc/callback/'
@@ -301,6 +303,19 @@ class CallbackRefusalTests(OidcTestCase):
         _, flow = self.start()
         self.token_post.return_value = mock.Mock(status_code=400, json=mock.Mock(return_value={'error': 'invalid_grant'}))
         self.assertRefused(self.client.get(CALLBACK, {'code': 'c', 'state': flow['state']}), 'failed')
+
+
+@override_settings(OIDC_ENABLED=True)
+class HijackedAddressSsoTests(HijackedAddressTestCase):
+    def test_keycloak_does_not_link_the_victim_into_the_account(self):
+        self.client.get(START, {'next': '/me'})
+        flow = signing.loads(self.client.cookies[FLOW_COOKIE].value, salt=FLOW_COOKIE_SALT)
+        # The social test case mocks the keys of every provider with its own one.
+        self.answer_token(make_id_token(flow['nonce'], key=SOCIAL_KEY, email=self.VICTIM))
+        response = self.client.get(CALLBACK, {'code': 'auth-code', 'state': flow['state']})
+        self.assertEqual(response['Location'], '/login?sso_error=not_allowed')
+        self.assertNoSession(response)
+        self.assertFalse(OidcIdentity.objects.exists())
 
 
 class CallbackForgeryTests(OidcTestCase):

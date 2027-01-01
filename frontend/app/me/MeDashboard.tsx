@@ -19,7 +19,7 @@ import CountBadge from '@/components/ui/CountBadge';
 import { newRequestsCount } from '@/lib/plural';
 import { useFeedUnseen } from '@/lib/useFeedUnseen';
 import type { AccountType } from '@/lib/types';
-import { formatDate } from '@/lib/format';
+import { accountName, formatDate } from '@/lib/format';
 
 type MenuItem = {
   href: string; icon: LucideIcon; title: string; desc: string; forTypes?: AccountType[];
@@ -66,6 +66,21 @@ function VerifyEmailBanner() {
         </button>
       )}
       {state === 'error' && <p className="mt-2 text-destructive">{msg}</p>}
+    </div>
+  );
+}
+
+/** 9.94: nothing to confirm yet — the way to the confirmation is adding an address. */
+function AddEmailBanner() {
+  return (
+    <div role="status" data-testid="add-email-banner"
+      className="mb-6 bg-warning/15 border border-warning rounded-2xl p-4 text-sm text-foreground">
+      <p className="font-medium">Додайте email</p>
+      <p className="mt-1">Без підтвердженого email не можна додавати оголошення, писати повідомлення та подавати заявку дилера.</p>
+      <Link href="/me/security"
+        className="mt-2 inline-flex min-h-11 items-center bg-accent hover:bg-accent/90 text-accent-foreground font-medium px-4 rounded-lg">
+        Додати email
+      </Link>
     </div>
   );
 }
@@ -210,15 +225,15 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
   return (
     <div className="max-w-3xl mx-auto">
       {user.deletion_scheduled_for && <DeletionBanner date={user.deletion_scheduled_for} />}
-      {!user.is_email_verified && <VerifyEmailBanner />}
+      {!user.is_email_verified && (user.email ? <VerifyEmailBanner /> : <AddEmailBanner />)}
       <div className="bg-card border border-border rounded-2xl p-6 mb-6">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 bg-link/10 rounded-full flex items-center justify-center text-2xl font-medium text-link">
-            {(user.first_name || user.email)[0].toUpperCase()}
+            {accountName(user)[0].toUpperCase()}
           </div>
           <div>
-            <h1 className="font-medium text-foreground text-lg">{user.first_name || user.email}</h1>
-            <p className="text-muted-foreground text-sm">{user.email}</p>
+            <h1 className="font-medium text-foreground text-lg">{accountName(user)}</h1>
+            {user.email && <p className="text-muted-foreground text-sm">{user.email}</p>}
             {declared.length > 0 && (
               <p className="text-muted-foreground text-sm">
                 Ви вказали: {declared.join(', ')} · <Link href="/me/profile" className="text-link underline">Змінити</Link>

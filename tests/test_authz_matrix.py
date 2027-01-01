@@ -118,6 +118,7 @@ PUBLIC = {
     'auth-external-start': 'start of a sign-in, gives nothing away',
     'auth-external-callback': 'refused without the signed flow cookie, state and a valid id_token',
     'auth-google-signup': 'only for the holder of the signed cookie set by the Google callback; CSRF, captcha, limit',
+    'auth-telegram-signup': 'only for the holder of the signed cookie set by the Telegram callback; CSRF, captcha, limit',
     # public catalog and calculation
     'vehicle-list': 'каталог',
     'vehicle-detail': 'каталог',
@@ -438,6 +439,9 @@ MATRIX: list[Case] = [
          payload={'password': TEST_PASSWORD}),
     Case('me-identity-disconnect', 'post', kwargs=lambda c: {'provider': 'google'}, owner_code=204,
          state=st_identities, payload={'password': TEST_PASSWORD}),
+
+    Case('me-delete-telegram', 'post', owner_code=400, other=400, state=st_account,
+         note='only for an account without a password, confirmed in Telegram (users/tests_telegram_signup.py)'),
 
     # ---- personal account (23-D6...D9) -------------------------------------------------
     Case('me-calculations', 'get', other=200, ids=_ids('calc')),

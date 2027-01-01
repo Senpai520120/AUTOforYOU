@@ -7,7 +7,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('users', '0038_customuser_deletion_grace_days'),
+        ('users', '0039_email_nullable'),
     ]
 
     operations = [

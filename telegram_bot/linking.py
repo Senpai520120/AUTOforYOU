@@ -12,6 +12,7 @@ from telegram_bot.ad_dialog import Screen, button
 from telegram_bot.models import TelegramLinkToken
 from telegram_bot.phone_verify import LINKABLE_ACCOUNT
 from telegram_bot.texts import get_text
+from users.display import public_display_name
 from users.emails import mask_email, send_telegram_linked_notice
 from users.models import CustomUser
 
@@ -30,7 +31,11 @@ def ask(telegram_id: int, raw_token: str) -> Screen:
     state = _state(user, TelegramLinkToken.objects.filter(token_hash=token_hash).first(), telegram_id)
     if state != OK:
         return _answer(state)
-    return Screen(get_text('link_ask', email=mask_email(user.email)), [[
+    # Without an address the number and the name still let a stranger's link be recognised. The fixed words come first:
+    # a name like «v***@gmail.com» must not pass for a masked address.
+    account = (mask_email(user.email) if user.email
+               else f'без email, №{user.pk}, ім\'я «{public_display_name(user)}»')
+    return Screen(get_text('link_ask', email=account), [[
         button(get_text('btn_link_yes'), LinkButton(action='yes', token=raw_token)),
         button(get_text('btn_no'), LinkButton(action='no')),
     ]], home=False)

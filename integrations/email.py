@@ -212,6 +212,8 @@ mail.
     res = EmailProvider().resolution()
     if not res.configured:
         return {'configured': False, 'queued': False, 'mode': res.mode, 'reason': res.reason}
+    if not to:  # an account without an address (9.94): nothing to deliver and nothing broken
+        return {'configured': True, 'queued': False, 'mode': res.mode}
     result = {'configured': True, 'queued': True, 'mode': res.mode}
     try:
         if sync:

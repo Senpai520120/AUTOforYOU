@@ -326,6 +326,7 @@ There are no task files. Each line gets a file per the template BRIEF §7 when i
 | ☐ | 9.77 | Owner 2026-12-24 | Import requests (`leads`): when there are several partners, brokers make offers and the client chooses, without a limit; for now the first broker takes the request. Waits for the owner's partners. |
 | ☑ | 9.93 | Owner 2026-12-26 | **[after launch]** A nice «add to favorites» heart animation (`HeartButton.tsx`): the colour spreads from the centre instead of just filling the icon, one light bounce on click, a smooth change of the number where a counter is shown. With `prefers-reduced-motion` — no motion. **2026-12-26:** done; there is no counter next to the heart on the site, so there is nowhere to animate the number. |
 | ☑ | 9.95 | Owner 2027-01-01 | Profile photo (avatar): upload with a round crop, shown next to the name, moderation by complaint. **2027-01-01:** done; the privacy policy line waits for the owner (`docs/LAUNCH_CHECKLIST.md`), `profile-photo.spec.ts` is not yet run. |
+| ◐ | 9.94 | Owner 2027-01-01 | 🔒 Registration through Telegram without an email, the email is added later in the cabinet (`docs/tasks/9.94-telegram-registration.md`). Behind `TELEGRAM_LOGIN_ENABLED` (off). Remaining: the owner's keys and a public domain, the live check, `/privacy` (lawyer). |
 
 ---
 
