@@ -327,6 +327,7 @@ There are no task files. Each line gets a file per the template BRIEF §7 when i
 | ☑ | 9.93 | Owner 2026-12-26 | **[after launch]** A nice «add to favorites» heart animation (`HeartButton.tsx`): the colour spreads from the centre instead of just filling the icon, one light bounce on click, a smooth change of the number where a counter is shown. With `prefers-reduced-motion` — no motion. **2026-12-26:** done; there is no counter next to the heart on the site, so there is nowhere to animate the number. |
 | ☑ | 9.96 | Owner 2027-01-01 | Admin sign-in confirmed by a one-time code sent to the account's email (`ADMIN_EMAIL_CODE_ENABLED`, off by default), server command for the case when mail is down |
 | ◐ | 9.94 | Owner 2027-01-01 | 🔒 Registration through Telegram without an email, the email is added later in the cabinet (`docs/tasks/9.94-telegram-registration.md`). Behind `TELEGRAM_LOGIN_ENABLED` (off). Remaining: the owner's keys and a public domain, the live check, `/privacy` (lawyer). |
+| ◐ | 9.97 | Owner 2027-01-01 | Images are built in CI and downloaded by the server (`deploy.sh --pull-images`), so a small server is not down while building (`DEPLOY_NOTES.md` section 10). Off until the repository variables are set. Remaining: turn it on and check a real deploy. |
 
 ---
 

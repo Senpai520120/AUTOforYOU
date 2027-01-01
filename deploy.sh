@@ -2,10 +2,12 @@
 # deploy.sh - deploys the stack on any Linux VPS with Docker Engine and Compose v2 (task 7.5).
 #
 # Order: checks -> git pull (--pull) -> DB backup -> build and start with tag IMAGE_TAG=<git short sha>
-#          -> smoke (/healthz and / via local nginx) -> result. If start or smoke fails,
+#          -> smoke (/healthz and / via local nginx) -> result.
+#          With --pull-images the images of this commit are downloaded from a registry (built by CI, job
+#          `images`) and checked BEFORE the backup; nothing is built on the server. If start or smoke fails,
 #          images of the previous deploy are brought up automatically (.deploy/previous_tag).
 #
-# Usage: ./deploy.sh [--pull] [--build] [--skip-backup] [--rollback] [--smoke-e2e] [--help]
+# Usage: ./deploy.sh [--pull] [--build | --pull-images] [--skip-backup] [--rollback] [--smoke-e2e] [--help]
 #
 # Environment variables (all optional):
 #   DEPLOY_ENV_FILE       settings file (default: .env in the script directory)
@@ -14,6 +16,10 @@
 #   EXPECTED_SHA          full sha of the commit that must be on the server after --pull (set by CI)
 #   DEPLOY_WAIT_TIMEOUT   seconds for `up --wait` (default 300)
 #   DEPLOY_SEQUENTIAL_BUILD  1 = build images one after another, for a weak machine that must keep serving
+#   IMAGE_REGISTRY        required with --pull-images: where CI publishes the images, e.g. ghcr.io/<owner>
+#   DEPLOY_PULL_RETRIES, DEPLOY_PULL_SLEEP  number and pause (s) of download attempts (3 and 20)
+#
+# Exit code 75: --pull-images could not download an image; nothing was touched, try again later.
 #   DEPLOY_SMOKE_RETRIES, DEPLOY_SMOKE_SLEEP  number and pause (s) of smoke attempts (15 and 2)
 set -euo pipefail
 
@@ -34,6 +40,9 @@ SMOKE_SLEEP="${DEPLOY_SMOKE_SLEEP:-2}"
 WAIT_SERVICES=(db redis backend frontend nginx celery_worker celery_beat)
 # Services with a `build:` section in docker-compose.yml; bot and celery use the backend image.
 BUILD_SERVICES=(backend frontend backup)
+PULL_RETRIES="${DEPLOY_PULL_RETRIES:-3}"
+PULL_SLEEP="${DEPLOY_PULL_SLEEP:-20}"
+EXIT_DOWNLOAD_FAILED=75
 
 log() { echo "[deploy] $*"; }
 warn() { echo "[deploy] WARNING: $*" >&2; }
@@ -45,6 +54,7 @@ Usage: ./deploy.sh [options]
 
   --pull         run git pull --ff-only before the deploy
   --build        rebuild images (usually needed on the server after --pull)
+  --pull-images  download the images of this commit from IMAGE_REGISTRY instead of building them
   --skip-backup  do not back up the DB before the deploy (only deliberately)
   --rollback     bring up images of the previous deploy (.deploy/previous_tag); DB data is not rolled back
   --smoke-e2e    run Playwright @smoke after the deploy (needs node/npx and `npm ci` in frontend/)
@@ -56,6 +66,7 @@ USAGE
 
 DO_PULL=0
 DO_BUILD=0
+DO_PULL_IMAGES=0
 SKIP_BACKUP=0
 DO_ROLLBACK=0
 DO_E2E=0
@@ -63,6 +74,7 @@ for arg in "$@"; do
     case "$arg" in
         --pull) DO_PULL=1 ;;
         --build) DO_BUILD=1 ;;
+        --pull-images) DO_PULL_IMAGES=1 ;;
         --skip-backup) SKIP_BACKUP=1 ;;
         --rollback) DO_ROLLBACK=1 ;;
         --smoke-e2e) DO_E2E=1 ;;
@@ -70,6 +82,8 @@ for arg in "$@"; do
         *) usage >&2; die "unknown argument: $arg" ;;
     esac
 done
+
+[ "$DO_BUILD" = 0 ] || [ "$DO_PULL_IMAGES" = 0 ] || die "--build and --pull-images exclude each other."
 
 # ─── Protection against parallel deploys ──────────────────────────────────────────
 # A parallel deploy/rollback would mix up tags and containers. The lock is released on exit.
@@ -231,6 +245,12 @@ preflight() {
         die "--smoke-e2e needs node/npx (and 'npm ci' in frontend/). Without them, curl smoke still runs."
     fi
 
+    if [ "$DO_PULL_IMAGES" = 1 ]; then
+        require_var IMAGE_REGISTRY
+        [[ "$IMAGE_REGISTRY" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ]] ||
+            die "IMAGE_REGISTRY='$IMAGE_REGISTRY' is not a lowercase registry path like ghcr.io/owner."
+    fi
+
     detect_platform
     check_docker
     # Empty required compose variables (REDIS_PASSWORD, NEXT_PUBLIC_*) fail here, before backup/build.
@@ -276,9 +296,52 @@ do_backup() {
     fi
 }
 
-up_stack() { # $1 = tag; $2 = --build or empty
+image_label() { # $1 = image, $2 = label; empty if the image has no such label
+    docker image inspect -f "{{ index .Config.Labels \"$2\" }}" "$1"
+}
+
+download_image() { # $1 = reference
+    local i
+    for ((i = 1; i <= PULL_RETRIES; i++)); do
+        docker pull "$1" && return 0
+        [ "$i" = "$PULL_RETRIES" ] || sleep "$PULL_SLEEP"
+    done
+    return 1
+}
+
+# Downloads and checks all images of a commit, and only then gives them the local names Compose starts:
+# a failure leaves the running site and its images as they were.
+pull_images() { # $1 = full sha, $2 = local tag
+    local sha="$1" tag="$2" name ref value var
+    for name in "${BUILD_SERVICES[@]}"; do
+        ref="$IMAGE_REGISTRY/autoforyou-$name:$sha"
+        log "Downloading $ref"
+        if ! download_image "$ref"; then
+            echo "ERROR: could not download $ref (network, no access, or CI has not published it). The running site is not touched." >&2
+            exit "$EXIT_DOWNLOAD_FAILED"
+        fi
+        value="$(image_label "$ref" org.opencontainers.image.revision)"
+        [ "$value" = "$sha" ] || die "$ref was built from commit '$value', not from $sha."
+        value="$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$ref")"
+        [ "$value" = "$PLATFORM" ] || die "$ref is for $value, but this server is $PLATFORM."
+    done
+    # Next.js bakes these into the browser code at build time: .env cannot change them afterwards.
+    ref="$IMAGE_REGISTRY/autoforyou-frontend:$sha"
+    for var in NEXT_PUBLIC_API_URL NEXT_PUBLIC_SITE_URL NEXT_PUBLIC_IMAGE_HOSTS; do
+        value="$(image_label "$ref" "autoforyou.${var,,}")"
+        [ "$value" = "${!var:-}" ] ||
+            die "the frontend image was built with $var='$value', but $ENV_FILE has '${!var:-}'. Make the repository variable and $ENV_FILE equal."
+    done
+    for name in "${BUILD_SERVICES[@]}"; do
+        docker tag "$IMAGE_REGISTRY/autoforyou-$name:$sha" "autoforyou-$name:$tag" || die "could not tag autoforyou-$name:$tag."
+    done
+}
+
+up_stack() { # $1 = tag; $2 = --build, --no-build (the images must be there already) or empty
     local tag="$1" build="${2:-}" service
-    local -a args=(up -d --wait --wait-timeout "$WAIT_TIMEOUT")
+    local -a no_build=()
+    if [ "$build" = --no-build ]; then no_build=(--no-build); build=""; fi
+    local -a args=(up -d --wait --wait-timeout "$WAIT_TIMEOUT" "${no_build[@]}")
     # Build first, then start: the backend image is built only by the backend service, while celery/bot take
     # it by tag. With `up --build`, Compose may ask the registry for this tag before the build ends
     # build finished ("pull access denied for autoforyou-backend", CI 2026-11-03).
@@ -297,11 +360,11 @@ up_stack() { # $1 = tag; $2 = --build or empty
     IMAGE_TAG="$tag" dc stop celery_worker celery_beat || return 1
     IMAGE_TAG="$tag" dc "${args[@]}" "${WAIT_SERVICES[@]}" || return 1
     # The other services (bot, backup, mailpit in e2e): without --wait.
-    IMAGE_TAG="$tag" dc up -d || return 1
+    IMAGE_TAG="$tag" dc up -d "${no_build[@]}" || return 1
     # The templates are rendered when the container starts, and Compose does not see that they changed: a reload
     # would keep the old limits and headers. The new container also resolves the new backend/frontend addresses.
     log "Recreating nginx: new templates and upstream addresses"
-    IMAGE_TAG="$tag" dc up -d --no-deps --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" nginx || return 1
+    IMAGE_TAG="$tag" dc up -d "${no_build[@]}" --no-deps --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" nginx || return 1
 }
 
 # Each deploy leaves images with its tag (~1.5 GB each): keep only the current and previous tag
@@ -310,11 +373,12 @@ prune_old_tags() {
     local prev ref tag
     prev="$(read_state previous_tag)"
     log "Removing old image tags (keeping $TAG${prev:+ and $prev})"
+    # Local names carry the short sha, names downloaded from a registry the full one: compare by prefix.
     docker image ls --format '{{.Repository}}:{{.Tag}}' |
-        grep -E '^autoforyou-[a-z_]+:[0-9a-f]{7,40}$' |
+        { grep -E '^(autoforyou-[a-z_]+:[0-9a-f]{7,40}|.+/autoforyou-(backend|frontend|backup):[0-9a-f]{40})$' || true; } |
         while read -r ref; do
             tag="${ref##*:}"
-            if [ "$tag" = "$TAG" ] || [ "$tag" = "$prev" ]; then continue; fi
+            if [[ "$tag" == "$TAG"* ]] || { [ -n "$prev" ] && [[ "$tag" == "$prev"* ]]; }; then continue; fi
             docker image rm "$ref" > /dev/null 2>&1 || warn "could not remove $ref (in use by a container?)"
         done
     docker image prune -f > /dev/null || warn "docker image prune failed"
@@ -369,7 +433,7 @@ smoke_e2e() {
 }
 
 images_exist() { # $1 = tag
-    docker image inspect "autoforyou-backend:$1" "autoforyou-frontend:$1" > /dev/null 2>&1
+    docker image inspect "autoforyou-backend:$1" "autoforyou-frontend:$1" "autoforyou-backup:$1" > /dev/null 2>&1
 }
 
 # Brings up images with tag $1. DB migrations are not rolled back automatically.
@@ -377,7 +441,7 @@ roll_to() {
     local tag="$1"
     images_exist "$tag" || die "images with tag '$tag' not found locally (docker image ls); no rollback."
     log "Bringing up images with tag $tag"
-    up_stack "$tag" "" || die "could not bring up images $tag."
+    up_stack "$tag" --no-build || die "could not bring up images $tag."
 }
 
 rollback_notice() {
@@ -421,6 +485,11 @@ TAG="$(git rev-parse --short HEAD 2> /dev/null || true)"
 [ -n "$TAG" ] || die "could not determine the git commit for IMAGE_TAG (run from a repository clone)."
 CURRENT="$(read_state current_tag)"
 
+if [ "$DO_PULL_IMAGES" = 1 ]; then
+    FULL_SHA="$(git rev-parse HEAD)"
+    pull_images "$FULL_SHA" "$TAG"
+fi
+
 # Cloudflare: update the IP ranges before the start; nginx rereads the file on restart.
 CF_CHANGED=0
 if is_true "${CLOUDFLARE_PROXY:-false}"; then
@@ -435,6 +504,7 @@ do_backup
 log "Deploying tag $TAG (currently running: ${CURRENT:-none})"
 BUILD_ARG=""
 [ "$DO_BUILD" = 1 ] && BUILD_ARG="--build"
+[ "$DO_PULL_IMAGES" = 1 ] && BUILD_ARG="--no-build"
 
 fail_deploy() {
     echo "ERROR: $1" >&2
@@ -444,7 +514,7 @@ fail_deploy() {
         warn "no previous images (first deploy) - nowhere to roll back. Logs: docker compose logs --tail 100"
     else
         warn "automatic rollback to $PREV"
-        if images_exist "$PREV" && up_stack "$PREV" ""; then
+        if images_exist "$PREV" && up_stack "$PREV" --no-build; then
             log "Rollback to $PREV done."
         else
             warn "rollback to $PREV failed. See: docker compose ps; docker compose logs --tail 100"

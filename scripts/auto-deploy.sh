@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # auto-deploy.sh - pull-based deploy for a server behind NAT, started by a systemd timer
 # (scripts/systemd/, DEPLOY_NOTES.md section 10). One run: if origin/main has a new commit and its CI/CD
-# run on GitHub succeeded, fast-forward to it and run `EXPECTED_SHA=<sha> ./deploy.sh --build`.
+# run on GitHub succeeded, fast-forward to it and run `EXPECTED_SHA=<sha> ./deploy.sh --build`, or
+# `--pull-images` if AUTODEPLOY_IMAGE_REGISTRY is set.
 #
 # Usage: ./scripts/auto-deploy.sh [--pause | --resume | --status | --help]
 #
 # Environment variables (all optional):
 #   AUTODEPLOY_MAX_ATTEMPTS  failed deploys of one commit before it is skipped (default 2)
+#   AUTODEPLOY_IMAGE_REGISTRY  download the images CI built (e.g. ghcr.io/<owner>) instead of building them here
 #   GITHUB_TOKEN             token for the GitHub API, needed only if the repository is private
 set -euo pipefail
 
@@ -19,6 +21,9 @@ export IMAGE_TAG_LIB_NO_AUTO=1
 STATE_FILE="$STATE_DIR/autodeploy_state"
 PAUSE_FILE="$STATE_DIR/autodeploy.paused"
 MAX_ATTEMPTS="${AUTODEPLOY_MAX_ATTEMPTS:-2}"
+REGISTRY="${AUTODEPLOY_IMAGE_REGISTRY:-}"
+# deploy.sh: an image could not be downloaded and nothing was touched.
+EXIT_DOWNLOAD_FAILED=75
 # No terminal under systemd: git must fail instead of asking for a password.
 export GIT_TERMINAL_PROMPT=0
 # Kept out of the environment of git, deploy.sh and docker.
@@ -64,7 +69,7 @@ read_state() {
     [ -e "$STATE_FILE" ] || return 0
     local content
     content="$(cat "$STATE_FILE")"
-    [[ "$content" =~ ^([0-9a-f]{40})\ (0|[1-9][0-9]{0,2})\ (done|failed|gave-up|ci-failed)$ ]] ||
+    [[ "$content" =~ ^([0-9a-f]{40})\ (0|[1-9][0-9]{0,2})\ (done|failed|gave-up|ci-failed|waiting)$ ]] ||
         die "$STATE_FILE is corrupted. Check what is running (./scripts/auto-deploy.sh --status), then delete the file."
     STATE_SHA="${BASH_REMATCH[1]}"
     STATE_ATTEMPTS="${BASH_REMATCH[2]}"
@@ -209,8 +214,20 @@ check_and_deploy() {
     git merge --ff-only --quiet "$target" || die "could not fast-forward to $target."
     # Counted before the run: a deploy killed halfway (power, OOM, timeout) must not repeat forever.
     write_state "$target" "$((STATE_ATTEMPTS + 1))" failed
-    if EXPECTED_SHA="$target" ./deploy.sh --build 8>&-; then
+    local rc=0
+    if [ -n "$REGISTRY" ]; then
+        EXPECTED_SHA="$target" IMAGE_REGISTRY="$REGISTRY" ./deploy.sh --pull-images 8>&- || rc=$?
+    else
+        EXPECTED_SHA="$target" ./deploy.sh --build 8>&- || rc=$?
+    fi
+    if [ "$rc" = 0 ]; then
         write_state "$target" "$STATE_ATTEMPTS" "done"
+        return 0
+    fi
+    if [ -n "$REGISTRY" ] && [ "$rc" = "$EXIT_DOWNLOAD_FAILED" ]; then
+        # Not a failure of the commit: the attempt is given back, so the download is retried for as long as needed.
+        write_state "$target" "$STATE_ATTEMPTS" waiting
+        warn "images of $target could not be downloaded: will retry at the next run."
         return 0
     fi
     warn "deploy of $target failed (attempt $((STATE_ATTEMPTS + 1)) of $MAX_ATTEMPTS)."

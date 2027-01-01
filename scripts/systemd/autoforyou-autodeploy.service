@@ -15,6 +15,9 @@ ExecStart=/usr/bin/env bash @DIR@/scripts/auto-deploy.sh
 Environment=DEPLOY_WAIT_TIMEOUT=900
 # Images are built one by one so that the running site stays reachable.
 Environment=DEPLOY_SEQUENTIAL_BUILD=1
+# To download the images CI built instead of building here (DEPLOY_NOTES.md section 10), set the variable
+# below in a drop-in (`sudo systemctl edit`), which survives a reinstall of this file.
+#Environment=AUTODEPLOY_IMAGE_REGISTRY=ghcr.io/OWNER
 # A build may take long; without a limit of its own a hung run would block all later ones.
 TimeoutStartSec=3h
 # These lower the priority of the script, git and the compose client only: image builds run in the
