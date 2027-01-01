@@ -52,7 +52,8 @@ python manage.py collectstatic --noinput
 
 # Workers: 2 is sized for a 4 GB server; more - only after measuring with `docker stats` (task 7.3).
 # --max-requests(+jitter) restarts workers and limits memory leaks; --worker-tmp-dir /dev/shm
-# removes heartbeat locks on the container disk. Do not change the access-log format (task 7.2); the logger class
+# removes heartbeat locks on the container disk. The control socket is not used and the app user has no home
+# directory for it. Do not change the access-log format (task 7.2); the logger class
 # masks the unsubscribe token in the path.
 echo "[entrypoint] Starting Gunicorn (workers=${GUNICORN_WORKERS:-2}, threads=${GUNICORN_THREADS:-4}, port=${PORT:-8000})..."
 exec gunicorn core.wsgi:application \
@@ -64,6 +65,7 @@ exec gunicorn core.wsgi:application \
   --max-requests "${GUNICORN_MAX_REQUESTS:-1000}" \
   --max-requests-jitter 100 \
   --worker-tmp-dir /dev/shm \
+  --no-control-socket \
   --logger-class core.gunicorn_log.ScrubbedAccessLogger \
   --access-logfile - \
   --access-logformat '%(t)s "%(m)s %(U)s %(H)s" %(s)s %(b)s %(L)s' \

@@ -12,6 +12,7 @@ Mode `wave=1` (WAVE-1) is the only one in 7.7a; the WAVE-2 mode is task 7.7b.
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from email.utils import parseaddr
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -114,6 +115,8 @@ def _value(name: str, source: str) -> str:
 
 
 def _is_filled(name: str, value: str) -> bool:
+    if name == 'DEFAULT_FROM_EMAIL':
+        value = parseaddr(value)[1]  # "Name <address>" is the usual form, not a placeholder
     if is_placeholder(value) or '<' in value or '>' in value:
         return False
     if name == 'SECRET_KEY':

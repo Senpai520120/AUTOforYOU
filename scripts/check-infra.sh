@@ -84,6 +84,12 @@ check_nginx() {
     for mode in off external selfsigned letsencrypt; do
         nginx_run TLS_MODE="$mode" TRUSTED_PROXY_IPS=10.0.0.0/8 'nginx -t' || { echo "nginx -t: TLS_MODE=$mode" >&2; bad=1; }
     done
+    # Another spelling of the admin address must not open it (502 inside = passed to the backend, shown as 503).
+    nginx_run TLS_MODE=external TRUSTED_PROXY_IPS=10.0.0.0/8 'nginx && sleep 1 &&
+        code() { curl -s --path-as-is -o /dev/null -w "%{http_code}" -H "Host: ci.example.test" "http://127.0.0.1$1"; } &&
+        [ "$(code /admin/login/)" = 503 ] && for p in /admin%2Flogin/ //admin/login/ /%61dmin/login/ /x/../admin/login/; do
+            [ "$(code "$p")" = 404 ] || { echo "$p: $(code "$p")"; exit 1; }; done' \
+        || { echo "the admin opens at another spelling of its address" >&2; bad=1; }
     # CAPTCHA_PROVIDER=turnstile: the Turnstile domain gets into the CSP by itself (else the captcha fails).
     nginx_run TLS_MODE=off CAPTCHA_PROVIDER=turnstile 'grep -rq challenges.cloudflare.com /etc/nginx/' \
         || { echo "Turnstile is not in CSP" >&2; bad=1; }
