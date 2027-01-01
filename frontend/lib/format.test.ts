@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   budgetFrom, daysAgo, formatDate, formatDateLong, formatDateTime, formatDuration, formatIsoDay, formatMoney,
-  formatNumber, formatUah, formatUsd, kyivInputValue, timeAgo,
-} from './format';
+  formatNumber, formatUah, formatUsd, kyivInputValue, timeAgo, accountName } from './format';
 import { plain } from './testing/text';
 
 describe('money', () => {
@@ -78,3 +77,13 @@ describe('time that has passed', () => {
 it.each([
   [45, '45 хв'], [59, '59 хв'], [60, '1 год 0 хв'], [185, '3 год 5 хв'], [47 * 60 + 59, '47 год 59 хв'], [48 * 60, '2 дн'], [100 * 60, '4 дн'],
 ])('a duration of %s minutes', (minutes, shown) => expect(formatDuration(minutes)).toBe(shown));
+
+describe('accountName', () => {
+  it('takes the name, then the email, then the account number', () => {
+    expect([
+      accountName({ id: 7, first_name: 'Ірина', email: 'i@example.com' }),
+      accountName({ id: 7, first_name: '', email: 'i@example.com' }),
+      accountName({ id: 7, first_name: '', email: null }),
+    ]).toEqual(['Ірина', 'i@example.com', 'Користувач №7']);
+  });
+});

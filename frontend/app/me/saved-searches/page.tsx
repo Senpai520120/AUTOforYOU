@@ -207,7 +207,11 @@ export default function SavedSearchesPage() {
                 Надсилати також на пошту
               </label>
               {item.email && !user.is_email_verified && (
-                <p className="mt-1 text-xs text-muted-foreground">Листи надходитимуть після підтвердження пошти.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {user.email ? 'Листи надходитимуть після підтвердження пошти.' : (
+                    <>Листи надходитимуть, коли ви <Link href="/me/security" className="text-link underline">додасте email</Link>.</>
+                  )}
+                </p>
               )}
               <div className="mt-2">
                 <Link
