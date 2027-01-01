@@ -46,6 +46,8 @@ echo "deploy $* sha=${EXPECTED_SHA:-}" >> "$STUB_DIR/deploy.log"
 if { true >&8; } 2> /dev/null; then echo "lock fd inherited" >> "$STUB_DIR/deploy.log"; fi
 if [ -n "${GITHUB_TOKEN:-}" ]; then echo "token inherited" >> "$STUB_DIR/deploy.log"; fi
 echo "head=$(git rev-parse HEAD)" >> "$STUB_DIR/head.log"
+echo "registry=${IMAGE_REGISTRY:-}" >> "$STUB_DIR/registry.log"
+[ -n "${STUB_DEPLOY_RC:-}" ] && exit "$STUB_DEPLOY_RC"
 [ "${STUB_KILL_PARENT:-0}" = 1 ] && { kill -9 "$PPID"; exit 1; }
 [ "${STUB_DEPLOY_FAIL:-0}" = 1 ] && exit 1
 mkdir -p .deploy
@@ -72,6 +74,7 @@ new_project() {
     : > "$W/curl.log"
     : > "$W/curl.stdin"
     : > "$W/head.log"
+    : > "$W/registry.log"
     echo '{"workflow_runs": []}' > "$W/api.json"
 }
 # A new commit in origin/main; its full sha goes to $NEW.
@@ -268,6 +271,40 @@ new_project; new_commit; green
 STUB_ENV="STUB_DEPLOY_FAIL=1 AUTODEPLOY_MAX_ATTEMPTS=1"
 tick; tick
 check "AUTODEPLOY_MAX_ATTEMPTS=1: one deploy" 1 "$(deploys)"
+STUB_ENV=""
+
+# ── Images from the registry ─────────────────────────────────────────────────
+new_project; new_commit; green
+STUB_ENV="AUTODEPLOY_IMAGE_REGISTRY=ghcr.io/owner"
+tick
+check "registry set: --pull-images, no --build" "deploy --pull-images sha=$NEW" "$(cat "$W/deploy.log")"
+check "registry set: passed to deploy.sh" "registry=ghcr.io/owner" "$(cat "$W/registry.log")"
+check "registry set: recorded done" "$NEW 0 done" "$(state)"
+
+new_project; new_commit; green
+STUB_ENV="AUTODEPLOY_IMAGE_REGISTRY=ghcr.io/owner STUB_DEPLOY_RC=75"
+for _ in 1 2 3 4; do tick; done
+check "download failed: code 0" 0 "$RC"
+contains "download failed: logged" "$OUT" "will retry"
+check "download failed: retried at every run, beyond the limit of attempts" 4 "$(deploys)"
+check "download failed: no attempt used up" "$NEW 0 waiting" "$(state)"
+check "download failed: never a build" 0 "$(grep -c -- --build "$W/deploy.log" || true)"
+STUB_ENV="AUTODEPLOY_IMAGE_REGISTRY=ghcr.io/owner"
+tick
+check "images appeared: deployed" "$NEW 0 done" "$(state)"
+
+new_project; new_commit; green
+STUB_ENV="AUTODEPLOY_IMAGE_REGISTRY=ghcr.io/owner STUB_DEPLOY_RC=1"
+tick; tick; tick
+check "registry set, deploy failed: counted and given up" "$NEW 2 gave-up" "$(state)"
+check "registry set, deploy failed: two deploys" 2 "$(deploys)"
+
+# Without the registry the exit code has no special meaning.
+new_project; new_commit; green
+STUB_ENV="STUB_DEPLOY_RC=75"
+tick
+check "no registry, code 75: an ordinary failure" "1:$NEW 1 failed" "$RC:$(state)"
+check "no registry: --build" "deploy --build sha=$NEW" "$(cat "$W/deploy.log")"
 STUB_ENV=""
 
 # ── Locks ────────────────────────────────────────────────────────────────────
