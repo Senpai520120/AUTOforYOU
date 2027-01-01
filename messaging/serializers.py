@@ -5,9 +5,10 @@ from rest_framework import serializers
 
 from core.uploads import allowed_formats, max_bytes_from_setting
 from site_settings.models import SiteSettings
+from users.display import public_avatar_url
 
 from .direct import SUBJECT, identity, messages_left, public_page
-from .models import ContactBlock, Conversation, DirectAudience, Message
+from .models import ContactBlock, Conversation, DirectAudience, Message, RecipientRole
 from .safety import WARNING_KINDS, message_warnings, parse_phrases
 from .services import PHOTO_PREVIEW, hidden_reads_since, private_counterpart_id
 
@@ -19,6 +20,7 @@ class ParticipantSerializer(serializers.Serializer):
     is_me = serializers.BooleanField(required=False)
     display_name = serializers.CharField()
     role = serializers.CharField(required=False, help_text='master, seller, dealer or user; direct dialogs only')
+    avatar_url = serializers.CharField(required=False, allow_null=True)
 
 
 def _counterpart(conversation, viewer_id):
@@ -28,11 +30,13 @@ def _counterpart(conversation, viewer_id):
     return first_writer or next(iter(others), None)
 
 
-def _participant(conversation, person, user_id):
+def _participant(conversation, person, user_id, request):
     name, role = identity(conversation, person)
+    # Who takes part as a master is named only by the profile, never by the account, so no account photo.
+    photo = None if role == RecipientRole.MASTER else public_avatar_url(person, request)
     if conversation.direct_key:
-        return {'is_me': person.pk == user_id, 'display_name': name, 'role': role}
-    return {'id': person.pk, 'display_name': name}
+        return {'is_me': person.pk == user_id, 'display_name': name, 'role': role, 'avatar_url': photo}
+    return {'id': person.pk, 'display_name': name, 'avatar_url': photo}
 
 
 class MessagePhotoSerializer(serializers.Serializer):
@@ -137,7 +141,7 @@ class ConversationListSerializer(ConversationSubjectMixin, serializers.ModelSeri
         # From prefetched participants, without a query for each dialog (06-Q6).
         user = self._user()
         other = _counterpart(obj, user.pk)
-        return _participant(obj, other, user.pk) if other else None
+        return _participant(obj, other, user.pk, self.context['request']) if other else None
 
     @extend_schema_field(serializers.CharField())
     def get_last_message_text(self, obj):
@@ -177,7 +181,7 @@ class ConversationDetailSerializer(ConversationSubjectMixin, serializers.ModelSe
     @extend_schema_field(ParticipantSerializer(many=True))
     def get_participants(self, obj):
         user_id = self.context['request'].user.pk
-        return [_participant(obj, person, user_id) for person in obj.participants.all()]
+        return [_participant(obj, person, user_id, self.context['request']) for person in obj.participants.all()]
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_messages_left(self, obj):

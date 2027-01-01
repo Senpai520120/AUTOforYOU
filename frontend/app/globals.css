@@ -10,6 +10,18 @@
 /* Tokens in the shadcn format (OKLCH). The contrast of pairs — docs/design/DESIGN_SYSTEM.md. */
 :root {
   color-scheme: light;
+  /* Circles without a profile photo: white letter, 4.5:1 on each (lib/avatar.test.ts); one set for both themes. */
+  --avatar-1: #1d4ed8;
+  --avatar-2: #6d28d9;
+  --avatar-3: #be185d;
+  --avatar-4: #b91c1c;
+  --avatar-5: #9a3412;
+  --avatar-6: #3f6212;
+  --avatar-7: #047857;
+  --avatar-8: #0f766e;
+  --avatar-9: #0369a1;
+  --avatar-10: #4338ca;
+  --avatar-foreground: #ffffff;
   --radius: 0.625rem;
   --background: oklch(0.97 0.003 264.5);
   --foreground: oklch(0.19 0.009 255.6);
@@ -76,6 +88,7 @@
 }
 
 @theme inline {
+  --color-avatar-foreground: var(--avatar-foreground);
   --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

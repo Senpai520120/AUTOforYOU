@@ -47,3 +47,14 @@ class ErrorLogTests(SimpleTestCase):
         for directive in ('error_log /var/log/nginx/error.log error;', 'limit_req_log_level info;',
                           'limit_conn_log_level info;', 'log_not_found off;'):
             self.assertRegex(conf, rf'(?m)^{re.escape(directive)}\r?$')
+
+
+class ProfilePhotoCacheTests(SimpleTestCase):
+    def test_profile_photos_are_cached_privately_for_an_hour_with_the_media_headers(self):
+        conf = _read('templates', 'media-location.conf.template')
+        block = re.search(r'^location /media/avatars/ \{(.*?)^\}', conf, re.M | re.S)[1]
+        for directive in ('alias /media/avatars/;', 'add_header Content-Disposition $media_disposition always;',
+                          'add_header Cache-Control "private, max-age=3600" always;',
+                          'include /etc/nginx/generated/security-headers-media.conf;'):
+            self.assertIn(directive, block)
+        self.assertNotIn('expires', block)

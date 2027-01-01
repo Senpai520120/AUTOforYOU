@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 import Link from 'next/link';
 import ReportButton from '@/components/reports/ReportButton';
+import Avatar from '@/components/ui/Avatar';
 import type { ConversationDetail, MessageParticipant } from '@/lib/types';
 import { ROLE_LABELS } from './conversation-text';
 
@@ -24,6 +25,7 @@ export default function ThreadHeader({ conversation: active, other, otherName, b
       >
         ← Назад
       </button>
+      {other && <Avatar key={`avatar-${active.id}`} name={otherName} url={other.avatar_url} size={40} />}
       {active.kind === 'direct' ? (
         <div className="min-w-0">
           <span className="block font-medium text-foreground text-sm break-words">{otherName}</span>

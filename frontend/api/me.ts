@@ -1,4 +1,4 @@
-import { apiFetch, apiGet, apiPost, apiPatch, apiDelete } from './client';
+import { apiFetch, apiGet, apiPost, apiPatch, apiDelete, apiUpload } from './client';
 import { TrustedShop, Shipment, PaginatedResponse, User } from '@/lib/types';
 
 export type ProfileUpdate = Pick<User, 'first_name' | 'last_name' | 'phone' | 'account_types' | 'import_regions'>;
@@ -16,6 +16,15 @@ export const meApi = {
     apiGet<PaginatedResponse<Shipment>>(`/api/v1/auth/me/shipments/${page > 1 ? `?page=${page}` : ''}`),
   profile: {
     update: (data: ProfileUpdate) => apiPatch<User>('/api/v1/auth/profile/', data),
+  },
+  /** The profile photo, already cut to a square (lib/avatar.ts). Both answer with the fresh profile. */
+  avatar: {
+    upload: (picture: Blob) => {
+      const form = new FormData();
+      form.append('image', picture, 'avatar.jpg');
+      return apiUpload<User>('/api/v1/auth/profile/avatar/', form);
+    },
+    remove: () => apiDelete<User>('/api/v1/auth/profile/avatar/'),
   },
   /** Export of «Мої дані»: JSON is saved as a file via blob (no tokens in the URL). */
   exportData: async () => {

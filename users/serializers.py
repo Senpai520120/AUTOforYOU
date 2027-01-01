@@ -14,6 +14,7 @@ from metrics.services import record_metric
 
 from . import social
 from .consents import record_consents
+from .display import media_url
 from .models import (
     AccountType,
     ConsentDocument,
@@ -161,6 +162,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
     has_master_profile = serializers.SerializerMethodField()
     # An account made through Google has none, and deletion asks for one.
     has_password = serializers.BooleanField(source='has_usable_password', read_only=True)
+    # One's own photo, so no visibility rule: the small copy for the header and the full one for the profile.
+    avatar_url = serializers.SerializerMethodField()
+    avatar_full_url = serializers.SerializerMethodField()
     # Actions that ask for the password are confirmed in Telegram instead (9.94).
     telegram_confirmation = serializers.SerializerMethodField()
 
@@ -171,6 +175,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'is_verified_dealer', 'is_staff', 'is_admin_role', 'is_email_verified',
             'created_at', 'telegram_id', 'deletion_scheduled_for', 'phone_verified', 'verified_phone',
             'account_types', 'import_regions', 'has_master_profile', 'has_password', 'telegram_confirmation',
+            'avatar_url', 'avatar_full_url',
         )
         # role is read-only: changing the role is not self-service.
         # Without this PATCH /auth/profile/ {"role": "admin"} passed and opened
@@ -198,6 +203,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
             setattr(instance, name, value)
         instance.save(update_fields=list(validated_data))
         return instance
+
+    def get_avatar_url(self, obj) -> str | None:
+        return media_url(obj.avatar_thumbnail, self.context.get('request'))
+
+    def get_avatar_full_url(self, obj) -> str | None:
+        return media_url(obj.avatar, self.context.get('request'))
 
     def get_telegram_confirmation(self, obj) -> bool:
         return social.confirms_in_telegram(obj)

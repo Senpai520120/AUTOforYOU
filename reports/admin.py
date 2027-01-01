@@ -21,7 +21,15 @@ from local_listings.moderation_notify import notify_listing_hidden
 from local_listings.services import BLOCKABLE_STATUSES, block_listing
 from services import feed
 from services.models import OpenRequest
-from users.admin import BLOCK_PROMPT, BlockForm, already_blocked_text, ask_form, ask_reason
+from users.admin import (
+    BLOCK_PROMPT,
+    BlockForm,
+    already_blocked_text,
+    ask_form,
+    ask_reason,
+    avatar_preview,
+    remove_photos_of,
+)
 from users.services import BLOCK_REASON_REQUIRED, block_or_prolong
 
 from .models import Report, against_q, involving_q
@@ -194,6 +202,29 @@ def warn_reported_user(modeladmin, request, queryset):
     )
 
 
+@admin.action(permissions=['change'], description='Прибрати фото профілю користувача (з причиною)')
+@not_about_oneself
+def remove_reported_photo(modeladmin, request, queryset):
+    if not request.user.has_perm('local_listings.moderate_locallisting'):
+        modeladmin.message_user(request, 'Немає права прибирати фото.', messages.ERROR)
+        return None
+    reason, response = ask_reason(
+        modeladmin, request, queryset, title='Прибирання фото профілю за скаргою',
+        prompt='Вкажіть причину. Її побачить користувач, тож не називайте, хто скаржився',
+        required_error='Вкажіть причину.',
+    )
+    if response is not None:
+        return response
+    targets = {
+        report.reported_user
+        for report in queryset.filter(reported_user__isnull=False).select_related('reported_user')
+    }
+    remove_photos_of(
+        modeladmin, request,
+        [target for target in targets if not (target.is_staff or target.is_superuser)], reason)
+    return None
+
+
 @admin.action(permissions=['change'], description='Приховати відгук про майстра + закрити скаргу')
 @not_about_oneself
 def hide_pro_review(modeladmin, request, queryset):
@@ -281,22 +312,26 @@ class ReportAdmin(admin.ModelAdmin):
     list_filter = [AwaitingDecisionFilter, 'status', 'reason']
     search_fields = ['reporter__email', 'listing__make', 'reported_user__email']
     raw_id_fields = ['reporter', 'listing', 'reported_user', 'pro_review', 'open_request', 'conversation']
-    readonly_fields = ['created_at']
+    readonly_fields = ['created_at', 'reported_photo']
     ordering = ['-created_at']
     actions = [
-        hide_listing, warn_reported_user, ban_reported_user, hide_pro_review, hide_reported_open_request,
-        dismiss_report,
+        hide_listing, warn_reported_user, ban_reported_user, remove_reported_photo, hide_pro_review,
+        hide_reported_open_request, dismiss_report,
     ]
 
     fieldsets = (
         ('Скарга', {
             'fields': (
-                'reporter', 'listing', 'reported_user', 'pro_review', 'open_request', 'conversation', 'reason',
-                'comment', 'status', 'decision',
+                'reporter', 'listing', 'reported_user', 'reported_photo', 'pro_review', 'open_request',
+                'conversation', 'reason', 'comment', 'status', 'decision',
             ),
         }),
         ('Дата', {'fields': ('created_at',), 'classes': ('collapse',)}),
     )
+
+    @admin.display(description='Фото профілю')
+    def reported_photo(self, obj):
+        return avatar_preview(obj.reported_user)
 
     @admin.display(description='Автоприховування')
     def autohide_state(self, obj):
@@ -310,7 +345,7 @@ class ReportAdmin(admin.ModelAdmin):
             return self.readonly_fields
         return [
             'reporter', 'listing', 'reported_user', 'pro_review', 'open_request', 'conversation', 'reason',
-            'comment', 'status', 'decision', 'created_at',
+            'comment', 'status', 'decision', 'created_at', 'reported_photo',
         ]
 
     def save_model(self, request, obj, form, change):

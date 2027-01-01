@@ -46,7 +46,8 @@ class ReportCreateSerializer(serializers.ModelSerializer):
         fields = ['id', 'listing', 'reason', 'comment']
 
     def validate_reason(self, value):
-        if value == Report.Reason.INSULT:  # about a person's messages, not about an ad
+        # About a person (their messages or profile photo), not about an ad.
+        if value in (Report.Reason.INSULT, Report.Reason.PROFILE_PHOTO):
             raise serializers.ValidationError('Оберіть причину зі списку.')
         return value
 
@@ -91,7 +92,9 @@ class ReportCreateSerializer(serializers.ModelSerializer):
 
 
 
-USER_REPORT_REASONS = (Report.Reason.FRAUD, Report.Reason.SPAM, Report.Reason.INSULT, Report.Reason.OTHER)
+USER_REPORT_REASONS = (
+    Report.Reason.FRAUD, Report.Reason.SPAM, Report.Reason.INSULT, Report.Reason.PROFILE_PHOTO, Report.Reason.OTHER,
+)
 USER_NOT_FOUND = 'Користувача не знайдено.'
 CONVERSATION_NOT_FOUND = 'Діалог не знайдено.'
 COMMENT_SEPARATOR = '\n---\n'

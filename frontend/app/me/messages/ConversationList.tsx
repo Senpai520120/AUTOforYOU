@@ -1,6 +1,7 @@
 import LoadingState from '@/components/ui/LoadingState';
 import ErrorState from '@/components/ui/ErrorState';
 import EmptyState from '@/components/ui/EmptyState';
+import Avatar from '@/components/ui/Avatar';
 import { timeAgo } from '@/lib/format';
 import type { useConversations } from './useConversations';
 import { ROLE_LABELS } from './conversation-text';
@@ -33,8 +34,10 @@ export default function ConversationList({ list, activeId, onSelect }: Props) {
             <li key={conv.id}>
               <button
                 onClick={() => onSelect(conv.id)}
-                className={`w-full text-left px-4 py-3 hover:bg-link/10 transition-colors ${activeId === conv.id ? 'bg-link/10 border-l-2 border-primary' : ''}`}
+                className={`flex w-full gap-3 text-left px-4 py-3 hover:bg-link/10 transition-colors ${activeId === conv.id ? 'bg-link/10 border-l-2 border-primary' : ''}`}
               >
+                <Avatar name={conv.other_participant?.display_name || 'Менеджер'} url={conv.other_participant?.avatar_url} size={40} />
+                <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-medium text-foreground text-sm truncate">
                     {conv.other_participant?.display_name || 'Менеджер'}
@@ -53,6 +56,7 @@ export default function ConversationList({ list, activeId, onSelect }: Props) {
                 </div>
                 <div className="text-xs text-muted-foreground truncate mt-0.5">{conv.last_message_text}</div>
                 <div className="text-xs text-muted-foreground mt-0.5">{timeAgo(conv.last_message_at)}</div>
+                </div>
               </button>
             </li>
           ))}

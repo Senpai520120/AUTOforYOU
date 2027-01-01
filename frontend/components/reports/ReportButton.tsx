@@ -37,6 +37,7 @@ const USER_REASONS: Reason[] = [
   { value: 'fraud', label: 'Шахрайство' },
   { value: 'spam', label: 'Спам або реклама' },
   { value: 'insult', label: 'Образи' },
+  { value: 'profile_photo', label: 'Неприйнятне фото' },
   { value: 'other', label: 'Інше' },
 ];
 

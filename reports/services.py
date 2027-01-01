@@ -17,6 +17,7 @@ from local_listings.moderation_notify import (
 )
 from local_listings.services import send_back_to_moderation
 from payments.models import HELD_STATUSES, Payment
+from users.avatars import remove_avatar_by_moderator
 
 from .models import Report, against_q
 
@@ -98,6 +99,20 @@ def warn_user(target, actor, reason: str, request=None) -> int:
             log_action(actor, AuditAction.USER_WARN, target, reason=reason, request=request)
             notify_account_warning(target, reason)
     return closed
+
+
+def remove_reported_avatar(target, actor, reason: str, request=None) -> bool:
+    """Removes the photo of a person and answers the complaints about the photo; the rest stay open.
+
+    False — the photo was already gone: the complaints are answered with the neutral outcome, nobody is warned.
+    """
+    with transaction.atomic():
+        removed = remove_avatar_by_moderator(target, actor, reason, request=request)
+        decision = Report.Decision.WARNING if removed else ''
+        for report in _decidable_by(Report.objects.filter(
+                reported_user=target, reason=Report.Reason.PROFILE_PHOTO, status=Report.Status.NEW), actor):
+            close_report(report, actor, Report.Status.REVIEWED, request=request, decision=decision)
+    return removed
 
 
 def close_listing_reports(listing: LocalListing, actor, request=None, action_taken: bool | None = None) -> None:

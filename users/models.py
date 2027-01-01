@@ -6,6 +6,8 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
+from core.uploads import SanitizedImageField, UuidUploadTo
+
 
 class ConsentDocument(models.TextChoices):
     TERMS = 'terms', 'Умови використання'
@@ -96,6 +98,13 @@ class CustomUser(AbstractUser):
     # NULL, never '', for an account without an address (9.94).
     email = models.EmailField(unique=True, null=True, blank=True, verbose_name='Email')
     phone = models.CharField(max_length=20, blank=True, verbose_name='Телефон')
+    # Written only by users/avatars.py, which cuts the square and removes the replaced files.
+    # db_default: the previous release still inserts rows while a deploy migrates the database
+    avatar = SanitizedImageField(
+        'Фото профілю', upload_to=UuidUploadTo('avatars'), blank=True, editable=False, default='', db_default='')
+    avatar_thumbnail = SanitizedImageField(
+        'Мініатюра фото профілю', upload_to=UuidUploadTo('avatars/thumbs'), blank=True, editable=False,
+        default='', db_default='')
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.BUYER, verbose_name='Роль')
     is_verified_dealer = models.BooleanField(default=False, verbose_name='Перевірений дилер')
     # 9.19: a dealer the owner brought in to fill the catalogue. Set only by the admin action.

@@ -26,6 +26,7 @@ class Report(models.Model):
         INSULT = 'insult', 'Образи'
         # 9.28: the author's suspicion about an ad, not a checked fact.
         WANTED_OR_PLEDGE = 'wanted_or_pledge', 'Підозра на розшук або заставу'
+        PROFILE_PHOTO = 'profile_photo', 'Неприйнятне фото'
         OTHER = 'other', 'Інше'
 
     class Status(models.TextChoices):

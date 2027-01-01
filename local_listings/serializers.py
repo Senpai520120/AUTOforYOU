@@ -11,7 +11,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
 from core.phones import normalize_phone
-from users.display import public_display_name
+from users.display import public_avatar_url, public_display_name
 from vehicles.models import VehicleMake, VehicleModel
 
 from .dealer_pages import public_slug
@@ -398,6 +398,7 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
     seller_member_since = serializers.SerializerMethodField()
     seller_active_listings_count = serializers.SerializerMethodField()
     dealer_page_slug = serializers.SerializerMethodField()
+    seller_avatar_url = serializers.SerializerMethodField()
     # 4.3a (F6): the «Продано» page stays in the index; noindex — after LOCAL_LISTING_SOLD_NOINDEX_DAYS from
     # sold_at.
     sold_noindex = serializers.SerializerMethodField()
@@ -408,8 +409,13 @@ class LocalListingDetailSerializer(LocalListingListSerializer):
             'make_slug', 'contact_phone', 'rejection_reason', 'price_history',
             'seller_avg_rating', 'seller_deal_count', 'is_owner',
             'seller_id', 'seller_member_since', 'seller_active_listings_count', 'dealer_page_slug',
+            'seller_avatar_url',
             'sold_at', 'sold_channel', 'sold_noindex', 'blocked_reason',
         ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_seller_avatar_url(self, obj):
+        return public_avatar_url(obj.owner, self.context.get('request'))
 
     @extend_schema_field(ListingPriceHistorySerializer(many=True))
     def get_price_history(self, obj):
