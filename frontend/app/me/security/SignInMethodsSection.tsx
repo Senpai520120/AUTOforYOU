@@ -26,16 +26,20 @@ interface Methods {
 interface Props {
   /** Changes when the list has to be read again: a password change may have removed ways to sign in. */
   version: number;
+  /** Without an email there is no password to set, so nothing here can be changed (9.94). */
+  hasEmail: boolean;
   onConnectedChange: (hasConnected: boolean) => void;
 }
 
 /** 9.68: ways to sign in besides the password. Hidden while both providers are off (404). */
-export function SignInMethodsSection({ version, onConnectedChange }: Props) {
+export function SignInMethodsSection({ version, hasEmail, onConnectedChange }: Props) {
   const params = useSearchParams();
   const connected = params.get('connected') as SocialProvider | null;
   const [state, setState] = useState<Methods | null>(null);
   const [password, setPassword] = useState('');
-  const [error, setError] = useState(() => connectErrorText(params.get('auth_error'), params.get('provider')));
+  // With `action` the refusal belongs to another section (9.94: adding an email).
+  const [error, setError] = useState(() =>
+    params.get('action') ? '' : connectErrorText(params.get('auth_error'), params.get('provider')));
   const [done, setDone] = useState(() =>
     connected && PROVIDER_NAMES[connected] ? `${PROVIDER_NAMES[connected]} підключено.` : '');
   const [busy, setBusy] = useState(false);
@@ -91,8 +95,12 @@ export function SignInMethodsSection({ version, onConnectedChange }: Props) {
         </div>
       ) : (
         <p className="text-sm text-muted-foreground mb-3">
-          Щоб змінити способи входу, спочатку задайте пароль:{' '}
-          <Link href="/password-reset" className="text-link underline">«Забули пароль?»</Link>.
+          {hasEmail ? (
+            <>
+              Щоб змінити способи входу, спочатку задайте пароль:{' '}
+              <Link href="/password-reset" className="text-link underline">«Забули пароль?»</Link>.
+            </>
+          ) : 'Щоб змінити способи входу, спочатку додайте email, а потім задайте пароль.'}
         </p>
       )}
       <ul className="divide-y divide-border">
@@ -103,7 +111,7 @@ export function SignInMethodsSection({ version, onConnectedChange }: Props) {
               {PROVIDER_NAMES[provider]}{' '}
               {isConnected && <Badge variant="secondary">Підключено</Badge>}
             </p>
-            {isConnected ? (
+            {!hasEmail ? null : isConnected ? (
               <Button type="button" variant="outline" className="min-h-11" disabled={busy || !state.has_password}
                 onClick={() => disconnect(provider)} aria-label={`Відключити ${PROVIDER_NAMES[provider]}`}>
                 Відключити

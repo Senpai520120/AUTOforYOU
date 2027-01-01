@@ -135,7 +135,7 @@ class Report(models.Model):
             target = f'заявку в стрічці #{self.open_request_id}'
         else:
             target = f'користувач {self.reported_user_id}'
-        return f'Скарга від {self.reporter.email} на {target} [{self.status}]'
+        return f'Скарга від {self.reporter} на {target} [{self.status}]'
 
     def party_ids(self) -> set[int]:
         """Accounts with a side in the complaint."""

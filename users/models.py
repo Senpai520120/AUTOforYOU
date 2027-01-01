@@ -61,7 +61,17 @@ class CustomUserManager(BaseUserManager):
         user.save(using=self._db)
         return user
 
+    def create_user_without_email(self, **extra_fields):
+        """An account that signs in through Telegram only (9.94): no address and no password."""
+        user = self.model(email=None, **extra_fields)
+        user.set_unusable_password()
+        user.save(using=self._db)
+        return user
+
     def get_by_natural_key(self, username):
+        # `iexact=None` is IS NULL: an empty name must not find an account without an address.
+        if not username:
+            raise self.model.DoesNotExist
         # D2 (1.17): login does not depend on the email case; uniqueness — UniqueConstraint(Lower('email')).
         return self.get(**{f'{self.model.USERNAME_FIELD}__iexact': username})
 
@@ -83,7 +93,8 @@ class CustomUser(AbstractUser):
     objects = CustomUserManager()
 
     username = None
-    email = models.EmailField(unique=True, verbose_name='Email')
+    # NULL, never '', for an account without an address (9.94).
+    email = models.EmailField(unique=True, null=True, blank=True, verbose_name='Email')
     phone = models.CharField(max_length=20, blank=True, verbose_name='Телефон')
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.BUYER, verbose_name='Роль')
     is_verified_dealer = models.BooleanField(default=False, verbose_name='Перевірений дилер')
@@ -132,7 +143,7 @@ class CustomUser(AbstractUser):
         ]
 
     def __str__(self):
-        return self.email
+        return self.email or f'Користувач №{self.pk}'
 
     def set_password(self, raw_password):
         # D1 (1.17): any password change of an existing user (admin form, changepassword,
@@ -170,8 +181,8 @@ class CustomUser(AbstractUser):
         ).hexdigest()
 
     def save(self, *args, **kwargs):
-        if self.email:
-            self.email = self.email.lower()
+        # AbstractUser.clean() turns None into '', and two '' would break the unique constraint.
+        self.email = self.email.lower() if self.email else None
         update_fields = kwargs.get('update_fields')
         revoke = getattr(self, '_revoke_sessions_on_save', False) and (
             update_fields is None or 'password' in update_fields
@@ -278,7 +289,7 @@ class TrustedShop(models.Model):
         ordering = ['-rating', 'name']
 
     def __str__(self):
-        return f'{self.name} ({self.get_type_display()}) — {self.owner.email}'
+        return f'{self.name} ({self.get_type_display()}) — {self.owner}'
 
 
 class DealerApplication(models.Model):
@@ -329,7 +340,7 @@ class DealerApplication(models.Model):
         ]
 
     def __str__(self):
-        return f'{self.user.email} — {self.company_name} [{self.get_status_display()}]'
+        return f'{self.user} — {self.company_name} [{self.get_status_display()}]'
 
 
 class ImmutableError(Exception):

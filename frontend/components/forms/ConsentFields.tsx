@@ -4,7 +4,7 @@ import { AGE_18_LABEL } from '@/lib/labels';
 const CHECKBOX = 'mt-0.5 h-4 w-4 rounded border-input accent-primary focus:ring-2 focus:ring-ring cursor-pointer';
 const TEXT = 'text-sm text-muted-foreground cursor-pointer leading-snug';
 
-/** The two consents every new account needs (registration and sign-up through Google). */
+/** The two consents every new account needs (registration and sign-up through Google or Telegram). */
 export function ConsentFields({ terms, adult, onTerms, onAdult }: {
   terms: boolean;
   adult: boolean;

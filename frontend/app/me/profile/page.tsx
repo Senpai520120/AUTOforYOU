@@ -88,8 +88,8 @@ function ProfileForm({ user, onSaved }: { user: User; onSaved: () => Promise<voi
 
       <section className="bg-card border border-border rounded-2xl p-6">
         <p className="text-sm text-muted-foreground mb-4">
-          Email: <span className="font-medium text-foreground">{user.email}</span>{' '}
-          <Link href="/me/security" className="text-link underline underline-offset-4">Змінити</Link>
+          Email: <span className="font-medium text-foreground">{user.email ?? 'не додано'}</span>{' '}
+          <Link href="/me/security" className="text-link underline underline-offset-4">{user.email ? 'Змінити' : 'Додати'}</Link>
         </p>
         <form method="post" onSubmit={submit} noValidate className="space-y-4">
           <div>

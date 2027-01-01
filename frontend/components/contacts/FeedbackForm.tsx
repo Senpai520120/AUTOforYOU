@@ -53,7 +53,7 @@ export default function FeedbackForm() {
   useEffect(() => {
     if (!user) return;
     if (!touched.current.name) setName([user.first_name, user.last_name].filter(Boolean).join(' '));
-    if (!touched.current.replyTo) setReplyTo(user.email);
+    if (!touched.current.replyTo) setReplyTo(user.email ?? '');
   }, [user]);
 
   useEffect(() => {

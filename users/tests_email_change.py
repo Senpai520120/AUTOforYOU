@@ -248,7 +248,7 @@ class ConfirmTests(EmailChangeTestCase):
 
         with mock.patch.object(email_change, '_lock_user', competitor_wins_first):
             late = email_change.confirm_email_change(self.confirm_token)
-        self.assertEqual(competitor[0].email, NEW)
+        self.assertEqual(competitor[0].user.email, NEW)
         self.assertIsNone(late)
         self.assertEqual(AuditLog.objects.filter(action=AuditAction.USER_EMAIL_CHANGE).count(), 1)
 

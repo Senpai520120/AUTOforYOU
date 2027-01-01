@@ -32,7 +32,7 @@ class TelegramLinkToken(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'{self.user.email} — {"использован" if self.used else "активний"}'
+        return f'{self.user} — {"использован" if self.used else "активний"}'
 
     @staticmethod
     def hash_token(raw: str) -> str:

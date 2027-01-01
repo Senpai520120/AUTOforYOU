@@ -1,11 +1,13 @@
 from django.urls import path
 
+from .models import IdentityProvider
 from .oidc_views import OidcCallbackView, OidcLogoutView, OidcStartView
 from .social_views import (
     ConnectView,
+    DeleteThroughTelegramView,
     DisconnectView,
-    GoogleSignupView,
     IdentityListView,
+    SignupView,
     SocialCallbackView,
     SocialStartView,
 )
@@ -55,7 +57,9 @@ urlpatterns = [
     path('oidc/callback/', OidcCallbackView.as_view(), name='auth-oidc-callback'),
     path('oidc/logout/', OidcLogoutView.as_view(), name='auth-oidc-logout'),
     # 9.68: Google and Telegram; a provider switched off answers 404.
-    path('external/google/signup/', GoogleSignupView.as_view(), name='auth-google-signup'),
+    path('external/google/signup/', SignupView.as_view(provider=IdentityProvider.GOOGLE), name='auth-google-signup'),
+    path('external/telegram/signup/', SignupView.as_view(provider=IdentityProvider.TELEGRAM),
+         name='auth-telegram-signup'),
     path('external/<str:provider>/start/', SocialStartView.as_view(), name='auth-external-start'),
     path('external/<str:provider>/callback/', SocialCallbackView.as_view(), name='auth-external-callback'),
     path('me/identities/', IdentityListView.as_view(), name='me-identities'),
@@ -68,6 +72,7 @@ urlpatterns = [
     path('profile/cancel-deletion/', CancelDeletionView.as_view(), name='auth-profile-cancel-deletion'),
     # Personal account
     path('me/email/', EmailChangeView.as_view(), name='me-email'),
+    path('me/delete/telegram/', DeleteThroughTelegramView.as_view(), name='me-delete-telegram'),
     path('me/sessions/', SessionListView.as_view(), name='me-sessions'),
     path('me/sessions/end-others/', EndOtherSessionsView.as_view(), name='me-sessions-end-others'),
     path('me/sessions/<int:pk>/', SessionDetailView.as_view(), name='me-session-detail'),

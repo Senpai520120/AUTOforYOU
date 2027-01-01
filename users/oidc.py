@@ -25,7 +25,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import update_last_login
 from django.db import IntegrityError, transaction
 
-from .models import CustomUser, OidcIdentity
+from .models import CustomUser, ExternalIdentity, OidcIdentity
 from .services import lift_expired_ban
 
 logger = logging.getLogger(__name__)
@@ -172,13 +172,13 @@ def is_privileged(user):
     return user.is_staff or user.is_superuser or user.role in PRIVILEGED_ROLES
 
 
-def _ensure_can_sign_in(user):
+def _ensure_can_sign_in(user, *, allow_scheduled_deletion=False):
     lift_expired_ban(user)
     for blocked, reason in (
         (not user.is_active, 'inactive'),
         (user.is_banned, 'banned'),
         (user.deleted_at is not None, 'deleted'),
-        (user.deletion_scheduled_at is not None, 'deletion scheduled'),
+        (user.deletion_scheduled_at is not None and not allow_scheduled_deletion, 'deletion scheduled'),
     ):
         if blocked:
             raise OidcError('not_allowed', f'user {user.pk}: {reason}')
@@ -210,7 +210,8 @@ def link_by_email(email, *, already_linked, link, require_verified_email=False, 
     `require_verified_email`: refuse an unconfirmed local address even without a usable password.
     `require_no_password`: refuse an account that has a password, however confirmed its address is.
     """
-    users = list(get_user_model().objects.filter(email__iexact=email)[:2])
+    # `iexact=None` is IS NULL: without an address nobody is looked for.
+    users = list(get_user_model().objects.filter(email__iexact=email)[:2]) if email else []
     if not users:
         raise OidcError('no_account', 'no user with this email')
     if len(users) > 1:
@@ -237,6 +238,10 @@ def link_by_email(email, *, already_linked, link, require_verified_email=False, 
             # Rights may be granted without a new session version, so they are read again under the lock.
             if locked is None or is_privileged(locked):
                 raise OidcError('not_allowed', f'user {user.pk}: changed during sign-in')
+            # A confirmed address does not prove who made the account: somebody may have signed up through Telegram,
+            # added this address and waited for its owner to open the letter (9.94).
+            if ExternalIdentity.objects.filter(user=user).exists():
+                raise OidcError('not_allowed', f'user {user.pk}: has an external sign-in, connect from the cabinet')
             link(user)
     except IntegrityError:
         # Two first logins at the same time: the link has already been created by another request. We do not guess
@@ -249,7 +254,7 @@ def mark_signed_in(user, claims):
     """last_login and the confirmed email. role, groups and session_version are not touched."""
     update_last_login(type(user), user)
     email = verified_email(claims)
-    if email and not user.is_email_verified and user.email.lower() == email.lower():
+    if email and not user.is_email_verified and (user.email or '').lower() == email.lower():
         user.is_email_verified = True
         user.save(update_fields=['is_email_verified'])
 

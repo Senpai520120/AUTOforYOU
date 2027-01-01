@@ -57,7 +57,7 @@ from .jwt import (
     VersionedRefreshToken,
     issue_refresh,
 )
-from .models import CustomUser, DealerApplication, EmailChangeRequest, TrustedShop, UserSession
+from .models import CustomUser, DealerApplication, EmailChangeRequest, IdentityProvider, TrustedShop, UserSession
 from .permissions import IsEmailVerified
 from .serializers import (
     AccountDeleteSerializer,
@@ -65,6 +65,7 @@ from .serializers import (
     DealerApplicationSerializer,
     EmailChangeSerializer,
     EmailChangeTokenSerializer,
+    NewEmailSerializer,
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
@@ -81,6 +82,7 @@ from .services import (
     schedule_account_deletion,
 )
 from .sessions import SESSION_ID_CLAIM, active_sessions, end_session_of
+from .social_views import Purpose, begin_confirmation
 from .tasks import send_password_reset_email_task
 from .throttles import EmailLinkThrottle, consume_email_slot
 from .tokens import email_verification_token
@@ -471,6 +473,9 @@ NO_PASSWORD_DELETE_DETAIL = (
     'Після цього вхід через Google і Telegram буде відключено, а всі пристрої виведено з акаунта. '
     'Увійдіть із новим паролем і повторіть видалення.'
 )
+# An account without an address (9.94) cannot reset a password.
+NO_WAY_TO_ADD_EMAIL_DETAIL = 'Додати email зараз неможливо. Зверніться до підтримки.'
+TELEGRAM_DELETE_DETAIL = 'Щоб видалити акаунт без email, підтвердіть видалення в Telegram.'
 EMAIL_CHANGE_INVALID_LINK = 'Посилання недійсне або термін його дії минув.'
 
 
@@ -495,13 +500,34 @@ class EmailChangeView(APIView):
         })
 
     @extend_schema(
-        tags=['auth'], summary='Request an email change (double confirmation)', request=EmailChangeSerializer,
-        responses={200: None, 400: None, 401: None, 429: None, 503: None},
+        tags=['auth'], summary='Request an email change (double confirmation)',
+        # Documentation only: which of the two serializers validates depends on the account.
+        request=inline_serializer('EmailChangePost', {
+            'new_email': drf_serializers.EmailField(),
+            'password': drf_serializers.CharField(
+                required=False,
+                help_text='Required when the account has a password. Without one, send only `new_email`.'),
+        }),
+        responses={
+            200: inline_serializer('EmailChangeStarted', {
+                'detail': drf_serializers.CharField(
+                    required=False, help_text='With a password: the letter has been requested.'),
+                'redirect_url': drf_serializers.URLField(
+                    required=False, help_text='Without a password: confirm in Telegram at this address.'),
+            }),
+            400: None, 401: None, 429: None, 503: None,
+        },
     )
     def post(self, request):
-        if not request.user.has_usable_password():
-            return Response({'detail': NO_PASSWORD_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
-        serializer = EmailChangeSerializer(data=request.data, context={'request': request})
+        # Without a password a first address is confirmed in Telegram (9.94): an open session alone must not add one.
+        by_telegram = not request.user.has_usable_password()
+        if by_telegram:
+            if request.user.email:
+                return Response({'detail': NO_PASSWORD_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
+            if not social.confirms_in_telegram(request.user):
+                return Response({'detail': NO_WAY_TO_ADD_EMAIL_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
+        serializer_class = NewEmailSerializer if by_telegram else EmailChangeSerializer
+        serializer = serializer_class(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         if not (email_configured() and site_url()):
             return Response(
@@ -509,6 +535,8 @@ class EmailChangeView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         new_email = serializer.validated_data['new_email']
+        if by_telegram:
+            return begin_confirmation(request, IdentityProvider.TELEGRAM, Purpose.EMAIL, new_email=new_email)
         # Letters per address are limited; over the limit the answer is the same and nothing changes.
         password = serializer.validated_data['password']
         if consume_email_slot(new_email, 'change') and not request_email_change(request.user, new_email, password):
@@ -543,15 +571,15 @@ class _EmailChangeLinkView(APIView):
 class EmailChangeConfirmView(_EmailChangeLinkView):
     def post(self, request):
         try:
-            user = confirm_email_change(self._token(request), request=request)
+            confirmed = confirm_email_change(self._token(request), request=request)
         except NoticeNotQueued:
             return Response({'detail': EMAIL_UNAVAILABLE_DETAIL}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        if user is None:
+        if confirmed is None:
             return self._invalid()
+        user, password_reset_required = confirmed
         # All sessions have just ended. The one that opened the link gets a new one, if it is this user's,
         # unless this was a return to a previous address: then everyone starts from a new password.
         own_device = request.user.is_authenticated and request.user.pk == user.pk
-        password_reset_required = not user.has_usable_password()
         signed_in = own_device and not password_reset_required
         response = Response({'ok': True, 'signed_in': signed_in, 'password_reset_required': password_reset_required})
         if signed_in:
@@ -739,7 +767,8 @@ class ProfileView(PageDataMixin, generics.RetrieveUpdateDestroyAPIView):
 
     def destroy(self, request, *args, **kwargs):
         if not request.user.has_usable_password():
-            return Response({'detail': NO_PASSWORD_DELETE_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
+            detail = NO_PASSWORD_DELETE_DETAIL if request.user.email else TELEGRAM_DELETE_DETAIL
+            return Response({'detail': detail}, status=status.HTTP_400_BAD_REQUEST)
         serializer = AccountDeleteSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         try:

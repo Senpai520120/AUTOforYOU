@@ -111,3 +111,8 @@ export function kyivInputValue(date: Date): string {
   return new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: TIME_ZONE })
     .format(date).replace(' ', 'T');
 }
+
+/** How the account is called on screen; one made through Telegram may have neither a name nor an email. */
+export function accountName(user: { id: number; first_name: string; email: string | null }): string {
+  return user.first_name || user.email || `Користувач №${user.id}`;
+}

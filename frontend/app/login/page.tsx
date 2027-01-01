@@ -9,6 +9,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     ssoError: firstParam(params, 'sso_error'),
     authError: firstParam(params, 'auth_error'),
     provider: firstParam(params, 'provider'),
+    deletion: firstParam(params, 'deletion'),
   };
   return <LoginForm query={query} hint={hint} />;
 }

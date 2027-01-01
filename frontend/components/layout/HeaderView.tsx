@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { CircleUser, Heart, MessageSquare, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
+import { accountName } from '@/lib/format';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/shadcn/dropdown-menu';
@@ -89,7 +90,7 @@ export default function HeaderView({ sections, user, unreadMessages, unreadNotif
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuLabel className="max-w-64 truncate">{user.email}</DropdownMenuLabel>
+                  <DropdownMenuLabel className="max-w-64 truncate">{user.email ?? accountName(user)}</DropdownMenuLabel>
                   {account.map(l => (
                     <DropdownMenuItem key={l.href} asChild className="justify-between gap-3">
                       <Link href={l.href}>{l.label}{l.unread > 0 && <CountBadge count={l.unread} text={l.unreadText} />}</Link>
