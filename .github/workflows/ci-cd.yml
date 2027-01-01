@@ -538,6 +538,33 @@ jobs:
         if: failure()
         run: $DC logs --tail 200
 
+  # ─── Images for a server that cannot build them itself (deploy.sh --pull-images, DEPLOY_NOTES.md 10) ───
+  # Part of this workflow on purpose: its run succeeds only after the images are published, and
+  # scripts/auto-deploy.sh waits for that success. A skipped job does not turn the run red.
+  images:
+    name: Publish images
+    runs-on: ubuntu-latest
+    needs: [secrets-scan, workflow-lint, infra-lint, backend, frontend, e2e, dependency-audit]
+    if: vars.PUBLISH_IMAGES == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Log in to ghcr.io
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push
+        # The values end up in the browser code and in image labels: public addresses only, never secrets.
+        env:
+          PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL }}
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+          PUBLIC_IMAGE_HOSTS: ${{ vars.PUBLIC_IMAGE_HOSTS }}
+        run: ./scripts/publish-images.sh
+
   # ─── Deploy: after green checks on push to main (if DEPLOY_ENABLED=true) or manually ───
   # Without the DEPLOY_ENABLED variable the job is skipped, main stays green.
   deploy:

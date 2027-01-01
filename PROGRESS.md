@@ -1,5 +1,9 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-01 — 9.97 images built in CI, branch `feat/ci-images`
+- Job `images` (off until the variable `PUBLISH_IMAGES=true`) publishes the three images to ghcr.io; `deploy.sh --pull-images` downloads and checks them; `auto-deploy.sh` uses it with `AUTODEPLOY_IMAGE_REGISTRY`.
+- Tests on stubs, each new check verified by mutation. Not checked: a real push to ghcr.io, a real download and start on a server.
+
 ## 2027-01-01 — 9.94 registration through Telegram, branch `claude/amazing-kowalevski-8fef87`
 - An account without an email: sign-up through Telegram with consents, the address added and the account deleted after a confirmation in Telegram. Migration `users/0039`, flag `TELEGRAM_LOGIN_ENABLED` stays off.
 - Not checked: real Telegram (no keys and no public domain yet).

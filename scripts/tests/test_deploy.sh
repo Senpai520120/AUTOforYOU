@@ -24,13 +24,37 @@ cat > "$BIN/docker" <<'MOCK'
 echo "docker platform=${DOCKER_DEFAULT_PLATFORM:-} tag=${IMAGE_TAG:-} $*" >> "$STUB_LOG"
 case "$1" in
     info) exit 0 ;;
+    pull)
+        case "$2" in
+            */autoforyou-"${STUB_PULL_FAIL:-none}":*)
+                echo x >> "$STUB_STATE/pull_failures"
+                [ "$(wc -l < "$STUB_STATE/pull_failures")" -le "${STUB_PULL_FAIL_TIMES:-99}" ] && exit 1 ;;
+        esac
+        exit 0 ;;
+    tag) exit 0 ;;
     image)
+        if [ "$2" = inspect ] && [ "$3" = -f ]; then
+            bad=0
+            case "$5" in */autoforyou-"${STUB_BAD_IMAGE:-none}":*) bad=1 ;; esac
+            case "$4" in
+                *image.revision*) [ "$bad" = 1 ] && echo dddddddddddddddddddddddddddddddddddddddd || echo cccccccccccccccccccccccccccccccccccccccc ;;
+                *.Os*) case "$5" in */autoforyou-"${STUB_BAD_PLATFORM:-none}":*) echo linux/arm64 ;; *) echo linux/amd64 ;; esac ;;
+                *next_public_api_url*) echo "${STUB_API_URL:-https://shop.example.test}" ;;
+                *next_public_site_url*) echo "${STUB_SITE_URL:-https://shop.example.test}" ;;
+                *next_public_image_hosts*) echo "${STUB_IMAGE_HOSTS:-}" ;;
+            esac
+            exit 0
+        fi
         if [ "$2" = ls ]; then printf 'autoforyou-backend:a1a1a1a
 autoforyou-backend:b2b2b2b
 autoforyou-backend:9f9f9f9
 autoforyou-frontend:9f9f9f9
 autoforyou-backend:local
 other-app:9f9f9f9
+ghcr.io/owner/autoforyou-backend:9f9f9f9999999999999999999999999999999999
+ghcr.io/owner/autoforyou-backup:a1a1a1a111111111111111111111111111111111
+ghcr.io/owner/autoforyou-frontend:b2b2b2b222222222222222222222222222222222
+ghcr.io/owner/other-app:9f9f9f9999999999999999999999999999999999
 '; exit 0; fi
         [ "${STUB_NO_IMAGES:-0}" = 1 ] && exit 1; exit 0 ;;
 esac
@@ -91,7 +115,7 @@ new_project() {
     printf '#!/bin/sh\necho "update-cloudflare-ips.sh" >> "$STUB_LOG"\n' > "$P/scripts/update-cloudflare-ips.sh"
     chmod +x "$P/scripts/"*.sh "$P/deploy.sh"
     : > "$STUB_LOG"
-    rm -f "$STATE/last_up_tag"
+    rm -f "$STATE/last_up_tag" "$STATE/pull_failures"
 }
 STUB_LOG="$TMP/docker.log"
 export STUB_LOG STUB_STATE="$STATE"
@@ -455,6 +479,112 @@ check "--help: code 0" "0" "$RC"
 new_project; mkenv
 run_deploy --bogus
 [ "$RC" -ne 0 ] && ok "unknown argument: code != 0" || bad "unknown argument: expected code != 0"
+
+# ── 5b. Images from the registry (--pull-images) ─────────────────────────────
+FULL=cccccccccccccccccccccccccccccccccccccccc
+REG="IMAGE_REGISTRY=ghcr.io/owner DEPLOY_PULL_SLEEP=0"
+line_of() { docker_log | grep -nE -- "$1" | head -n 1 | cut -d: -f1 || true; }
+untouched() { # $1 = case name
+    lacks "$1: nothing is started or stopped" "$(docker_log)" " up "
+    lacks "$1: worker not stopped" "$(docker_log)" " stop "
+    lacks "$1: no backup" "$(docker_log)" "backup.sh"
+    lacks "$1: nothing is tagged" "$(docker_log)" " tag autoforyou"
+    lacks "$1: local names are not given" "$(grep -E ' tag ghcr' "$STUB_LOG" || true)" "autoforyou"
+    check "$1: current_tag unchanged" "a1a1a1a" "$(cat "$P/.deploy/current_tag")"
+}
+registry_project() { # extra .env lines
+    new_project; mkenv "$@"
+    mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/current_tag"
+}
+
+registry_project
+STUB_ENV="$REG STUB_DB_RUNNING=1" run_deploy --pull-images
+check "pull-images: code 0" 0 "$RC"
+check "pull-images: current_tag = new sha" "b2b2b2b" "$(cat "$P/.deploy/current_tag")"
+for name in backend frontend backup; do
+    contains "pull-images: $name downloaded by the full sha" "$(docker_log)" "pull ghcr.io/owner/autoforyou-$name:$FULL"
+    contains "pull-images: $name gets the local name" "$(docker_log)" "tag ghcr.io/owner/autoforyou-$name:$FULL autoforyou-$name:b2b2b2b"
+done
+check "pull-images: nothing is built" "" "$(grep -E ' compose .* build( |$)' "$STUB_LOG" || true)"
+check "pull-images: every up has --no-build" "" "$(grep -E ' compose .* up ' "$STUB_LOG" | grep -v -- '--no-build' || true)"
+check "pull-images: every up runs the new tag" "" "$(grep -E ' compose .* up ' "$STUB_LOG" | grep -v 'tag=b2b2b2b ' || true)"
+last_tag=$(docker_log | grep -nE ' tag ghcr' | tail -n 1 | cut -d: -f1)
+if [ "$(line_of ' pull ghcr')" -lt "$(line_of ' tag ghcr')" ] && [ "$last_tag" -lt "$(line_of 'backup.sh')" ] &&
+    [ "$(line_of 'backup.sh')" -lt "$(line_of ' stop ')" ]; then
+    ok "pull-images: download, tag, backup, then the stack"
+else bad "pull-images: wrong order"; fi
+contains "pull-images: old registry reference removed" "$(docker_log)" "image rm ghcr.io/owner/autoforyou-backend:9f9f9f99"
+lacks "pull-images: reference of the previous tag kept" "$(docker_log)" "image rm ghcr.io/owner/autoforyou-backup:a1a1a1a1"
+lacks "pull-images: reference of the current tag kept" "$(docker_log)" "image rm ghcr.io/owner/autoforyou-frontend:b2b2b2b2"
+lacks "pull-images: foreign registry images kept" "$(docker_log)" "image rm ghcr.io/owner/other-app"
+
+for name in backend frontend backup; do
+    registry_project
+    STUB_ENV="$REG STUB_DB_RUNNING=1 STUB_PULL_FAIL=$name" run_deploy --pull-images
+    check "download of $name fails: code 75" 75 "$RC"
+    contains "download of $name fails: message" "$OUT" "could not download"
+    check "download of $name fails: three attempts" 3 "$(grep -c " pull ghcr.io/owner/autoforyou-$name:" "$STUB_LOG")"
+    untouched "download of $name fails"
+done
+registry_project
+STUB_ENV="$REG STUB_PULL_FAIL=frontend STUB_PULL_FAIL_TIMES=2" run_deploy --pull-images
+check "download succeeds on the third attempt: code 0" 0 "$RC"
+
+refuses() { # $1 = case name, $2 = environment, $3 = message
+    STUB_ENV="$REG STUB_DB_RUNNING=1 $2" run_deploy --pull-images
+    check "$1: code 1" 1 "$RC"
+    contains "$1: message" "$OUT" "$3"
+    untouched "$1"
+}
+for name in backend frontend backup; do
+    registry_project
+    refuses "wrong revision of $name" "STUB_BAD_IMAGE=$name" "was built from commit"
+    registry_project
+    refuses "wrong platform of $name" "STUB_BAD_PLATFORM=$name" "this server is linux/amd64"
+done
+registry_project
+refuses "other API address baked in" "STUB_API_URL=http://localhost" "NEXT_PUBLIC_API_URL='http://localhost'"
+registry_project
+refuses "other site address baked in" "STUB_SITE_URL=http://localhost" "NEXT_PUBLIC_SITE_URL='http://localhost'"
+registry_project
+refuses "other image hosts baked in" "STUB_IMAGE_HOSTS=cdn.example.test" "NEXT_PUBLIC_IMAGE_HOSTS"
+registry_project "NEXT_PUBLIC_IMAGE_HOSTS=cdn.example.test"
+refuses "image hosts only in .env" "" "NEXT_PUBLIC_IMAGE_HOSTS"
+registry_project "NEXT_PUBLIC_IMAGE_HOSTS=cdn.example.test"
+STUB_ENV="$REG STUB_IMAGE_HOSTS=cdn.example.test" run_deploy --pull-images
+check "same image hosts: code 0" 0 "$RC"
+
+registry_project
+run_deploy --pull-images
+check "no IMAGE_REGISTRY: code 1" 1 "$RC"
+contains "no IMAGE_REGISTRY: message" "$OUT" "IMAGE_REGISTRY is not set"
+untouched "no IMAGE_REGISTRY"
+registry_project
+STUB_ENV="IMAGE_REGISTRY=--all-tags" run_deploy --pull-images
+check "IMAGE_REGISTRY that is not a registry path: code 1" 1 "$RC"
+lacks "bad IMAGE_REGISTRY: nothing downloaded" "$(docker_log)" " pull "
+registry_project
+STUB_ENV="$REG" run_deploy --pull-images --build
+check "--pull-images with --build: code 1" 1 "$RC"
+contains "--pull-images with --build: message" "$OUT" "exclude each other"
+untouched "--pull-images with --build"
+
+registry_project
+STUB_ENV="$REG STUB_SMOKE_BAD_TAG=b2b2b2b" run_deploy --pull-images --skip-backup
+check "pull-images, smoke failure: code 1" 1 "$RC"
+check "pull-images, smoke failure: previous tag brought up" "a1a1a1a" "$(cat "$STATE/last_up_tag")"
+check "pull-images, smoke failure: no up may build" "" "$(grep -E ' compose .* up ' "$STUB_LOG" | grep -v -- '--no-build' || true)"
+
+new_project; mkenv
+mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/previous_tag"; echo b2b2b2b > "$P/.deploy/current_tag"
+run_deploy --rollback
+check "--rollback never builds" "" "$(grep -E ' compose .* up ' "$STUB_LOG" | grep -v -- '--no-build' || true)"
+contains "--rollback checks all three images" "$(docker_log)" "image inspect autoforyou-backend:a1a1a1a autoforyou-frontend:a1a1a1a autoforyou-backup:a1a1a1a"
+
+new_project; mkenv
+run_deploy --build
+lacks "--build path: no registry download" "$(docker_log)" " pull "
+lacks "--build path: no --no-build" "$(docker_log)" "--no-build"
 
 # ── 6. server-setup.sh: a repeated run does not create a second swap ─────────
 # Stubs of root commands; swap state and generated files live in the sandbox.

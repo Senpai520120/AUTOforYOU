@@ -184,7 +184,7 @@ Choose: either `command=` (the key can do nothing else, no SHA check), or a key 
 gives a shell as the `deploy` user). If the key is without restriction, at least keep it only in the `production` environment with the `main` branch.
 
 ### Pull variant: the server behind NAT
-Use it instead of the SSH deploy above when GitHub cannot reach the server (leave `DEPLOY_ENABLED` unset: two automatic deploys would compete). No runner and no open ports: every 5 minutes a systemd timer starts `scripts/auto-deploy.sh`, and if `origin/main` has a new commit whose CI/CD push run **succeeded**, it fast-forwards to that commit and runs `EXPECTED_SHA=<sha> ./deploy.sh --build`. The unit sets `DEPLOY_SEQUENTIAL_BUILD=1`: images are built one by one, slower, but a weak machine keeps serving the site (set it for manual deploys there too).
+Use it instead of the SSH deploy above when GitHub cannot reach the server (leave `DEPLOY_ENABLED` unset: two automatic deploys would compete). No runner and no open ports: every 5 minutes a systemd timer starts `scripts/auto-deploy.sh`, and if `origin/main` has a new commit whose CI/CD push run **succeeded**, it fast-forwards to that commit and runs `EXPECTED_SHA=<sha> ./deploy.sh --build` (or `--pull-images`, see below). The unit sets `DEPLOY_SEQUENTIAL_BUILD=1`: images are built one by one, slower, but a weak machine keeps serving the site (set it for manual deploys there too).
 
 Needed on the server: `git`, `curl`, `python3`, `flock`; a clone on branch `main` without local changes, already deployed once by hand; the user in the `docker` group. Install from the project folder (replace `deploy` with that user):
 ```bash
@@ -204,6 +204,27 @@ The units are copies: after a change in `scripts/systemd/` install them again.
 Limits:
 - The GitHub API is asked without a token, so the repository must be public. For a private one, `git fetch` needs a read-only deploy key and the script needs `GITHUB_TOKEN` (read access to Actions): put it in a root-only file and add `EnvironmentFile=` with its path through `sudo systemctl edit autoforyou-autodeploy.service`.
 - Whoever can merge into `main` runs code on the server.
+
+### Images built by CI instead of on the server
+Building on a small machine takes the site down for a long time. With this on, the `images` job of CI builds `autoforyou-backend`, `autoforyou-frontend` and `autoforyou-backup` once, after all checks of `main` are green, and pushes them to `ghcr.io/<owner>` with the full commit sha as the tag. The server only downloads and restarts. The job is part of the CI/CD run, so `auto-deploy.sh` sees success only after the images are published.
+
+Turn on, in this order:
+1. Repository → Settings → Secrets and variables → Actions → **Variables** (repository, not environment): `PUBLISH_IMAGES=true`, `PUBLIC_API_URL`, `PUBLIC_SITE_URL`, and `PUBLIC_IMAGE_HOSTS` only if `.env` has `NEXT_PUBLIC_IMAGE_HOSTS`. They must be **exactly** equal (a trailing slash counts) to `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_IMAGE_HOSTS` in the server's `.env`: Next.js bakes them in at build time. Public addresses only, never secrets: they are readable in the images.
+2. Run CI/CD on `main` (merge, or Actions → CI/CD → Run workflow) and wait for "Publish images".
+3. GitHub → your profile → Packages → each of the three packages → Package settings → **Change visibility → Public** (a new package is private).
+4. On the server: `sudo systemctl edit autoforyou-autodeploy.service`, add the two lines below (`<owner>` in lowercase), then `sudo systemctl daemon-reload`.
+```
+[Service]
+Environment=AUTODEPLOY_IMAGE_REGISTRY=ghcr.io/<owner>
+```
+
+How it behaves:
+- By hand: `IMAGE_REGISTRY=ghcr.io/<owner> ./deploy.sh --pull --pull-images`. While the registry is in use, do not run `deploy.sh` without `--pull-images` after a `git pull`: Compose would build the missing images on the server.
+- Before the backup and before the running site is touched, `deploy.sh` downloads the three images and checks the commit of each, the platform, and the addresses baked into the frontend. A mismatch stops the deploy (and counts as a failed attempt of the commit); after fixing it delete `.deploy/autodeploy_state`.
+- An image that cannot be downloaded (network, no access, not published) is `deploy.sh` exit code 75: no attempt is used up, the timer retries every run and logs it. The server never falls back to building. Until the download succeeds the working copy is already at the new commit while the old images keep running.
+- `--rollback` uses the images kept on the server (current and previous), as before.
+- If the repository or the packages become **private**: on the server, as the deploy user, `docker login ghcr.io -u <owner> --password-stdin` with a classic token that has only `read:packages` (Docker stores it in `~/.docker/config.json`), besides what "Limits" below says about `git fetch` and the API.
+- Back to building: remove the drop-in (`sudo systemctl revert autoforyou-autodeploy.service`, which removes **all** drop-ins of the unit), then `daemon-reload`. `PUBLISH_IMAGES` can then be deleted.
 
 ## 11. Common errors
 
