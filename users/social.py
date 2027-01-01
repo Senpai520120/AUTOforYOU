@@ -3,8 +3,8 @@
 The provider only says who the person is; ban, deletion and roles stay here (users/oidc.py, shared checks).
 An account is found by (provider, subject). Google may also link an account by email, but only when it owns
 the address (google_owns_address), we have confirmed it too and the account has no password and is not
-privileged. Telegram gives no email: it opens only an account that connected it in the cabinet, and never creates one. A chat
-linked to the bot is for notifications and is not a way to sign in.
+privileged. Telegram gives no email: it opens only an account that connected it in the cabinet or was created
+through it without an address (9.94). A chat linked to the bot is for notifications and is not a way to sign in.
 
 Nothing the provider sends (tokens, subject, email) is stored in logs; tokens are not stored at all.
 """
@@ -157,7 +157,11 @@ def find_user(provider, claims):
     subject = subject_of(provider, claims)
     user = _identity_user(provider, subject)
     if user is not None:
-        oidc._ensure_can_sign_in(user)
+        # Without a password this sign-in is the only way to cancel a scheduled deletion (9.94).
+        oidc._ensure_can_sign_in(
+            user,
+            allow_scheduled_deletion=provider == IdentityProvider.TELEGRAM and not user.has_usable_password(),
+        )
         return user
     if provider == IdentityProvider.TELEGRAM:
         raise oidc.OidcError('no_account', 'no user with this Telegram')
@@ -201,23 +205,49 @@ def _record(user, provider, action, request, *, connected):
     transaction.on_commit(lambda: send_sign_in_method_notice(user, label, connected=connected))
 
 
+def _lock_flow_user(flow):
+    """The locked account that started the flow, if that very session is still alive. Call in a transaction."""
+    # The version tells apart an account that was given back or logged out everywhere meanwhile.
+    user = (
+        get_user_model()
+        .objects.select_for_update()
+        .filter(
+            pk=flow['user'],
+            session_version=flow['sv'],
+        )
+        .first()
+    )
+    if user is None or is_ended({SESSION_ID_CLAIM: flow['sid']}, user):
+        raise oidc.OidcError('failed', 'the session that started the flow has ended')
+    return user
+
+
+def confirmed_owner(flow, claims):
+    """The locked account without a password whose own Telegram has just confirmed an action (9.94)."""
+    subject = subject_of(IdentityProvider.TELEGRAM, claims)
+    user = _lock_flow_user(flow)
+    oidc._ensure_can_sign_in(user)
+    if user.has_usable_password():
+        raise oidc.OidcError('not_allowed', f'user {user.pk}: has a password')
+    if not ExternalIdentity.objects.filter(user=user, provider=IdentityProvider.TELEGRAM, subject=subject).exists():
+        raise oidc.OidcError('wrong_account', f'user {user.pk}: another Telegram confirmed')
+    return user
+
+
+def confirms_in_telegram(user):
+    return (
+        is_enabled(IdentityProvider.TELEGRAM)
+        and not user.has_usable_password()
+        and ExternalIdentity.objects.filter(user=user, provider=IdentityProvider.TELEGRAM).exists()
+    )
+
+
 def connect(flow, provider, claims, request):
     """Adds the provider to the account that started the flow from its cabinet, or OidcError."""
     subject = subject_of(provider, claims)
     try:
         with transaction.atomic():
-            # The version tells apart an account that was given back or logged out everywhere meanwhile.
-            user = (
-                get_user_model()
-                .objects.select_for_update()
-                .filter(
-                    pk=flow['user'],
-                    session_version=flow['sv'],
-                )
-                .first()
-            )
-            if user is None or is_ended({SESSION_ID_CLAIM: flow['sid']}, user):
-                raise oidc.OidcError('failed', 'the session that started the connection has ended')
+            user = _lock_flow_user(flow)
             oidc._ensure_can_sign_in(user)
             # Otherwise whoever registered somebody else's address would keep a way in past its owner.
             if not user.is_email_verified:

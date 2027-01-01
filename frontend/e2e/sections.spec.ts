@@ -18,6 +18,7 @@ const NO_LINK_ON_PURPOSE: Record<string, string> = {
   '/email-change/cancel': 'opened from the letter to the old address',
   '/email-change/undo': 'opened from the letter to the previous address after the change',
   '/register/google': 'opened by the redirect of the Google sign-in of a new person',
+  '/register/telegram': 'opened by the redirect of the Telegram sign-in of a new person',
   '/unsubscribe/[token]': 'opened from any notification email',
   '/ua/cars/[make]/[model]': 'linked from the page of the make, the address is built by hubPath() (9.9)',
   '/ua/cities/[region]/[city]/[make]': 'linked from the page of the make, the address is built by hubPath() (9.9)',

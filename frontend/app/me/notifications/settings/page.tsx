@@ -80,6 +80,12 @@ export default function NotificationSettingsPage() {
             </p>
           )}
 
+          {!user.email && (
+            <p className="text-sm text-muted-foreground">
+              Листи не надходитимуть, доки ви не <Link href="/me/security" className="text-link hover:underline">додасте email</Link>.
+            </p>
+          )}
+
           {(Object.keys(GROUP_LABELS) as NotificationGroup[]).map(group => (
             <fieldset key={group} className={CARD}>
               <legend className="sr-only">{GROUP_LABELS[group].title}</legend>

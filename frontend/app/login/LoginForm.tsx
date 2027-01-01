@@ -1,5 +1,5 @@
 'use client';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { LoginError, useAuth } from '@/lib/auth-context';
 import Captcha from '@/components/ui/Captcha';
 import { useAuthConfig, useCaptchaState } from '@/lib/captcha';
@@ -16,6 +16,7 @@ import { signInErrorText } from '@/lib/social-login';
 import { TOO_MANY_ATTEMPTS } from '@/lib/errors';
 import type { SignInHint } from '@/lib/sign-in-hint.server';
 import { useTypedBeforeLoad } from '@/lib/use-typed-before-load';
+import { clearListingDrafts } from '@/lib/consent';
 
 // Login refused via SSO: the backend redirects to /login?sso_error=<code> without details
 // (users/oidc_views.py).
@@ -29,12 +30,12 @@ const SSO_ERRORS: Record<string, string> = {
 
 interface Props {
   /** Raw query parameters: the server page reads them, so the form is in the first HTML. */
-  query: { next: string | null; ssoError: string | null; authError: string | null; provider: string | null };
+  query: { next: string | null; ssoError: string | null; authError: string | null; provider: string | null; deletion: string | null };
   hint: SignInHint | null;
 }
 
 export default function LoginForm({ query, hint }: Props) {
-  const { login } = useAuth();
+  const { login, user, loading: checkingSession } = useAuth();
   const emailId = useId();
   const passwordId = useId();
   const router = useRouter();
@@ -43,6 +44,12 @@ export default function LoginForm({ query, hint }: Props) {
   const ssoErrorCode = query.ssoError;
   const ssoError = ssoErrorCode ? (SSO_ERRORS[ssoErrorCode] ?? SSO_ERRORS.failed) : '';
   const socialError = signInErrorText(query.authError, query.provider);
+  // 9.94: the account was deleted by a confirmation in Telegram, which ends here instead of the cabinet.
+  const deletionScheduled = query.deletion === 'scheduled';
+  // The drafts go as after the usual deletion; only for a guest, so a link cannot erase a signed-in person's.
+  useEffect(() => {
+    if (deletionScheduled && !checkingSession && !user) clearListingDrafts();
+  }, [deletionScheduled, checkingSession, user]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -83,6 +90,11 @@ export default function LoginForm({ query, hint }: Props) {
       <div>
         <h1 className="text-2xl font-medium text-foreground mb-6">Вхід</h1>
         <LoginReasonNotice next={next} />
+        {deletionScheduled && (
+          <p role="status" className="mb-4 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm text-foreground">
+            Видалення акаунта заплановано. До дати видалення можна увійти через Telegram і скасувати його.
+          </p>
+        )}
         {ssoError && <p role="alert" className="mb-4 text-destructive text-sm">{ssoError}</p>}
         {socialError && <p role="alert" className="mb-4 text-destructive text-sm">{socialError}</p>}
         {/* Plain link, not fetch: redirects to Keycloak and back (task SSO-1). */}

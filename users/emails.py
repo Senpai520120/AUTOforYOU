@@ -32,10 +32,13 @@ def _send(user, subject, template, context, kind, to=None, direct=False):
     if not site_url():
         logger.warning('SITE_URL is not set: email %s not sent', kind)
         return False
+    recipient = to or (user and user.email)
+    if not recipient:  # an account without an address (9.94)
+        return False
     body = render_to_string(template, context)
     # The address and links do not go into the log. If mail is not configured or the queue is unavailable, the
     # caller does not fail.
-    result = send_email(to or user.email, subject, body, sync=direct, raise_errors=direct)
+    result = send_email(recipient, subject, body, sync=direct, raise_errors=direct)
     if not result['queued']:
         logger.warning('Email %s not queued (configured=%s)', kind, result['configured'])
     return result['queued']
@@ -96,12 +99,14 @@ def mask_email(email):
     return f'{local[:1]}***@{domain}'
 
 
-def send_email_change_confirmation(new_email, token, *, new_password_needed=False):
+def send_email_change_confirmation(new_email, token, *, new_password_needed=False, first_email=False):
     """9.15: the link that applies the change, sent to the new address only."""
+    subject = 'AUTOforYOU: підтвердіть email' if first_email else 'AUTOforYOU: підтвердіть новий email'
     return _send(
-        None, 'AUTOforYOU: підтвердіть новий email', 'users/email/email_change_confirm.txt',
+        None, subject, 'users/email/email_change_confirm.txt',
         {'url': f'{site_url()}/email-change/confirm?token={token}', 'ttl_minutes': settings.EMAIL_CHANGE_TTL_MINUTES,
-         'new_password_needed': new_password_needed, 'reset_url': f'{site_url()}/password-reset'},
+         'first_email': first_email, 'new_password_needed': new_password_needed,
+         'reset_url': f'{site_url()}/password-reset'},
         'email_change_confirm', to=new_email,
     )
 

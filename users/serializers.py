@@ -12,6 +12,7 @@ from core.phones import normalize_phone
 from metrics.models import MetricKey
 from metrics.services import record_metric
 
+from . import social
 from .consents import record_consents
 from .models import (
     AccountType,
@@ -50,10 +51,17 @@ def require_registration_consents(attrs):
 
 
 def create_account(*, attribution=None, **fields):
-    """A new user with the consents given at sign-up. `password=None` leaves the password unusable."""
+    """A new user with the consents given at sign-up. `password=None` leaves the password unusable.
+
+    `email=None`: an account without an address, which has no password either (9.94).
+    """
     source = _first_touch(attribution)
     with transaction.atomic():
-        user = CustomUser.objects.create_user(**fields, **source)
+        if fields['email'] is None:
+            del fields['email'], fields['password']
+            user = CustomUser.objects.create_user_without_email(**fields, **source)
+        else:
+            user = CustomUser.objects.create_user(**fields, **source)
         user.agreed_to_terms_at = timezone.now()
         user.save(update_fields=['agreed_to_terms_at'])
         record_consents(
@@ -112,7 +120,8 @@ class RegisterSerializer(serializers.ModelSerializer):
             'confirmed_age_18', 'attribution', 'email_sent', 'account_types', 'import_regions',
         )
         # Email uniqueness is checked by RegisterView (01-S11: a duplicate is not revealed).
-        extra_kwargs = {'email': {'validators': []}}
+        # Required: the model allows no address only for a Telegram sign-up.
+        extra_kwargs = {'email': {'validators': [], 'required': True, 'allow_null': False, 'allow_blank': False}}
 
     def validate_email(self, value):
         return value.strip().lower()  # D2: one case in all paths
@@ -152,6 +161,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
     has_master_profile = serializers.SerializerMethodField()
     # An account made through Google has none, and deletion asks for one.
     has_password = serializers.BooleanField(source='has_usable_password', read_only=True)
+    # Actions that ask for the password are confirmed in Telegram instead (9.94).
+    telegram_confirmation = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
@@ -159,7 +170,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id', 'email', 'first_name', 'last_name', 'phone', 'role',
             'is_verified_dealer', 'is_staff', 'is_admin_role', 'is_email_verified',
             'created_at', 'telegram_id', 'deletion_scheduled_for', 'phone_verified', 'verified_phone',
-            'account_types', 'import_regions', 'has_master_profile', 'has_password',
+            'account_types', 'import_regions', 'has_master_profile', 'has_password', 'telegram_confirmation',
         )
         # role is read-only: changing the role is not self-service.
         # Without this PATCH /auth/profile/ {"role": "admin"} passed and opened
@@ -187,6 +198,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
             setattr(instance, name, value)
         instance.save(update_fields=list(validated_data))
         return instance
+
+    def get_telegram_confirmation(self, obj) -> bool:
+        return social.confirms_in_telegram(obj)
 
     def get_phone_verified(self, obj) -> bool:
         return obj.phone_verified_at is not None
@@ -319,21 +333,24 @@ class PasswordChangeSerializer(serializers.Serializer):
         return attrs
 
 
-class EmailChangeSerializer(serializers.Serializer):
-    password = serializers.CharField(write_only=True, max_length=128)
+class NewEmailSerializer(serializers.Serializer):
     new_email = serializers.EmailField(max_length=254)
+
+    def validate_new_email(self, value):
+        value = value.strip().lower()
+        if value == (self.context['request'].user.email or '').lower():
+            raise serializers.ValidationError('Це ваша поточна адреса.')
+        return value
+
+
+class EmailChangeSerializer(NewEmailSerializer):
+    password = serializers.CharField(write_only=True, max_length=128)
 
     WRONG_PASSWORD = 'Невірний пароль.'  # noqa: S105 - a message to the user, not a password
 
     def validate_password(self, value):
         if not self.context['request'].user.check_password(value):
             raise serializers.ValidationError(self.WRONG_PASSWORD)
-        return value
-
-    def validate_new_email(self, value):
-        value = value.strip().lower()
-        if value == self.context['request'].user.email.lower():
-            raise serializers.ValidationError('Це ваша поточна адреса.')
         return value
 
 

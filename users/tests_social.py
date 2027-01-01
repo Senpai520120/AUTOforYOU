@@ -126,6 +126,11 @@ class SocialTestCase(CleanCacheTestCase):
         self.assertNotIn(settings.AUTH_COOKIE_ACCESS_NAME, response.cookies)
         self.assertNotIn(settings.AUTH_COOKIE_REFRESH_NAME, response.cookies)
 
+    def assertOffersSignup(self, response):
+        """An unknown Telegram is only offered the sign-up page: no session, no account yet."""
+        self.assertEqual((response.status_code, response['Location']), (302, '/register/telegram'))
+        self.assertNoSession(response)
+
     def assertRefused(self, response, code, provider='google', page='/login'):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response['Location'], f'{page}?auth_error={code}&provider={provider}')
@@ -426,7 +431,7 @@ class TelegramSignInTests(SocialTestCase):
 
     def test_chat_linked_through_the_bot_does_not_sign_in(self):
         make_user(telegram_id=TELEGRAM_ID)
-        self.assertRefused(self.sign_in('telegram'), 'no_account', 'telegram')
+        self.assertOffersSignup(self.sign_in('telegram'))
         self.assertFalse(ExternalIdentity.objects.exists())
 
     def test_telegram_connected_in_the_cabinet_signs_in(self):
@@ -437,15 +442,14 @@ class TelegramSignInTests(SocialTestCase):
         user.refresh_from_db()
         self.assertFalse(user.is_email_verified)
 
-    def test_unknown_telegram_is_refused_and_creates_nothing(self):
-        response = self.sign_in('telegram', email=ALICE, email_verified=True)
-        self.assertRefused(response, 'no_account', 'telegram')
-        self.assertNotIn(SIGNUP_COOKIE, response.cookies)
+    def test_unknown_telegram_is_offered_signup_and_creates_nothing(self):
+        self.assertOffersSignup(self.sign_in('telegram', email=ALICE, email_verified=True))
         self.assertFalse(CustomUser.objects.exists())
 
     def test_email_claim_never_leads_to_an_account(self):
         make_user(ALICE)
-        self.assertRefused(self.sign_in('telegram', email=ALICE, email_verified=True), 'no_account', 'telegram')
+        self.assertOffersSignup(self.sign_in('telegram', email=ALICE, email_verified=True))
+        self.assertIsNone(self.client.get('/api/v1/auth/external/telegram/signup/').json()['email'])
 
     def test_token_without_the_numeric_id_is_refused(self):
         self.connect_in_db(make_user())
@@ -808,7 +812,7 @@ class PreHijackTests(CabinetTestCase):
 
         attacker = Client()
         self.client = attacker
-        self.assertRefused(self.sign_in('telegram'), 'no_account', 'telegram')
+        self.assertOffersSignup(self.sign_in('telegram'))
         response = self.sign_in('google', email='attacker@gmail.com')
         self.assertEqual(response['Location'], '/register/google')
         self.assertNoSession(response)
