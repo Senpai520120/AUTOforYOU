@@ -1,0 +1,26 @@
+# Pull-based automatic deploy (DEPLOY_NOTES.md section 10). Template: replace @USER@ and @DIR@ on install.
+[Unit]
+Description=AUTOforYOU: deploy origin/main if its CI run succeeded
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=@USER@
+SupplementaryGroups=docker
+WorkingDirectory=@DIR@
+ExecStart=/usr/bin/env bash @DIR@/scripts/auto-deploy.sh
+# A weak machine: services get longer to become healthy.
+Environment=DEPLOY_WAIT_TIMEOUT=900
+# Images are built one by one so that the running site stays reachable.
+Environment=DEPLOY_SEQUENTIAL_BUILD=1
+# A build may take long; without a limit of its own a hung run would block all later ones.
+TimeoutStartSec=3h
+# These lower the priority of the script, git and the compose client only: image builds run in the
+# Docker daemon and are not affected.
+Nice=15
+IOSchedulingClass=idle
+CPUWeight=20
+NoNewPrivileges=true
+ProtectSystem=full

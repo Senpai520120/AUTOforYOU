@@ -322,11 +322,13 @@ class CustomsRuleTests(SeededCase):
 
     @cache_invalidation_immediate
     def test_age_offset_from_rule(self):
-        base = D(self.calc().json()['breakdown']['excise_eur'])
+        # Counted from today: a fixed year would change the ratio every January.
+        year = TODAY.year - 8
+        base = D(self.calc(vehicle_year=year).json()['breakdown']['excise_eur'])
         rule = self._rule()
         rule.age_offset_years = 0
         rule.save()  # the signal invalidates the cache
-        new = D(self.calc().json()['breakdown']['excise_eur'])
+        new = D(self.calc(vehicle_year=year).json()['breakdown']['excise_eur'])
         # age 7 -> 8: the excise is proportional to the coefficient
         self.assertEqual((new / base).quantize(D('0.001')), (D(8) / D(7)).quantize(D('0.001')))
 
