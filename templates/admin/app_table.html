@@ -1,0 +1,43 @@
+{% load i18n %}
+<table>
+  <caption>
+    {% if app.app_url %}
+      <a href="{{ app.app_url }}" class="section" title="{% blocktranslate with name=app.name %}Models in the {{ name }} application{% endblocktranslate %}">{{ app.name }}</a>
+    {% else %}
+      <span class="section">{{ app.name }}</span>
+    {% endif %}
+    {% if on_home and app.description %}<span class="afy-group-note">{{ app.description }}</span>{% endif %}
+  </caption>
+  <thead class="visually-hidden">
+    <tr>
+      <th scope="col">{% translate 'Model name' %}</th>
+      <th scope="col">{% translate 'Add link' %}</th>
+      <th scope="col">{% translate 'Change or view list link' %}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for model in app.models %}
+      <tr class="model-{{ model.object_name|lower }}{% if model.admin_url in request.path|urlencode %} current-model{% endif %}">
+        <th scope="row">
+          {% if model.admin_url %}
+            <a href="{{ model.admin_url }}"{% if model.admin_url in request.path|urlencode %} aria-current="page"{% endif %}>{{ model.name }}</a>
+          {% else %}
+            {{ model.name }}
+          {% endif %}
+        </th>
+        <td>
+          {% if model.add_url %}<a href="{{ model.add_url }}" class="addlink">{% translate 'Add' %}</a>{% endif %}
+        </td>
+        <td>
+          {% if model.admin_url and show_changelinks %}
+            {% if model.view_only %}
+              <a href="{{ model.admin_url }}" class="viewlink">{% translate 'View' %}</a>
+            {% else %}
+              <a href="{{ model.admin_url }}" class="changelink">{% translate 'Change' %}</a>
+            {% endif %}
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+  </tbody>
+</table>

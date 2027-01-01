@@ -2,6 +2,7 @@
 
 The number of queries does not depend on the number of rows. Days are Europe/Kyiv days, a day without data is zero.
 """
+import logging
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
@@ -27,6 +28,8 @@ from users.models import DealerApplication
 
 from .models import DailyMetric, MetricKey
 from .reports import unanswered_lead_queryset
+
+logger = logging.getLogger(__name__)
 
 PERIODS = (7, 30, 90)
 CENT = Decimal('0.01')
@@ -80,21 +83,34 @@ def _section(label: str, flag: str, enabled: bool, pause: SectionPause | None) -
             'blocked': allowed and not enabled and pause is None}
 
 
+def _safe(count_queue) -> dict:
+    """One broken counter must not take down the admin home page: it is logged and shown as «—»."""
+    try:
+        return count_queue()
+    except Exception:
+        logger.exception('Admin queue counter failed')
+        return {'count': None, 'oldest': None}
+
+
 def _queue(queryset, since_field: str) -> dict:
-    return queryset.aggregate(count=Count('pk'), oldest=Min(since_field))
+    return _safe(lambda: queryset.aggregate(count=Count('pk'), oldest=Min(since_field)))
+
+
+def _listing_queue() -> dict:
+    data = LocalListing.objects.filter(status=LocalListing.Status.PENDING).aggregate(
+        # pending_since is empty for ads saved around LocalListing.save(), same rule as the moderation queue
+        count=Count('pk'), oldest=Min('pending_since'), oldest_created=Min('created_at', filter=Q(pending_since=None)))
+    data['oldest'] = min(filter(None, (data['oldest'], data.pop('oldest_created'))), default=None)
+    return data
 
 
 def action_items(now=None) -> list[dict]:
     """What waits for a person right now. `target` is (model, query string) of the filtered admin list."""
     now = now or timezone.now()
     warn_at = now - timedelta(hours=int(settings.LEAD_UNANSWERED_WARN_HOURS))
-    leads = unanswered_lead_queryset().aggregate(
-        count=Count('pk'), oldest=Min('created_at'), overdue=Count('pk', filter=Q(created_at__lte=warn_at)))
-    listings = LocalListing.objects.filter(status=LocalListing.Status.PENDING).aggregate(
-        # pending_since is empty for ads saved around LocalListing.save(), same rule as the moderation queue
-        count=Count('pk'), oldest=Min('pending_since'), oldest_created=Min('created_at', filter=Q(pending_since=None)))
-    listings['oldest'] = min(
-        filter(None, (listings['oldest'], listings.pop('oldest_created'))), default=None)
+    leads = _safe(lambda: unanswered_lead_queryset().aggregate(
+        count=Count('pk'), oldest=Min('created_at'), overdue=Count('pk', filter=Q(created_at__lte=warn_at))))
+    listings = _safe(_listing_queue)
 
     def item(label, data, model, query=''):
         return {'label': label, 'target': (model, query), **data}
@@ -102,7 +118,7 @@ def action_items(now=None) -> list[dict]:
     return [
         item('Заявки без відповіді', leads, Lead, 'unanswered=all'),
         item(f'Із них чекають понад {settings.LEAD_UNANSWERED_WARN_HOURS} год',
-             {'count': leads['overdue'], 'oldest': None}, Lead, 'unanswered=overdue'),
+             {'count': leads.get('overdue'), 'oldest': None}, Lead, 'unanswered=overdue'),
         item('Оголошення на модерації', listings, PendingLocalListingProxy),
         item('Анкети майстрів на модерації',
              _queue(ProProfile.objects.filter(status=ProStatus.MODERATION), 'submitted_at'),
