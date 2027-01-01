@@ -55,7 +55,8 @@ export default function HeaderView({ sections, user, unreadMessages, unreadNotif
   return (
     <header data-on-dark className="relative bg-header text-header-foreground">
       <div data-testid="header-row" className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-x-3">
-        <Link href="/" className="flex items-center gap-2 min-h-11 font-medium text-xl shrink-0">
+        <Link href="/"
+          className="-mx-2.5 flex items-center gap-2 min-h-11 rounded-full px-2.5 font-medium text-xl shrink-0 transition-colors hover:bg-header-foreground/10">
           <span className="text-accent">AUTO</span>
           <span>forYOU</span>
         </Link>
