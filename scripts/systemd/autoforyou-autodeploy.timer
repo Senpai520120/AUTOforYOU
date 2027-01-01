@@ -1,0 +1,11 @@
+# Runs autoforyou-autodeploy.service 5 minutes after boot and then 5 minutes after each run ends.
+[Unit]
+Description=AUTOforYOU: check for a new commit to deploy
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30
+
+[Install]
+WantedBy=timers.target
