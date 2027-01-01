@@ -33,6 +33,12 @@ class MissedDailyJobTests(TestCase):
         self._start_beat(self.now)
         self.assertFalse(self._is_due_now())
 
+    def test_disabled_job_is_left_without_a_starting_point(self):
+        PeriodicTask.objects.filter(pk=self.job.pk).update(enabled=False)
+        self._start_beat(self.now)
+        self.job.refresh_from_db()
+        self.assertIsNone(self.job.last_run_at)
+
     def test_known_time_of_the_last_run_is_kept(self):
         last_run = self.now - timedelta(days=3)
         PeriodicTask.objects.filter(pk=self.job.pk).update(last_run_at=last_run)

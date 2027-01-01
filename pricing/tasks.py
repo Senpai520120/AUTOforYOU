@@ -31,6 +31,9 @@ def fetch_nbu_rates_task(self):
         raise  # celery autoretry_for will catch and retry
 
     logger.info('NBU rates updated: %s', ', '.join(updated) if updated else 'none')
+    # After a missed morning beat sends the fetch and the 09:30 recount together: the recount could take the old rate.
+    from local_listings.tasks import recount_price_usd
+    recount_price_usd.delay()
     return updated
 
 

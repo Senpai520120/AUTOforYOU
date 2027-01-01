@@ -33,7 +33,8 @@ def _init_monitoring_beat(**kwargs):
 def _give_new_jobs_a_starting_point(**kwargs):
     from django.utils import timezone
     from django_celery_beat.models import PeriodicTask
-    PeriodicTask.objects.filter(last_run_at__isnull=True).update(last_run_at=timezone.now())
+    # Enabled ones only: a job switched on months later must not count as missed all that time.
+    PeriodicTask.objects.filter(enabled=True, last_run_at__isnull=True).update(last_run_at=timezone.now())
 
 
 # The watchdog measures its own wait in the queue (9.34). Connected here: beat publishes it.
