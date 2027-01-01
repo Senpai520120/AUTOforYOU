@@ -1,5 +1,9 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-01 — 9.94 registration through Telegram, branch `claude/amazing-kowalevski-8fef87`
+- An account without an email: sign-up through Telegram with consents, the address added and the account deleted after a confirmation in Telegram. Migration `users/0039`, flag `TELEGRAM_LOGIN_ENABLED` stays off.
+- Not checked: real Telegram (no keys and no public domain yet).
+
 ## 2026-12-30 — 10.41 fixes after the specialist reviews, branch `review-fixes`
 - Leads: the owner is alerted when a lead channel, the captcha provider or the exchange rate fails, the broker is reminded once about an unanswered lead, `launch_check` refuses a launch without a working channel, `NUM_PROXIES=1` and `ADMIN_ALLOWED_IPS`.
 - Calculator: one default route everywhere (one car gave two totals), only fee combinations that exist are offered, insurance is named among the exclusions, the form is in the first HTML.

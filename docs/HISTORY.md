@@ -233,6 +233,16 @@ by the engine formula, the thresholds of the pension fee — for 2026 and 2027. 
 | Which model does what | The main session may write small fixes itself, or only orchestrates | Opus only orchestrates, Sonnet writes all code, Haiku searches and runs the checks |
 | Pre-launch checks and listings | Run the checks locally or on GitHub; open listings with the first wave or later | Checks run on GitHub; listings stay closed until the lawyer's answer |
 
+### 6.6. January 1, 2027
+
+| Topic | Options | What was chosen |
+|---|---|---|
+| Registration through Telegram | Only sign-in to an existing account, or a new account without an email | A new account, the email is added later in the cabinet. Made, disabled until the keys and the live check |
+| An account without an email | A technical address or an empty field | An empty field: a technical address would receive letters and show up in exports |
+| What such an account may do | Write and post at once, or only after an email | Only after a confirmed email (owner), as for everybody else |
+| Proof instead of a password | Trust an open session, or confirm in Telegram again | Confirm in Telegram: a stolen session must not add an address or delete the account |
+| The bot chat as a way to sign in | — | Still not: only the Telegram a person registered with or connected for sign-in |
+
 ---
 
 ## 7. What was rejected or postponed
