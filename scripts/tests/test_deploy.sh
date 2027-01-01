@@ -53,6 +53,7 @@ case "$sub" in
         if [ "${IMAGE_TAG:-}" = "${STUB_UP_FAIL_TAG:-none}" ]; then exit 1; fi
         echo "${IMAGE_TAG:-}" > "$STUB_STATE/last_up_tag"
         exit 0 ;;
+    build) [ "$*" = "build ${STUB_BUILD_FAIL:-none}" ] && exit 1; exit 0 ;;
     *) exit 0 ;;
 esac
 MOCK
@@ -324,6 +325,20 @@ contains "CLOUDFLARE_PROXY=true: update-cloudflare-ips.sh called" "$(docker_log)
 new_project; mkenv "CLOUDFLARE_PROXY=false"
 run_deploy
 lacks "CLOUDFLARE_PROXY=false: update-cloudflare-ips.sh not called" "$(docker_log)" "update-cloudflare-ips.sh"
+
+builds() { grep -oE ' build( [a-z_]+)?$' "$STUB_LOG" | tr -d '\n' || true; }
+new_project; mkenv
+run_deploy --build
+check "build: one command by default" " build" "$(builds)"
+new_project; mkenv
+STUB_ENV="DEPLOY_SEQUENTIAL_BUILD=1" run_deploy --build
+check "sequential build: code 0" "0" "$RC"
+check "sequential build: one service at a time" " build backend build frontend build backup" "$(builds)"
+new_project; mkenv
+STUB_ENV="DEPLOY_SEQUENTIAL_BUILD=1 STUB_BUILD_FAIL=frontend" run_deploy --build
+check "sequential build failure: code 1" "1" "$RC"
+check "sequential build failure: stops at the failed service" " build backend build frontend" "$(builds)"
+lacks "sequential build failure: nothing is started" "$(docker_log)" " up "
 
 # ── 4a. EXPECTED_SHA, state file check, curl -k ──────────────────────────────
 FULL=cccccccccccccccccccccccccccccccccccccccc

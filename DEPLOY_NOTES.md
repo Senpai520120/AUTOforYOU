@@ -97,6 +97,7 @@ Order: checks → `git pull --ff-only` → DB backup (`scripts/backup.sh --now`,
 The frozen modules (`LOTS_ENABLED`, `B2B_ENABLED`, `DEALERS_ENABLED`, `SHIPMENTS_ENABLED`, `VIN_REPORTS_ENABLED`) with `DEBUG=false`
 trigger a warning, but not a stop. The permissions of the volumes `media`, `private_media`, `static` for the unprivileged user are set by the
 `volume_init` service on every start — `chown` by hand is not needed.
+On a weak machine (HDD, little memory) set `DEPLOY_SEQUENTIAL_BUILD=1`: images are built one after another instead of in parallel, which keeps the running site reachable.
 
 ## 6. Rollback
 
@@ -181,6 +182,28 @@ An honest trade-off: with `command=` the server **ignores** the command that CI 
 and the "is it the same commit" check is not performed — what is currently in `main` gets deployed (acceptable while code gets into `main` only through PRs; GitHub itself does not protect the branch of a private repository on the free plan).
 Choose: either `command=` (the key can do nothing else, no SHA check), or a key without `command=` (CI passes `EXPECTED_SHA`, but the key
 gives a shell as the `deploy` user). If the key is without restriction, at least keep it only in the `production` environment with the `main` branch.
+
+### Pull variant: the server behind NAT
+Use it instead of the SSH deploy above when GitHub cannot reach the server (leave `DEPLOY_ENABLED` unset: two automatic deploys would compete). No runner and no open ports: every 5 minutes a systemd timer starts `scripts/auto-deploy.sh`, and if `origin/main` has a new commit whose CI/CD push run **succeeded**, it fast-forwards to that commit and runs `EXPECTED_SHA=<sha> ./deploy.sh --build`. The unit sets `DEPLOY_SEQUENTIAL_BUILD=1`: images are built one by one, slower, but a weak machine keeps serving the site (set it for manual deploys there too).
+
+Needed on the server: `git`, `curl`, `python3`, `flock`; a clone on branch `main` without local changes, already deployed once by hand; the user in the `docker` group. Install from the project folder (replace `deploy` with that user):
+```bash
+sed -e "s|@USER@|deploy|g" -e "s|@DIR@|$PWD|g" scripts/systemd/autoforyou-autodeploy.service |
+  sudo tee /etc/systemd/system/autoforyou-autodeploy.service > /dev/null
+sudo cp scripts/systemd/autoforyou-autodeploy.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now autoforyou-autodeploy.timer
+```
+The units are copies: after a change in `scripts/systemd/` install them again.
+
+- Control (as the same user, without `sudo`): `./scripts/auto-deploy.sh --pause | --resume | --status`. Pause before a manual deploy that you may roll back. A commit that was once deployed is not deployed again, so `./deploy.sh --rollback` stays in place until a newer commit arrives.
+- Logs: `journalctl -u autoforyou-autodeploy.service`. Runs with nothing to do print nothing of their own.
+- A failed deploy: `deploy.sh` rolls the images back by itself (section 6), the unit is shown as failed, the commit is tried twice in total, interrupted runs included (`AUTODEPLOY_MAX_ATTEMPTS`) and then skipped until a newer one. The working copy stays at the new commit. To try the same commit again after fixing the cause: delete `.deploy/autodeploy_state`.
+- Red or unfinished CI, or no answer from GitHub: nothing is deployed, the next run checks again.
+
+Limits:
+- The GitHub API is asked without a token, so the repository must be public. For a private one, `git fetch` needs a read-only deploy key and the script needs `GITHUB_TOKEN` (read access to Actions): put it in a root-only file and add `EnvironmentFile=` with its path through `sudo systemctl edit autoforyou-autodeploy.service`.
+- Whoever can merge into `main` runs code on the server.
 
 ## 11. Common errors
 

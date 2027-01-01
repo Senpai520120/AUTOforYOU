@@ -13,6 +13,7 @@
 #   COMPOSE_PROJECT_NAME  Compose project name (standard Compose variable)
 #   EXPECTED_SHA          full sha of the commit that must be on the server after --pull (set by CI)
 #   DEPLOY_WAIT_TIMEOUT   seconds for `up --wait` (default 300)
+#   DEPLOY_SEQUENTIAL_BUILD  1 = build images one after another, for a weak machine that must keep serving
 #   DEPLOY_SMOKE_RETRIES, DEPLOY_SMOKE_SLEEP  number and pause (s) of smoke attempts (15 and 2)
 set -euo pipefail
 
@@ -31,6 +32,8 @@ SMOKE_SLEEP="${DEPLOY_SMOKE_SLEEP:-2}"
 # Services we wait for (healthy). bot exits with 0 without a token, so bot and backup are not waited for:
 # they are started by a second call without --wait.
 WAIT_SERVICES=(db redis backend frontend nginx celery_worker celery_beat)
+# Services with a `build:` section in docker-compose.yml; bot and celery use the backend image.
+BUILD_SERVICES=(backend frontend backup)
 
 log() { echo "[deploy] $*"; }
 warn() { echo "[deploy] WARNING: $*" >&2; }
@@ -274,13 +277,20 @@ do_backup() {
 }
 
 up_stack() { # $1 = tag; $2 = --build or empty
-    local tag="$1" build="${2:-}"
+    local tag="$1" build="${2:-}" service
     local -a args=(up -d --wait --wait-timeout "$WAIT_TIMEOUT")
     # Build first, then start: the backend image is built only by the backend service, while celery/bot take
     # it by tag. With `up --build`, Compose may ask the registry for this tag before the build ends
     # build finished ("pull access denied for autoforyou-backend", CI 2026-11-03).
     if [ -n "$build" ]; then
-        IMAGE_TAG="$tag" dc build || return 1
+        if [ "${DEPLOY_SEQUENTIAL_BUILD:-}" = 1 ]; then
+            # Parallel builds on an HDD starve the running site of disk and memory.
+            for service in "${BUILD_SERVICES[@]}"; do
+                IMAGE_TAG="$tag" dc build "$service" || return 1
+            done
+        else
+            IMAGE_TAG="$tag" dc build || return 1
+        fi
     fi
     # Worker and beat stop before the backend of another version starts, so an old worker takes no task of the new
     # code. The reverse is not covered: on a rollback see docs/RUNBOOK.md.
