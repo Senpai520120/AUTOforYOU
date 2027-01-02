@@ -66,8 +66,9 @@ test('importer registers with regions, sees the next step and finds the types in
 
   await importer.uncheck();
   await page.getByRole('button', { name: 'Зберегти' }).click();
-  await expect(page.getByText('Зміни збережено')).toBeVisible();
-  await page.reload();
+  await expect(page).toHaveURL(/\/me$/);
+  await expect(page.getByTestId('flash-message')).toHaveText('Зміни збережено');
+  await page.goto('/me/profile');
   await expect(privatePerson).toBeChecked();
   await expect(importer).not.toBeChecked();
 });

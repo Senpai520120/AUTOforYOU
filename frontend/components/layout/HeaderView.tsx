@@ -79,6 +79,10 @@ export default function HeaderView({ sections, user, unreadMessages, unreadNotif
               {isSectionVisible('/me/messages', context) && (
                 <IconLink href="/me/messages" label={ACCOUNT_MENU_LABELS.messages} icon={MessageSquare} unread={unreadMessages} />
               )}
+              <Link href="/me" aria-label="Мій кабінет"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full lg:hidden">
+                <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={32} eager />
+              </Link>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button

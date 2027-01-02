@@ -191,7 +191,7 @@ test.describe('Seed (C2C on, posting closed)', () => {
         (r) => r.url().includes('/api/v1/messages/unread-count/'),
         async () => {
           await page.goto('/me');
-          await expect(page.getByRole('link', { name: 'Сповіщення' }).first()).toBeVisible();
+          await expect(page.getByRole('main').getByRole('link', { name: 'Сповіщення' }).first()).toBeVisible();
         },
       );
       await expect(page.getByRole('banner').locator('a[href="/me/messages"]')).toHaveCount(0);

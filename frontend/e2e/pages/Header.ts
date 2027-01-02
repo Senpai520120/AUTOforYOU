@@ -17,7 +17,8 @@ export class Header {
     this.accountButton = this.root.getByRole('button', { name: 'Кабінет' });
     this.accountMenu = page.getByRole('menu');
     // includeHidden: the open sheet is modal and hides the rest of the page from the accessibility tree.
-    this.burger = page.getByRole('button', { name: 'Меню', includeHidden: true });
+    // Anchored: the side panel of the cabinet has «Згорнути меню».
+    this.burger = page.getByRole('button', { name: /^Меню/, includeHidden: true });
     this.mobileMenu = page.getByRole('navigation', { name: 'Мобільне меню' });
   }
 

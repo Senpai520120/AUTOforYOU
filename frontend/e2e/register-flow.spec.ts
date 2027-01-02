@@ -29,7 +29,7 @@ test.describe('Registration to the end (23-P6)', () => {
     await page.getByRole('button', { name: 'Увійти' }).click();
 
     await expect(page).toHaveURL(/\/me$/);
-    await expect(page.getByText(uniqueEmail).first()).toBeVisible();
+    await expect(page.getByRole('main').getByText(uniqueEmail).first()).toBeVisible();
   });
 
   test('duplicate email → the same screen «Перевірте пошту», without revealing anything (01-S11)', async ({ page }) => {

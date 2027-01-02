@@ -155,7 +155,7 @@ test.describe('Payment history', () => {
     test('payments off: «Платні послуги тимчасово недоступні», no «Платежі» item in the menu', async ({ page }) => {
       test.skip(paymentsOn, 'Сценарій для стека з PAYMENTS_ENABLED=false');
       await page.goto('/me');
-      await expect(page.getByRole('link', { name: /Профіль/ })).toBeVisible();
+      await expect(page.getByRole('main').getByRole('link', { name: /Профіль/ })).toBeVisible();
       await expect(page.getByRole('link', { name: /^Платежі/ })).toHaveCount(0);
       await page.goto('/me/payments');
       await expect(page.getByText('Платні послуги тимчасово недоступні')).toBeVisible();
@@ -164,7 +164,7 @@ test.describe('Payment history', () => {
     test('payments on: the «Платежі» item is in the account menu', async ({ page }) => {
       test.skip(!paymentsOn, 'Платежі вимкнені на цьому стеку (PAYMENTS_ENABLED=false)');
       await page.goto('/me');
-      await expect(page.getByRole('link', { name: /^Платежі/ })).toBeVisible();
+      await expect(page.getByRole('main').getByRole('link', { name: /^Платежі/ })).toBeVisible();
     });
   });
 

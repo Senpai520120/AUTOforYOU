@@ -29,7 +29,7 @@ test.describe('Login via SSO @sso', () => {
     await page.locator('#kc-login').click();
 
     await expect(page).toHaveURL(/localhost\/me$/);
-    await expect(page.getByText(AD_EMAIL).first()).toBeVisible();
+    await expect(page.getByRole('main').getByText(AD_EMAIL).first()).toBeVisible();
     const profile = await page.request.get('/api/v1/auth/profile/');
     expect(profile.status()).toBe(200);
     expect((await profile.json()).email).toBe(AD_EMAIL);

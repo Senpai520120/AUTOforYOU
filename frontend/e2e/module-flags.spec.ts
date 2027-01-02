@@ -107,7 +107,7 @@ test.describe('Modules frozen: logged-in user', () => {
     const ctx = await browser.newContext({ storageState: asRole('buyer') });
     const page = await ctx.newPage();
     await page.goto('/me');
-    await expect(page.getByRole('link', { name: /Мої розрахунки/ })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: /Мої розрахунки/ })).toBeVisible();
     await expect(page.locator('a[href="/me/shipments"]')).toHaveCount(0);
     await ctx.close();
   });

@@ -1,12 +1,16 @@
 import type { Metadata } from 'next';
 import { IBM_Plex_Sans } from 'next/font/google';
 import './globals.css';
+import { cookies } from 'next/headers';
 import { AuthProvider } from '@/lib/auth-context';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
+import CabinetSidebar from '@/components/layout/CabinetSidebar';
+import UnreadCountsPoller from '@/components/layout/UnreadCountsPoller';
 import AnnouncementBar from '@/components/layout/AnnouncementBar';
 import LeadActionBar from '@/components/leads/LeadActionBar';
 import { getSiteSettings } from '@/lib/site-settings';
+import { isCollapsedCookie, SIDEBAR_COOKIE } from '@/lib/cabinet-menu';
 import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import CookieBanner from '@/components/ui/CookieBanner';
 import AnalyticsLoader from '@/components/analytics/AnalyticsLoader';
@@ -54,6 +58,8 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const [c2c, sections, settings] = await Promise.all([getC2CFlags(), getSiteSections(), getSiteSettings()]);
+  // Read on the server so that the first paint has the panel at its width.
+  const sidebarCollapsed = isCollapsedCookie((await cookies()).get(SIDEBAR_COOKIE)?.value);
   return (
     // suppressHydrationWarning: the script of CookieBanner adds an attribute here before React starts.
     <html lang="uk" className={`${plexSans.variable} h-full`} suppressHydrationWarning>
@@ -68,12 +74,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <CookieBanner initialHasGa4={Boolean(settings?.analytics?.ga4_id)}
             initialHasCf={Boolean(settings?.analytics?.cloudflare_token)} />
           <AnnouncementBar settings={settings} />
+          <UnreadCountsPoller sections={sections} />
           <Header sections={sections} />
-          <main id="main" tabIndex={-1} className="flex-1 focus:outline-none max-w-7xl mx-auto w-full px-4 py-8">
-            <FlashMessage />
-            <SessionCheckNotice />
-            {children}
-          </main>
+          {/* The panel stands beside <main>, not inside: the skip link passes it. */}
+          <div className="flex flex-1 w-full max-w-7xl mx-auto">
+            <CabinetSidebar sections={sections} initialCollapsed={sidebarCollapsed} />
+            <main id="main" tabIndex={-1} className="flex-1 min-w-0 px-4 py-8 focus:outline-none">
+              <FlashMessage />
+              <SessionCheckNotice />
+              {children}
+            </main>
+          </div>
           <Footer />
           <LeadActionBar telegramUrl={telegramBotUrl(settings) || telegramChannelUrl(settings)}
             leadsOpen={!settings || Boolean(settings.partner_consent_text?.trim())} />

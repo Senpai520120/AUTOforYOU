@@ -72,7 +72,7 @@ test.describe('Email case (1.17, D2)', () => {
 
     await uiLogin(page, mixedCase(uniqueEmail), password);
     await expect(page).toHaveURL(/\/me$/);
-    await expect(page.getByText(uniqueEmail).first()).toBeVisible();
+    await expect(page.getByRole('main').getByText(uniqueEmail).first()).toBeVisible();
   });
 
   test('repeated registration in another case — neutral screen, not «акаунт створено»', async ({ page, request, uniqueEmail }) => {
