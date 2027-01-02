@@ -1,5 +1,5 @@
 'use client';
-import Image from 'next/image';
+import MediaImage from '@/components/ui/MediaImage';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { dealerPageApi } from '@/api/dealers';
@@ -157,7 +157,7 @@ export default function DealerPageForm({ initial }: { initial: MyDealerPage }) {
         <legend className={FIELD_LABEL_CLASS}>Логотип</legend>
         {form.logo && (
           <div className="relative size-24 overflow-hidden rounded-lg border border-border bg-background">
-            <Image src={form.logo} alt="Ваш логотип" fill sizes="96px" className="object-contain" />
+            <MediaImage src={form.logo} alt="Ваш логотип" fill sizes="96px" className="object-contain" />
           </div>
         )}
         <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} aria-label="Файл логотипа"

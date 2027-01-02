@@ -4,7 +4,7 @@
  * finished
  * later, only sending to moderation needs the fields listed in `missing`.
  */
-import Image from 'next/image';
+import MediaImage from '@/components/ui/MediaImage';
 import Link from 'next/link';
 import { useState } from 'react';
 import { servicesApi } from '@/api/services';
@@ -309,7 +309,7 @@ function PhotosStep({ profile, busy, onAdd, onDelete }: {
         {profile.photos.map(photo => (
           <li key={photo.id} className="space-y-1">
             <div className="relative aspect-square overflow-hidden rounded-lg bg-secondary">
-              <Image src={photo.thumbnail} alt={photo.caption || 'Фото роботи'} fill sizes="200px" className="object-cover" />
+              <MediaImage src={photo.thumbnail} alt={photo.caption || 'Фото роботи'} fill sizes="200px" className="object-cover" />
             </div>
             {photo.caption && <p className="text-xs text-muted-foreground">{photo.caption}</p>}
             <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setRemoving(photo.id)}>

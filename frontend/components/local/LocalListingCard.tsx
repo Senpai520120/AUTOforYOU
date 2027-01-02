@@ -3,8 +3,7 @@
 import { useState, ViewTransition } from 'react';
 import { listingPhotoTransition } from '@/lib/view-transitions';
 import Link from 'next/link';
-import Image from 'next/image';
-import { isLocalMediaUrl } from '@/lib/media';
+import MediaImage from '@/components/ui/MediaImage';
 import { LocalListing } from '@/lib/types';
 import ChannelBadge from '@/components/local/ChannelBadge';
 import LinkPending from '@/components/ui/LinkPending';
@@ -50,14 +49,13 @@ export default function LocalListingCard({ listing, priority = false }: { listin
       <Card className={`group relative h-full gap-0 overflow-hidden py-0 shadow-none transition-colors hover:border-foreground/40 has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring ${isTop ? 'border-foreground/40' : ''}`}>
         <ViewTransition name={listingPhotoTransition(listing.id)} share="listing-photo" default="none">
         <div className="relative block aspect-[4/3] bg-muted">
-          <Image
+          <MediaImage
             src={imgSrc}
             alt={`${listing.make} ${listing.model} ${listing.year}`}
             fill
             {...(priority ? { loading: 'eager', fetchPriority: 'high' } as const : {})}
             className="object-cover"
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            unoptimized={isLocalMediaUrl(imgSrc)}
             onError={() => setFailedSrc(original)}
           />
           {isTop && (

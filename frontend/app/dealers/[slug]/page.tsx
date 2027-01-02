@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import Image from 'next/image';
+import MediaImage from '@/components/ui/MediaImage';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -83,7 +83,7 @@ export default async function DealerPage({ params, searchParams }: { params: Par
         <div className="flex flex-wrap items-center gap-3">
           {d.logo && (
             <div className="relative size-20 shrink-0 overflow-hidden rounded-lg border border-border bg-background">
-              <Image src={d.logo} alt={`Логотип ${d.name}`} fill sizes="80px" className="object-contain" />
+              <MediaImage src={d.logo} alt={`Логотип ${d.name}`} fill sizes="80px" className="object-contain" />
             </div>
           )}
           <div className="min-w-0">

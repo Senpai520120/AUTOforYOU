@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
+import MediaImage from '@/components/ui/MediaImage';
 import { notFound } from 'next/navigation';
 import DirectMessageButton from '@/components/messaging/DirectMessageButton';
 import JsonLd from '@/components/seo/JsonLd';
@@ -110,7 +110,7 @@ export default async function ProPage({ params }: Props) {
                 <figure>
                   <a href={photo.image} target="_blank" rel="noopener"
                     className="relative block aspect-square overflow-hidden rounded-lg bg-secondary">
-                    <Image src={photo.thumbnail} alt={photo.caption || 'Фото роботи'} fill
+                    <MediaImage src={photo.thumbnail} alt={photo.caption || 'Фото роботи'} fill
                       sizes="(min-width: 640px) 240px, 50vw" className="object-cover" />
                   </a>
                   {photo.caption && <figcaption className="mt-1 text-xs text-muted-foreground">{photo.caption}</figcaption>}

@@ -1,7 +1,6 @@
 'use client';
 import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import Image from 'next/image';
-import { isLocalMediaUrl } from '@/lib/media';
+import MediaImage from '@/components/ui/MediaImage';
 import { localApi, type FailedUpload } from '@/api/local';
 import { LocalConfig, LocalListingImage } from '@/lib/types';
 import { ApiError, firstDataMessage } from '@/lib/errors';
@@ -271,13 +270,12 @@ export default function PhotoUploadBlock({ listingId, config, initial = [], remo
           {images.map((img, idx) => (
             <div key={img.id} data-testid="photo-tile" className="space-y-1">
               <div className="relative group aspect-square rounded-lg overflow-hidden border border-border">
-                <Image
+                <MediaImage
                   src={imgSrc(img)}
                   alt={`Фото ${idx + 1} з ${images.length}`}
                   fill
                   className="object-cover"
                   sizes="150px"
-                  unoptimized={isLocalMediaUrl(imgSrc(img))}
                 />
                 {img.is_primary && (
                   <span className="absolute top-1 left-1 bg-primary text-primary-foreground text-[10px] font-medium px-1.5 py-0.5 rounded">

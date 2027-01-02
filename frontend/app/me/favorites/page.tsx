@@ -3,8 +3,7 @@ import { AVAILABILITY_LABELS } from '@/lib/labels';
 import { useEffect, useRef, useState } from 'react';
 import { useRequireAuth } from '@/lib/use-require-auth';
 import Link from 'next/link';
-import Image from 'next/image';
-import { isLocalMediaUrl } from '@/lib/media';
+import MediaImage from '@/components/ui/MediaImage';
 import { addFavorite, getFavorites, removeFavorite } from '@/api/favorites';
 import type { FavoriteAvailable, FavoriteItem } from '@/lib/types';
 import LoadingState from '@/components/ui/LoadingState';
@@ -111,13 +110,13 @@ export default function FavoritesPage() {
           ) : (
             <li key={item.id} className="bg-card border border-border rounded-xl overflow-hidden flex gap-4 hover:shadow-md transition-shadow">
               <Link href={item.url} className="flex-shrink-0 relative w-32 h-24 bg-muted">
-                <Image
+                <MediaImage
                   src={item.image_url || PLACEHOLDER}
                   alt={item.title}
                   fill
                   className="object-cover"
                   sizes="128px"
-                  unoptimized={item.listing_type === 'imported' || isLocalMediaUrl(item.image_url)}
+                  unoptimized={item.listing_type === 'imported'}
                   onError={(e) => { (e.currentTarget as HTMLImageElement).src = PLACEHOLDER; }}
                 />
               </Link>
