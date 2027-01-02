@@ -1,6 +1,8 @@
-import type { Ref } from 'react';
+import { useRef, useState, type Ref } from 'react';
+import PhotoViewer from '@/components/local/PhotoViewer';
 import MessagePhotos from '@/components/messaging/MessagePhotos';
 import MessageWarnings from '@/components/messaging/MessageWarnings';
+import { API_URL } from '@/lib/config';
 import { timeAgo } from '@/lib/format';
 import type { ConversationDetail } from '@/lib/types';
 
@@ -13,8 +15,33 @@ interface Props {
 }
 
 export default function MessageList({ conversation: active, userId, loadingEarlier, onLoadEarlier, logRef }: Props) {
+  // By id: messages that arrive or load meanwhile must not swap the photo on the screen.
+  const [openPhoto, setOpenPhoto] = useState<number | null>(null);
+  const opener = useRef<HTMLElement>(null);
+  const photos = active.messages.flatMap(m => m.images.map(photo => ({
+    id: photo.id,
+    src: `${API_URL}${photo.url}`,
+    alt: `Фото від ${(m.is_me ?? m.sender === userId) ? 'вас' : m.sender_name}`,
+  })));
+  const photoIndex = photos.findIndex(p => p.id === openPhoto);
+
   return (
-    // Focusable for scrolling with the keyboard. No scroll anchoring: useChatScroll keeps the place itself.
+    <>
+    {/* Outside the log, otherwise a screen reader would announce it as a new message. */}
+    {photoIndex >= 0 && (
+      <PhotoViewer
+        photos={photos}
+        index={photoIndex}
+        onIndexChange={i => setOpenPhoto(photos[i].id)}
+        onClose={() => {
+          setOpenPhoto(null);
+          opener.current?.focus();
+        }}
+        label="Фото з листування на весь екран"
+        direct
+      />
+    )}
+    {/* Focusable for scrolling with the keyboard. No scroll anchoring: useChatScroll keeps the place itself. */}
     <div ref={logRef} role="log" aria-label="Листування" aria-live="polite" aria-relevant="additions" tabIndex={0}
       className="flex-1 min-h-32 overflow-y-auto [overflow-anchor:none] px-5 py-4 space-y-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
       {active.has_earlier && (
@@ -36,7 +63,8 @@ export default function MessageList({ conversation: active, userId, loadingEarli
                 {!isMine && (
                   <div className="text-xs font-medium mb-1 text-muted-foreground">{msg.sender_name}</div>
                 )}
-                <MessagePhotos photos={msg.images} author={isMine ? 'вас' : msg.sender_name} />
+                <MessagePhotos photos={msg.images} author={isMine ? 'вас' : msg.sender_name}
+                  onOpen={(photo, element) => { opener.current = element; setOpenPhoto(photo.id); }} />
                 {msg.text && <p className="whitespace-pre-wrap break-words">{msg.text}</p>}
                 {/* The sender deleted their account: the photos went with it. */}
                 {!msg.text && !msg.images.length && <p className="italic">Фото видалено</p>}
@@ -51,5 +79,6 @@ export default function MessageList({ conversation: active, userId, loadingEarli
         })
       )}
     </div>
+    </>
   );
 }

@@ -12,12 +12,15 @@ const CONTROL =
  * Full-screen photo gallery (9.10) on a native modal <dialog>: the browser keeps the focus inside and closes it
  * on Escape. No animations, so there is nothing to reduce. Mount it only while the gallery is open.
  */
-export default function PhotoViewer({ photos, index, onIndexChange, onError, onClose }: {
+export default function PhotoViewer({ photos, index, onIndexChange, onError, onClose, label = 'Фото авто на весь екран', direct }: {
   photos: { src: string; alt: string }[];
   index: number;
   onIndexChange: (index: number) => void;
-  onError: (index: number) => void;
+  onError?: (index: number) => void;
   onClose: () => void;
+  label?: string;
+  /** The browser takes the files itself: private ones need its session cookie, which the image optimizer has not. */
+  direct?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   // No close() on unmount: its close event would shut the gallery again when React re-runs effects in dev.
@@ -29,7 +32,7 @@ export default function PhotoViewer({ photos, index, onIndexChange, onError, onC
   return (
     <dialog
       ref={ref}
-      aria-label="Фото авто на весь екран"
+      aria-label={label}
       data-testid="photo-viewer"
       onClose={onClose}
       onKeyDown={(e) => {
@@ -54,7 +57,8 @@ export default function PhotoViewer({ photos, index, onIndexChange, onError, onC
               fill
               className="object-contain"
               sizes="100vw"
-              onError={() => onError(i)}
+              unoptimized={direct}
+              onError={() => onError?.(i)}
             />
           )} />
       </div>
