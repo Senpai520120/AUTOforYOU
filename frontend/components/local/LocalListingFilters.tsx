@@ -439,7 +439,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
           {!hydrated ? 'Застосувати' : pending || count === null ? 'Показати оголошення' : `Показати ${listingsCount(count)}`}
         </Button>
         {activeCount > 0 && (
-          <Button type="button" variant="outline" onClick={reset}>
+          <Button type="button" variant="outline" aria-label="Скинути фільтри" onClick={reset}>
             <span className="md:hidden">Скинути</span>
             <span className="max-md:hidden">Скинути фільтри</span>
           </Button>
