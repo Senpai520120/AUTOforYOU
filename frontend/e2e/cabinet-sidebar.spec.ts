@@ -249,7 +249,8 @@ test.describe('9.99 the panel under the avatar', () => {
     test(`motion ${motion}: animation ${name}`, async ({ page, header }) => {
       await page.emulateMedia({ reducedMotion: motion });
       await page.goto(PAGE);
-      await expect(await header.openAccountMenu()).toHaveCSS('animation-name', name);
+      await header.openAccountMenu();
+      await expect(page.getByRole('dialog', { name: 'Кабінет' })).toHaveCSS('animation-name', name);
     });
   }
 
