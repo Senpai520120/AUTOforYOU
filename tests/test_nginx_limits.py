@@ -31,6 +31,12 @@ class ApiLimitTests(SimpleTestCase):
 
 
 class AdminSignInLimitTests(SimpleTestCase):
+    def test_admin_opens_only_at_its_plain_address(self):
+        # The behaviour is checked by scripts/check-infra.sh nginx.
+        block = re.search(r'^location \^~ /admin/ \{(.*?)^\}', _read('templates', 'locations.conf.template'),
+                          re.M | re.S)[1]
+        self.assertIn('if ($request_uri !~ "^/admin/") { return 404; }', block)
+
     def test_password_and_code_pages_are_limited_by_one_key(self):
         template = _read('templates', 'default.conf.template')
         pattern = re.search(r'^map \$uri \$admin_login_key \{\n\s+~(\S+)\s+\$visitor;', template, re.M)[1]

@@ -178,6 +178,11 @@ class RequiredVarsTests(LaunchCheckTestCase):
         code, out = self.run_check(EMAIL_HOST='your-smtp-host')
         self.assertFails(code, out, 'EMAIL_HOST: заглушка')
 
+    def test_sender_address_may_carry_a_name(self):
+        self.assertOk(*self.run_check(DEFAULT_FROM_EMAIL='Shop <noreply@shop.example.test>'))
+        code, out = self.run_check(DEFAULT_FROM_EMAIL='Shop <your-address>')
+        self.assertFails(code, out, 'DEFAULT_FROM_EMAIL: заглушка')
+
     def test_weak_secret_key_is_error(self):
         for key in ('short', 'django-insecure-' + 'x' * 60, 'REPLACE-' + 'y' * 60):
             with self.subTest(key=key[:12]):

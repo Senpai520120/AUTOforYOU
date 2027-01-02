@@ -1,5 +1,9 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-02 — fixes after a check of the running site, branch `fix/server-hardening`
+- A daily job that had never run was skipped if the machine was off at its hour: the exchange rate stayed a demo one and the night jobs never started. `core/celery.py` gives a new job its starting point when beat starts.
+- `launch_check`: the sender address with a name is not a placeholder. nginx opens the admin only at its plain address (`check-infra.sh nginx` checks it with requests). gunicorn without the unused control socket.
+
 ## 2027-01-01 — 9.96 code from the email for the admin, branch `feat/admin-email-code`
 - With `ADMIN_EMAIL_CODE_ENABLED=true` every admin page asks for a 6-digit code after the password; off by default. `core/admin_code.py`, page `/admin/code/`, command `admin_login_code`.
 - Staff cannot change their own email on the site while it is on: the code is sent there.
