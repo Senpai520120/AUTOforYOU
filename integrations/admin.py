@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.utils.html import format_html
 from django.views.decorators.http import require_POST
 
+from core.admin_actions import has_own_page
 from core.modules import module_enabled
 from vehicles.models import Vehicle
 
@@ -263,6 +264,7 @@ class LotSourceAdmin(admin.ModelAdmin):
     def has_delete_lots_permission(self, request):
         return request.user.has_perm('listings.delete_listing')
 
+    @has_own_page
     @admin.action(description='Видалити всі лоти джерела', permissions=['delete_lots'])
     def delete_all_lots(self, request, queryset):
         if request.POST.get('confirm') != 'yes':

@@ -1,0 +1,7 @@
+{% extends "admin/change_list.html" %}
+{% load admin_filter_state %}
+
+{% block filters %}
+  {% mark_open_filters cl %}
+  {{ block.super }}
+{% endblock %}

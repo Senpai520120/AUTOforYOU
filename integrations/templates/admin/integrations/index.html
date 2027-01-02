@@ -10,6 +10,7 @@
             <a class="afy-card{% if item.count %} afy-card-alert{% endif %}" href="{{ item.url }}">
               <span class="afy-card-number">{{ item.count|default_if_none:"—" }}</span>
               <span class="afy-card-label">{{ item.label }}</span>
+              {% if item.detail %}<span class="afy-card-note">{{ item.detail }}</span>{% endif %}
               {% if item.waiting %}<span class="afy-card-note">найдовше чекає {{ item.waiting }}</span>{% endif %}
             </a>
           </li>
@@ -31,6 +32,8 @@
     </ul>
   {% endif %}
 
-  {% include "admin/app_list.html" with app_list=app_list show_changelinks=True on_home=True %}
+  <div class="afy-groups">
+    {% include "admin/app_list.html" with app_list=app_list on_home=True %}
+  </div>
 </div>
 {% endblock %}

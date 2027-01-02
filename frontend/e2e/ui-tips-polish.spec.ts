@@ -80,12 +80,13 @@ test.describe('10.36 catalog search', () => {
   test('suggests makes, then the models of the typed make', async ({ page }) => {
     await page.goto('/ua');
     const search = page.getByLabel('Пошук', { exact: true });
-    const options = page.locator(`datalist[id$="search-options"] option`);
+    const options = page.getByRole('listbox', { name: 'Підказки' }).getByRole('option');
+    await search.focus();
     await expect(options).toHaveCount(0);
     await search.fill('Sko');
-    await expect(page.locator('datalist[id$="search-options"] option[value="Skoda"]')).toHaveCount(1);
+    await expect(page.getByRole('option', { name: 'Skoda', exact: true })).toBeVisible();
     await search.fill('Skoda ');
-    await expect(page.locator('datalist[id$="search-options"] option[value="Skoda Octavia"]')).toHaveCount(1);
+    await expect(page.getByRole('option', { name: 'Skoda Octavia', exact: true })).toBeVisible();
   });
 });
 

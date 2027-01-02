@@ -1,4 +1,8 @@
 {% load i18n %}
+{% comment %}
+Django's table of one menu group. The home page is compact: a section's name opens its list, «+» adds a record.
+The sidebar filter of nav_sidebar.js searches th[scope=row] > a.
+{% endcomment %}
 <table>
   <caption>
     {% if app.app_url %}
@@ -10,9 +14,9 @@
   </caption>
   <thead class="visually-hidden">
     <tr>
-      <th scope="col">{% translate 'Model name' %}</th>
-      <th scope="col">{% translate 'Add link' %}</th>
-      <th scope="col">{% translate 'Change or view list link' %}</th>
+      <th scope="col">Розділ</th>
+      <th scope="col">Додати</th>
+      {% if not on_home %}<th scope="col">Список</th>{% endif %}
     </tr>
   </thead>
   <tbody>
@@ -26,17 +30,25 @@
           {% endif %}
         </th>
         <td>
-          {% if model.add_url %}<a href="{{ model.add_url }}" class="addlink">{% translate 'Add' %}</a>{% endif %}
-        </td>
-        <td>
-          {% if model.admin_url and show_changelinks %}
-            {% if model.view_only %}
-              <a href="{{ model.admin_url }}" class="viewlink">{% translate 'View' %}</a>
+          {% if model.add_url %}
+            {% if on_home %}
+              <a href="{{ model.add_url }}" class="afy-add" aria-label="Додати: {{ model.name }}" title="Додати: {{ model.name }}">+</a>
             {% else %}
-              <a href="{{ model.admin_url }}" class="changelink">{% translate 'Change' %}</a>
+              <a href="{{ model.add_url }}" class="addlink">{% translate 'Add' %}</a>
             {% endif %}
           {% endif %}
         </td>
+        {% if not on_home %}
+          <td>
+            {% if model.admin_url and show_changelinks %}
+              {% if model.view_only %}
+                <a href="{{ model.admin_url }}" class="viewlink">{% translate 'View' %}</a>
+              {% else %}
+                <a href="{{ model.admin_url }}" class="changelink">{% translate 'Change' %}</a>
+              {% endif %}
+            {% endif %}
+          </td>
+        {% endif %}
       </tr>
     {% endfor %}
   </tbody>

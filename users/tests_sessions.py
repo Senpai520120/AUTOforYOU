@@ -8,6 +8,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework.throttling import SimpleRateThrottle
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import AccessToken
 
 from tests.base import CleanCacheTestCase
@@ -245,6 +246,127 @@ class EndTests(SessionTestCase):
             format='json', HTTP_X_CSRFTOKEN=self.laptop.cookies['csrftoken'].value)
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row['current'] for row in self.laptop.get(URL).data], [True])
+
+
+@override_settings(REFRESH_REUSE_GRACE_SECONDS=120)
+class LostRefreshAnswerTests(SessionTestCase):
+    """The server rotated the token but the answer never arrived: the browser still holds the old one."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = self.sign_in()
+        self.old = self.refresh_token(self.client)
+        self.lost = self.refresh(self.old)
+        self.assertEqual(self.lost.status_code, 200)
+
+    def age_rotation(self, seconds):
+        BlacklistedToken.objects.update(blacklisted_at=timezone.now() - timedelta(seconds=seconds))
+
+    def assert_refused(self, token):
+        response = self.refresh(token)
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.cookies['refresh'].value, '')
+
+    def test_the_old_token_works_once_more_and_gives_working_cookies(self):
+        response = self.refresh(self.old)
+        self.assertEqual(response.status_code, 200)
+        client = APIClient()
+        client.cookies['access'] = response.cookies['access'].value
+        self.assertEqual(client.get(PROFILE_URL).status_code, 200)
+        self.assertEqual(self.refresh(response.cookies['refresh'].value).status_code, 200)
+        self.assertEqual(UserSession.objects.count(), 1)
+        self.assert_refused(self.old)
+
+    def test_refused_after_the_window(self):
+        self.age_rotation(121)
+        self.assert_refused(self.old)
+
+    def test_still_accepted_just_inside_the_window(self):
+        self.age_rotation(100)
+        self.assertEqual(self.refresh(self.old).status_code, 200)
+
+    @override_settings(REFRESH_REUSE_GRACE_SECONDS=0)
+    def test_zero_switches_it_off(self):
+        self.assert_refused(self.old)
+
+    def test_refused_after_logout(self):
+        current = self.lost.cookies['refresh'].value
+        self.assertEqual(APIClient().post(LOGOUT_URL, {'refresh': current}, format='json').status_code, 200)
+        self.assert_refused(self.old)
+        self.assert_refused(current)
+
+    def test_the_token_whose_answer_was_lost_is_dead_after_the_second_chance(self):
+        self.assertEqual(self.refresh(self.old).status_code, 200)
+        self.assert_refused(self.lost.cookies['refresh'].value)
+
+    def test_one_extra_chance_only(self):
+        self.assertEqual(self.refresh(self.old).status_code, 200)
+        self.assert_refused(self.old)
+
+    def test_refused_once_the_newer_token_was_used(self):
+        self.assertEqual(self.refresh(self.lost.cookies['refresh'].value).status_code, 200)
+        self.assert_refused(self.old)
+
+    def test_a_session_without_a_stored_token_waits_for_a_rotation(self):
+        UserSession.objects.update(refresh_jti='', previous_refresh_jti='')
+        self.assert_refused(self.old)
+        newer = self.refresh(self.lost.cookies['refresh'].value).cookies['refresh'].value
+        self.assertEqual(self.refresh(newer).status_code, 200)
+        self.assertEqual(self.refresh(newer).status_code, 200)
+
+    def test_logout_with_the_rotated_token_ends_the_session(self):
+        for url in (LOGOUT_URL, OIDC_LOGOUT_URL):
+            with self.subTest(url=url), override_settings(OIDC_ENABLED=True):
+                client = self.sign_in()
+                old = self.refresh_token(client)
+                current = self.refresh(old).cookies['refresh'].value
+                client.cookies['refresh'] = old
+                response = client.post(
+                    url, {}, format='json', HTTP_X_CSRFTOKEN=client.cookies['csrftoken'].value)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.cookies['refresh'].value, '')
+                self.assert_refused(old)
+                self.assert_refused(current)
+
+    def test_a_stranger_cannot_end_the_session_with_the_rotated_token(self):
+        stranger = auth_client(make_user())
+        response = stranger.post(LOGOUT_URL, {'refresh': self.old}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.refresh(self.lost.cookies['refresh'].value).status_code, 200)
+
+    def test_refused_when_this_device_is_ended(self):
+        UserSession.objects.all().delete()
+        self.assert_refused(self.old)
+
+    def test_refused_after_logout_everywhere_or_a_ban(self):
+        revoke_all_sessions(self.user)
+        self.assert_refused(self.old)
+
+    def test_refused_after_a_password_change(self):
+        response = self.client.post(
+            CHANGE_URL, {'old_password': TEST_PASSWORD, 'new_password': 'Brand-new-Pass-7391',
+                         'new_password2': 'Brand-new-Pass-7391'},
+            format='json', HTTP_X_CSRFTOKEN=self.client.cookies['csrftoken'].value)
+        self.assertEqual(response.status_code, 200)
+        self.assert_refused(self.old)
+
+    def test_refused_for_a_newer_session_version_alone(self):
+        type(self.user).objects.filter(pk=self.user.pk).update(session_version=self.user.session_version + 1)
+        self.assert_refused(self.old)
+
+    def test_refused_for_an_inactive_user(self):
+        type(self.user).objects.filter(pk=self.user.pk).update(is_active=False)
+        self.assert_refused(self.old)
+
+    def test_refused_for_a_deleted_user(self):
+        self.user.delete()
+        self.assert_refused(self.old)
+
+    def test_a_token_without_a_session_gets_no_second_chance(self):
+        legacy = str(VersionedRefreshToken.for_user(self.user))
+        # listed from its first refresh: the old token itself still carries no session
+        self.assertEqual(self.refresh(legacy).status_code, 200)
+        self.assert_refused(legacy)
 
 
 class DeviceLabelTests(CleanCacheTestCase):

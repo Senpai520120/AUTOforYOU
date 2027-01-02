@@ -9,7 +9,7 @@ import { getC2CFlags } from '@/lib/c2c';
 import { breadcrumbLd } from '@/lib/jsonld';
 import { CATALOG_LABEL, HOME_LABEL, SELL_LABEL, moderationTermText } from '@/lib/labels';
 import { buildMetadata } from '@/lib/seo';
-import { getSiteSettings } from '@/lib/site-settings';
+import { failIfSettingsUnknown, getSiteSettings } from '@/lib/site-settings';
 import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 
 // Flags and the moderation term come from the API: prerendering at build time would freeze the fallbacks.
@@ -32,6 +32,7 @@ const BENEFITS = [
 ];
 
 export default async function SellPage() {
+  await failIfSettingsUnknown();
   const [c2c, settings] = await Promise.all([getC2CFlags(), getSiteSettings()]);
   const canPost = c2c.enabled && c2c.postingEnabled;
   const telegramUrl = telegramChannelUrl(settings) || telegramBotUrl(settings);

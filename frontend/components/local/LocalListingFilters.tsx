@@ -4,10 +4,13 @@ import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, useTra
 import { localApi } from '@/api/local';
 import { CityOption, LocalConfig, Region } from '@/lib/types';
 import CityAutocomplete from './CityAutocomplete';
-import MakeModelSelect, { useMakes, useModels } from './MakeModelSelect';
+import MakeModelSelect, { useMakes, useModels, type MakeModel } from './MakeModelSelect';
 import { buildQuery, filterKey, formFromUrl, NO_CAR, SELECT_FILTERS, type FilterForm } from './filter-form';
 import ErrorState from '@/components/ui/ErrorState';
-import { countActiveFilters, RADIUS_OPTIONS_KM } from '@/lib/local-filters';
+import { countActiveFilters, isIncompleteYear, RADIUS_OPTIONS_KM } from '@/lib/local-filters';
+import { filterChips } from '@/lib/filter-chips';
+import { searchSuggestions, typedMake } from '@/lib/catalog-search';
+import Combobox from '@/components/ui/Combobox';
 import { ChevronDown, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
@@ -61,10 +64,10 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   const { makes } = useMakes();
   // An example of the size the chosen currency has: dollars under «UAH» made people type dollars.
   const priceHint = priceCurrency === 'UAH' ? ['напр. 200000', 'напр. 1200000'] : ['напр. 5000', 'напр. 30000'];
-  const extraCount = [fuel, transmission, bodyType, city, city && radius, mileageMax, engineMin.text, engineMax.text, powerMin, powerMax, ...Object.values(selects)].filter(Boolean).length;
+  const extraCount = [fuel, transmission, bodyType, mileageMax, engineMin.text, engineMax.text, powerMin, powerMax, ...Object.values(selects)].filter(Boolean).length;
   const moreId = `${baseId}-more`;
   const [moreOpen, setMoreOpen] = useState(
-    ['fuel_type', 'transmission', 'body_type', 'city', 'mileage_max', 'engine_cc_min', 'engine_cc_max', 'engine_power_min', 'engine_power_max', 'imported_from_usa', ...SELECT_FILTERS.map((s) => s.key)]
+    ['fuel_type', 'transmission', 'body_type', 'mileage_max', 'engine_cc_min', 'engine_cc_max', 'engine_power_min', 'engine_power_max', 'imported_from_usa', ...SELECT_FILTERS.map((s) => s.key)]
       .some((k) => sp.get(k)),
   );
 
@@ -125,6 +128,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   // The newest query asked for, whether or not its results are here yet.
   const latest = sent.at(-1) ?? spKey;
   const unapplied = useRef(false);
+  const resultsRef = useRef<HTMLDivElement>(null);
 
   function navigate(query: string, mode: 'push' | 'replace') {
     setSent([...sent, query]);
@@ -139,7 +143,8 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
 
   /** A half-typed number waits: applying it would only answer «wrong filter». The button and Enter still send it. */
   function autoCommit(mode: 'push' | 'replace') {
-    const unfinished = [priceMin, priceMax].some((v) => numberError(v, { min: 0 }))
+    const unfinished = [yearMin, yearMax].some(isIncompleteYear)
+      || [priceMin, priceMax].some((v) => numberError(v, { min: 0 }))
       || numberError(mileageMax, { integer: true, min: 0 })
       || [engineMin, engineMax].some(({ text, cc }) => text.trim() && Number.isNaN(cc));
     if (!unfinished) commit(mode);
@@ -163,24 +168,49 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
   /** Only what the person changes in a field bubbles here, not what the form fills in by itself. */
   function onFieldChange(e: FormEvent<HTMLFormElement>) {
     const field = e.target as HTMLElement;
-    // the city box filters by the picked option, not by the typed text
+    // the fields with suggestions decide for themselves when their text counts (the city box: only a picked option)
     if (field.getAttribute('role') !== 'combobox') touch(field instanceof HTMLSelectElement ? 'now' : 'later');
+  }
+
+  /** The phone panel covers the results: closing it shows them. */
+  function showResults() {
+    if (!open) return;
+    setOpen(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+    // after the panel is gone from the page
+    requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ block: 'start' }));
   }
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     setEdit(null);
     commit('push');
-    setOpen(false);
+    showResults();
   }
 
   function reset() {
     setForm(formFromUrl(new URLSearchParams()));
     setCityOption(null);
-    setOpen(false);
     setEdit(null);
     unapplied.current = false;
     if (latest) navigate('', 'push');
+    showResults();
+  }
+
+  function removeFilter(without: string) {
+    const next = new URLSearchParams(without);
+    setForm(formFromUrl(next));
+    if (!next.get('city')) setCityOption(null);
+    setEdit(null);
+    unapplied.current = false;
+    navigate(without, 'push');
+  }
+
+  /** A recognised or emptied make applies at once; a half-typed one waits until the field is left. */
+  function onCarTyped(value: MakeModel, field: 'make' | 'model') {
+    const text = field === 'make' ? value.make : value.model;
+    const id = field === 'make' ? value.makeId : value.modelId;
+    touch(!text || id ? 'now' : 'blur');
   }
 
   function addMake() {
@@ -188,39 +218,28 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
     touch('now');
   }
 
-  /** A single make left goes back into the field, so its models can be chosen again. */
-  function removeMake(id: string) {
-    const rest = pickedMakes.filter((m) => m !== id);
-    if (rest.length === 1 && !car.make) {
-      update({ car: { ...NO_CAR, makeId: rest[0] }, pickedMakes: [] });
-    } else {
-      update({ pickedMakes: rest });
-    }
-    touch('now');
-  }
-
-  // the chip shows what the results were found with, so it reads the URL and not the form
-  const appliedRadius = sp.get('city') ? sp.get('radius_km') : null;
-  function removeRadius() {
-    update({ radius: '' });
-    touch('now');
-  }
-
   const makeName = (id: string) => makes?.find((m) => String(m.id) === id)?.name ?? `Марка №${id}`;
   const canAddMake = car.makeId !== '' && pickedMakes.length < MAX_MAKES - 1;
 
-  // Suggestions of the search field: makes first, then the models of the make already typed.
-  const searchMake = makes?.find((m) => search.toLocaleLowerCase('uk').startsWith(`${m.name.toLocaleLowerCase('uk')} `));
+  const searchMake = typedMake(makes ?? [], search)?.make;
   const searchModels = useModels(searchMake ? String(searchMake.id) : '');
-  const suggestions = searchMake
-    ? searchModels.map((m) => `${searchMake.name} ${m.name}`)
-    : search.trim() ? (makes ?? []).map((m) => m.name) : [];
+  const suggestions = searchSuggestions(makes ?? [], searchModels, search);
+
+  const latestParams = new URLSearchParams(latest);
+  const chips = filterChips(latest, {
+    make: makeName,
+    // the field has the name of the applied model once the list of models is loaded
+    model: car.modelId === latestParams.get('model_id') ? car.model : '',
+    region: (id) => regions.find((r) => String(r.id) === id)?.name ?? 'Область',
+    city: cityOption?.name ?? 'Населений пункт',
+  });
 
   const inputCls = FIELD_CLASS;
   const labelCls = FIELD_LABEL_CLASS;
 
   return (
     // the page dims the results while `data-pending` is here
+    <>
     <Card className="gap-0 p-4" data-pending={pending || undefined}>
       <p role="status" className="sr-only">{pending || count === null ? '' : `Знайдено ${listingsCount(count)}`}</p>
       <button
@@ -252,13 +271,18 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
       {regionsError ? <ErrorState error={regionsError} onRetry={loadRegions} /> : null}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-x-3 gap-y-4">
         <div className="col-span-2 md:col-span-1 lg:col-span-2">
-          <label htmlFor={fid('f1')} className={labelCls}>Пошук</label>
-          <Input id={fid('f1')} name="search" list={fid('search-options')} autoComplete="off" placeholder="Марка, модель..." value={search} onChange={e => update({ search: e.target.value })} />
-          <datalist id={fid('search-options')}>
-            {suggestions.map((name) => <option key={name} value={name} />)}
-          </datalist>
+          <Combobox
+            id={fid('f1')}
+            label="Пошук"
+            name="search"
+            placeholder="Марка, модель..."
+            value={search}
+            options={suggestions.map((name) => ({ key: name, label: name }))}
+            onType={(text) => { update({ search: text }); touch(text ? 'later' : 'now'); }}
+            onPick={(option) => { update({ search: option.label }); touch('now'); }}
+          />
         </div>
-        <MakeModelSelect value={car} onChange={(value) => update({ car: value })} makes={makes} labelClassName={labelCls} modelDisabled={pickedMakes.length > 0} names={{ make: 'make', model: 'model' }} />
+        <MakeModelSelect value={car} onChange={(value) => update({ car: value })} onTyped={onCarTyped} makes={makes} labelClassName={labelCls} modelDisabled={pickedMakes.length > 0} names={{ make: 'make', model: 'model' }} />
         <div>
           <label htmlFor={fid('f11')} className={labelCls}>Область</label>
           <select id={fid('f11')} name="region" className={inputCls} value={region} onChange={e => { update({ region: e.target.value, city: '' }); setCityOption(null); }}>
@@ -266,13 +290,48 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
             {regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
         </div>
+        <div className="col-span-2 md:col-span-1">
+          <CityAutocomplete
+            id={fid('f12')}
+            label="Населений пункт"
+            labelClassName={labelCls}
+            inputClassName={inputCls}
+            placeholder="Усі населені пункти"
+            hint="Почніть вводити: Київ, Бровари…"
+            value={cityOption}
+            regionId={region ? Number(region) : undefined}
+            minChars={config?.city_search_min_chars ?? 2}
+            limit={config?.city_search_limit ?? 20}
+            onChange={(opt) => {
+              touch(opt ? 'now' : 'blur');
+              setCityOption(opt);
+              update(opt ? { city: String(opt.id), region: String(opt.region) } : { city: '' });
+            }}
+            onClear={() => touch('now')}
+          />
+        </div>
+        {city && (
+          <div className="col-span-2 md:col-span-1">
+            <label htmlFor={fid('radius')} className={labelCls}>Радіус пошуку</label>
+            <select id={fid('radius')} name="radius_km" className={inputCls} value={radius} onChange={e => update({ radius: e.target.value })}>
+              <option value="">Тільки це місто</option>
+              {RADIUS_OPTIONS_KM.map(km => <option key={km} value={km}>+ {km} км</option>)}
+            </select>
+            {radius && (
+              // CC BY 4.0 asks to name the source of the coordinates
+              <p className="mt-1 text-xs text-muted-foreground">
+                Відстань між містами, координати: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer" className="underline">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY 4.0</a>
+              </p>
+            )}
+          </div>
+        )}
         <div>
           <label htmlFor={fid('f5')} className={labelCls}>Рік від</label>
-          <Input id={fid('f5')} name="year_min" type="number" placeholder="від" value={yearMin} onChange={e => update({ yearMin: e.target.value })} />
+          <Input id={fid('f5')} name="year_min" inputMode="numeric" maxLength={4} placeholder="від" value={yearMin} onChange={e => update({ yearMin: e.target.value.replace(/\D/g, '') })} />
         </div>
         <div>
           <label htmlFor={fid('f6')} className={labelCls}>Рік до</label>
-          <Input id={fid('f6')} name="year_max" type="number" placeholder="до" value={yearMax} onChange={e => update({ yearMax: e.target.value })} />
+          <Input id={fid('f6')} name="year_max" inputMode="numeric" maxLength={4} placeholder="до" value={yearMax} onChange={e => update({ yearMax: e.target.value.replace(/\D/g, '') })} />
         </div>
         <div>
           <label htmlFor={fid('f7')} className={labelCls}>Ціна від</label>
@@ -294,36 +353,14 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
           )}
         </div>
       </div>
-      {(canAddMake || pickedMakes.length > 0 || appliedRadius) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {appliedRadius && (
-            <Button type="button" variant="outline" aria-label={`Прибрати радіус ${appliedRadius} км`} onClick={removeRadius}>
-              {cityOption?.name ?? 'Населений пункт'} + {appliedRadius} км
-              <X strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </Button>
-          )}
-          {pickedMakes.length > 0 && (
-            <ul aria-label="Обрані марки" className="flex flex-wrap gap-2">
-              {pickedMakes.map((id) => (
-                <li key={id}>
-                  <Button type="button" variant="outline" aria-label={`Прибрати марку ${makeName(id)}`} onClick={() => removeMake(id)}>
-                    {makeName(id)}
-                    <X strokeWidth={ICON_STROKE} aria-hidden="true" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {canAddMake && (
-            <Button type="button" variant="ghost" className="text-link" onClick={addMake}>
-              <Plus strokeWidth={ICON_STROKE} aria-hidden="true" />
-              Ще одна марка
-            </Button>
-          )}
-          {pickedMakes.length > 0 && car.make && !car.makeId && (
-            <p className="w-full text-xs text-muted-foreground">Марку, якої немає у списку, не буде враховано.</p>
-          )}
-        </div>
+      {canAddMake && (
+        <Button type="button" variant="ghost" className="text-link" onClick={addMake}>
+          <Plus strokeWidth={ICON_STROKE} aria-hidden="true" />
+          Ще одна марка
+        </Button>
+      )}
+      {pickedMakes.length > 0 && car.make && !car.makeId && (
+        <p className="text-xs text-muted-foreground">Марку, якої немає у списку, не буде враховано.</p>
       )}
       <div>
         <button
@@ -360,37 +397,6 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
           </select>
         </div>
         <div>
-          <CityAutocomplete
-            id={fid('f12')}
-            label="Населений пункт"
-            labelClassName={labelCls}
-            inputClassName={inputCls}
-            placeholder="Усі населені пункти"
-            value={cityOption}
-            regionId={region ? Number(region) : undefined}
-            minChars={config?.city_search_min_chars ?? 2}
-            limit={config?.city_search_limit ?? 20}
-            onChange={(opt) => {
-              touch(opt ? 'now' : 'blur');
-              setCityOption(opt);
-              update(opt ? { city: String(opt.id), region: String(opt.region) } : { city: '' });
-            }}
-          />
-        </div>
-        <div>
-          <label htmlFor={fid('radius')} className={labelCls}>Радіус пошуку</label>
-          <select id={fid('radius')} name="radius_km" className={`${inputCls} disabled:opacity-60`} disabled={!city} value={city ? radius : ''} onChange={e => update({ radius: e.target.value })}>
-            <option value="">{city ? 'Тільки це місто' : 'Спершу оберіть місто'}</option>
-            {RADIUS_OPTIONS_KM.map(km => <option key={km} value={km}>+ {km} км</option>)}
-          </select>
-          {city && radius && (
-            // CC BY 4.0 asks to name the source of the coordinates
-            <p className="mt-1 text-xs text-muted-foreground">
-              Відстань між містами, координати: <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer" className="underline">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline">CC BY 4.0</a>
-            </p>
-          )}
-        </div>
-        <div>
           <label htmlFor={fid('f13')} className={labelCls}>Пробіг до, км</label>
           <NumberInput id={fid('f13')} name="mileage_max" integer min={0} placeholder="напр. 200000" value={mileageMax} onValueChange={(value) => update({ mileageMax: value })} />
         </div>
@@ -420,18 +426,42 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
           </div>
         ))}
       </div>
-      <div className={`flex flex-wrap gap-3 border-t pt-4 ${hydrated && activeCount === 0 ? 'md:hidden' : ''}`}>
+      {/* on a phone a bar at the bottom of the screen while the panel is open; it makes room for a list of suggestions */}
+      <div
+        data-mobile-bar={open || undefined}
+        className={`flex flex-wrap gap-3 border-t pt-4 max-md:fixed max-md:inset-x-0 max-md:bottom-[var(--cookie-banner-h,0px)] max-md:z-40 max-md:bg-card max-md:px-3 max-md:pt-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-md:[form:has([role=listbox])_&]:hidden ${hydrated && activeCount === 0 ? 'md:hidden' : ''}`}
+      >
+        {open && count === 0 && !pending && (
+          <p className="w-full text-sm text-foreground md:hidden">Нічого не знайдено: змініть фільтри</p>
+        )}
         {/* with JavaScript the filters apply by themselves: the button only closes the panel of a phone */}
-        <Button type="submit" className={`px-6 font-medium ${hydrated ? 'md:hidden' : ''}`}>
+        <Button type="submit" className={`px-6 font-medium max-md:flex-1 ${hydrated ? 'md:hidden' : ''}`}>
           {!hydrated ? 'Застосувати' : pending || count === null ? 'Показати оголошення' : `Показати ${listingsCount(count)}`}
         </Button>
         {activeCount > 0 && (
-          <Button type="button" variant="outline" onClick={reset}>
-            Скинути фільтри
+          <Button type="button" variant="outline" aria-label="Скинути фільтри" onClick={reset}>
+            <span className="md:hidden">Скинути</span>
+            <span className="max-md:hidden">Скинути фільтри</span>
           </Button>
         )}
       </div>
       </form>
     </Card>
+    {/* what is applied, outside the panel: visible while it is closed; also where «Показати» scrolls to */}
+    <div ref={resultsRef} className="scroll-mt-20">
+      {chips.length > 0 && (
+        <ul aria-label="Обрані фільтри" className="mt-3 flex flex-wrap gap-2">
+          {chips.map((chip) => (
+            <li key={chip.id} className="max-w-full">
+              <Button type="button" variant="outline" className="max-w-full" aria-label={chip.label} onClick={() => removeFilter(chip.without)}>
+                <span className="truncate">{chip.text}</span>
+                <X strokeWidth={ICON_STROKE} aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+    </>
   );
 }

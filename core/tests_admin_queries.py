@@ -1,5 +1,5 @@
 """Admin changelists must not run extra queries per row (01-Q5)."""
-from datetime import date
+from datetime import date, timedelta
 
 from django.db import connection
 from django.test import TestCase
@@ -9,12 +9,26 @@ from django.utils import timezone
 
 from deals.models import Deal
 from favorites.models import Favorite
+from feedback.models import ContactMessage
 from leads.models import Lead, LeadCommission, LeadExportLog
+from local_listings.models import LocalListing, LocalListingImage, PendingLocalListingProxy
 from messaging.models import Conversation, Message
 from payments.models import Payment
 from reports.models import Report
-from services.models import ProReview, ServiceRequest
-from tests.factories import make_lead, make_listing, make_local_listing, make_pro, make_staff, make_user, make_vehicle
+from services.models import Booking, BookingSlot, OpenRequest, ProProfile, ProReview, ServiceRequest
+from tests.factories import (
+    make_lead,
+    make_listing,
+    make_local_listing,
+    make_offer,
+    make_open_request,
+    make_photo,
+    make_pro,
+    make_staff,
+    make_user,
+    make_vehicle,
+)
+from users.models import CustomUser, DealerApplication
 
 
 def _lead(**kw):
@@ -114,3 +128,51 @@ class AdminChangelistQueryTests(TestCase):
             _lead(duplicate_of=first, user=make_user(), assigned_to=make_user())
         self.assertEqual(Lead.objects.count(), 5)
         self.assertEqual(self._queries(url), one)
+
+    def _assert_page_is_constant(self, model, make_row, existing=0):
+        """assertConstantQueries for a table that already holds rows (the staff member of setUpTestData)."""
+        url = reverse(f'admin:{model._meta.app_label}_{model._meta.model_name}_changelist')
+        make_row()
+        self._queries(url)
+        one = self._queries(url)
+        for _ in range(4):
+            make_row()
+        self.assertEqual(model.objects.count(), existing + 5)
+        self.assertEqual(self._queries(url), one)
+
+    def test_users(self):
+        self._assert_page_is_constant(CustomUser, make_user, existing=1)
+
+    def test_pro_profiles(self):
+        self.assertConstantQueries(ProProfile, lambda: make_pro(status='moderation', submitted_at=timezone.now()))
+
+    def test_dealer_applications(self):
+        self.assertConstantQueries(DealerApplication, lambda: DealerApplication.objects.create(
+            user=make_user(), company_name='Авто', full_name='Іван', contact_phone='+380501234567',
+            reviewed_by=make_user(), agreed_to_processing_at=timezone.now()))
+
+    def _listing_with_photo(self, status):
+        listing = make_local_listing(make_user(), status=status)
+        LocalListingImage.objects.create(listing=listing, image=make_photo())
+
+    def test_local_listings(self):
+        self.assertConstantQueries(LocalListing, lambda: self._listing_with_photo(LocalListing.Status.ACTIVE))
+
+    def test_moderation_queue(self):
+        self.assertConstantQueries(
+            PendingLocalListingProxy, lambda: self._listing_with_photo(LocalListing.Status.PENDING))
+
+    def test_open_requests(self):
+        self.assertConstantQueries(OpenRequest, lambda: make_offer(make_open_request()))
+
+    def test_bookings(self):
+        def row():
+            start = timezone.now() + timedelta(days=1)
+            slot = BookingSlot.objects.create(master=make_pro(), starts_at=start, ends_at=start + timedelta(hours=1))
+            Booking.objects.create(slot=slot, client=make_user())
+
+        self.assertConstantQueries(Booking, row)
+
+    def test_contact_messages(self):
+        self.assertConstantQueries(ContactMessage, lambda: ContactMessage.objects.create(
+            name='Олена', reply_to='a@client.test', text='Питання', user=make_user(), consent_at=timezone.now()))

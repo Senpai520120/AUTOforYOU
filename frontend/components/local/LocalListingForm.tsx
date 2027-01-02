@@ -492,6 +492,8 @@ export default function LocalListingForm({ initial, listingId, importedPhotos }:
         <MakeModelSelect
           value={car}
           onChange={setCar}
+          // a pick from the list fires no input event on the form
+          onTyped={() => { unsavedRef.current = true; }}
           makes={makes}
           models={models}
           required

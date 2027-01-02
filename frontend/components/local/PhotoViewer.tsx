@@ -1,8 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import Image from 'next/image';
+import MediaImage from '@/components/ui/MediaImage';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { isLocalMediaUrl } from '@/lib/media';
 import { ICON_STROKE } from '@/lib/utils';
 import PhotoStrip from '@/components/local/PhotoStrip';
 
@@ -48,14 +47,13 @@ export default function PhotoViewer({ photos, index, onIndexChange, onError, onC
       <div className="relative min-h-0 flex-1">
         <PhotoStrip count={photos.length} index={index} onIndexChange={onIndexChange} testId="photo-viewer-strip"
           renderPhoto={(i, current) => (
-            <Image
+            <MediaImage
               key={photos[i].src}
               src={photos[i].src}
               alt={current ? photos[i].alt : ''}
               fill
               className="object-contain"
               sizes="100vw"
-              unoptimized={isLocalMediaUrl(photos[i].src)}
               onError={() => onError(i)}
             />
           )} />

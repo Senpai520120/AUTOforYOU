@@ -1,4 +1,7 @@
 from django.contrib import admin, messages
+from django.db.models import Q
+
+from core.admin_filters import PersonFilter
 
 from .models import Deal, Review
 from .services import cancel_deal_by_admin
@@ -11,10 +14,18 @@ class ReviewInline(admin.TabularInline):
     can_delete = False
 
 
+class ParticipantFilter(PersonFilter):
+    title = 'Учасник угоди'
+    parameter_name = 'person'
+
+    def person_q(self, pk):
+        return Q(seller=pk) | Q(buyer=pk)
+
+
 @admin.register(Deal)
 class DealAdmin(admin.ModelAdmin):
     list_display = ['id', 'listing', 'seller', 'buyer', 'status', 'created_at', 'confirmed_at']
-    list_filter = ['status']
+    list_filter = ['status', ParticipantFilter]
     search_fields = ['seller__email', 'buyer__email', 'listing__make']
     # Status changes only through the service (transitions, locks, notifications); deals are not created by hand.
     readonly_fields = ['listing', 'seller', 'buyer', 'status', 'cancel_reason', 'created_at', 'confirmed_at']

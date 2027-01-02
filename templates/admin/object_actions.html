@@ -1,0 +1,14 @@
+{% load static %}
+{% if buttons %}
+<form method="post" action="{{ url }}" class="afy-object-actions">
+  {% csrf_token %}
+  <input type="hidden" name="_selected_action" value="{{ pk }}">
+  <input type="hidden" name="index" value="0">
+  <input type="hidden" name="select_across" value="0">
+  {% for button in buttons %}
+    <button type="submit" name="action" value="{{ button.name }}" class="button"{% if button.confirm %} data-confirm="Виконати дію «{{ button.label }}»?"{% endif %}>{{ button.label }}</button>
+  {% endfor %}
+</form>
+{# nginx caches /static/ for 7 days as immutable: raise the number when the file changes. #}
+<script src="{% static 'core/admin_actions.js' %}?v=1" defer></script>
+{% endif %}

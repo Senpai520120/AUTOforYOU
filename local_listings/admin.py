@@ -17,6 +17,7 @@ from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
+from core.admin_actions import has_own_page
 from users.admin import ask_reason
 from users.new_account import lock_users
 
@@ -30,6 +31,7 @@ from .models import (
     DealerFeed,
     DealerFeedRun,
     DealerPage,
+    DealerPageStatus,
     DealerPlan,
     DealerSubscription,
     ListingDailyStat,
@@ -475,6 +477,7 @@ def approve_listings(modeladmin, request, queryset):
 approve_listings.short_description = 'Схвалити й опублікувати'
 
 
+@has_own_page
 def reject_with_reason(modeladmin, request, queryset):
     """Reject the selected listings with a reason — an intermediate form."""
     if not _can_moderate(request):
@@ -511,6 +514,11 @@ def reject_with_reason(modeladmin, request, queryset):
 
 
 reject_with_reason.short_description = 'Відхилити (з причиною)'
+
+
+@admin.display(description='Створено', ordering='created_at')
+def created(listing):
+    return listing.created_at  # the model gives the date no name of its own
 
 
 # ─── Listing list (all) ──────────────────────────────────────────────────────
@@ -564,12 +572,12 @@ class LocalListingImageInline(admin.TabularInline):
 class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
     list_display = [
         'short_title', 'owner', 'status', 'region', 'city',
-        'seller_type', 'agreed_to_rules', 'has_contact_in_text', 'moderated_by', 'telegram_status', 'created_at',
+        'seller_type', 'agreed_to_rules', 'has_contact_in_text', 'moderated_by', 'telegram_status', created,
     ]
     list_filter = ['status', EnoughPhotosFilter, 'import_origin', 'customs_cleared', 'accident', 'drive_type', 'color', 'fuel_type', 'body_type', 'doors', 'transmission', 'seller_type', 'region',
                    'has_contact_in_text']
     search_fields = ['make', 'model', 'vin', 'plate_number', 'owner__email', 'contact_phone', 'source_channel']
-    list_select_related = ['owner', 'region', 'city', 'moderated_by']
+    list_select_related = ['owner', 'region', 'city__region', 'moderated_by']
     show_full_result_count = False  # skip the extra COUNT(*) over the whole table on the changelist
     readonly_fields = ['created_at', 'updated_at', 'moderated_at', 'agreed_to_rules_at', 'legal_confirmed', 'legal_confirmed_at',
                        'expiry_warned', 'expiry_final_warned', 'free_renewals_used', 'bumped_at',
@@ -623,6 +631,19 @@ class LocalListingAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
 
     def has_moderate_permission(self, request):
         return _can_moderate(request)
+
+    def object_actions(self, request, obj):
+        pending = obj.status == LocalListing.Status.PENDING
+        active = obj.status == LocalListing.Status.ACTIVE
+        allowed = {
+            'approve_listings': pending,
+            'reject_with_reason': pending,
+            'unblock': obj.status == LocalListing.Status.BLOCKED and obj.blocked_source != BlockedSource.USER_BAN,
+            'publish_to_telegram': active,
+            'republish_to_telegram': active,
+            'remove_from_telegram': getattr(obj, '_tg_status', None) is not None,
+        }
+        return [name for name, fits in allowed.items() if fits]
 
     @admin.action(description='Розблокувати оголошення', permissions=['moderate'])
     def unblock(self, request, queryset):
@@ -826,7 +847,7 @@ class AccountAgeFilter(admin.SimpleListFilter):
 @admin.register(PendingLocalListingProxy)
 class ModerationQueueAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmin):
     list_display = ['short_title', 'owner_email', 'region', 'price', 'currency', 'has_contact_in_text', 'waiting',
-                    'paid_top', 'created_at']
+                    'paid_top', created]
     list_filter = [WaitingTimeFilter, 'seller_type', AccountAgeFilter, EnoughPhotosFilter, 'region', 'fuel_type',
                    'has_contact_in_text']
     change_list_template = 'admin/local_listings/pendinglocallistingproxy/change_list.html'
@@ -840,10 +861,11 @@ class ModerationQueueAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmi
         'show_plate', 'auction_history_url', 'engine_power_hp', 'was_taxi', 'owners_count', 'exchange', 'exchange_note',
         'agreed_to_rules', 'agreed_to_rules_at',
         'has_contact_in_text',
-        'created_at', 'updated_at',
+        'created_at', 'updated_at', 'status_journal',
     ]
     actions = [approve_listings, reject_with_reason]
     inlines = [LocalListingImageInline]
+    status_journal = LocalListingAdmin.status_journal
 
     fieldsets = (
         ('Оголошення', {
@@ -859,6 +881,7 @@ class ModerationQueueAdmin(RegistryCheckMixin, SeenVersionMixin, admin.ModelAdmi
         }),
         ('Антиспам', {'fields': ('has_contact_in_text',)}),
         ('Дата подачі', {'fields': ('created_at',)}),
+        ('Журнал статусів', {'fields': ('status_journal',), 'classes': ('collapse',)}),
     )
 
     def get_queryset(self, request):
@@ -1143,12 +1166,14 @@ def publish_dealer_pages(modeladmin, request, queryset):
         modeladmin, request, queryset, dealer_pages.publish, 'Опубліковано', needs_review=True)
 
 
+@has_own_page
 @admin.action(permissions=['moderate'], description='Відхилити (з причиною)')
 def reject_dealer_pages(modeladmin, request, queryset):
     return _apply_to_dealer_pages_with_reason(
         modeladmin, request, queryset, dealer_pages.reject, title='Відхилення сторінки', done='Відхилено')
 
 
+@has_own_page
 @admin.action(permissions=['moderate'], description='Заблокувати (з причиною)')
 def block_dealer_pages(modeladmin, request, queryset):
     return _apply_to_dealer_pages_with_reason(
@@ -1166,7 +1191,7 @@ class DealerPageAdmin(admin.ModelAdmin):
     list_display = ['pk', 'name', 'city', 'status', 'submitted_at']
     list_filter = ['status']
     search_fields = ['name', 'slug', 'user__email']
-    list_select_related = ['city']
+    list_select_related = ['city__region']
     fields = [
         'user', 'slug', 'name', 'description', 'city', 'address', 'working_hours', 'logo_preview', 'status',
         'moderation_comment', 'submitted_at', 'created_at', 'updated_at',
@@ -1203,6 +1228,16 @@ class DealerPageAdmin(admin.ModelAdmin):
 
     def has_moderate_permission(self, request):
         return _can_moderate(request)
+
+    def object_actions(self, request, obj):
+        status = obj.status
+        allowed = {
+            'publish_dealer_pages': status == DealerPageStatus.MODERATION,
+            'reject_dealer_pages': status in (DealerPageStatus.MODERATION, DealerPageStatus.PUBLISHED),
+            'block_dealer_pages': status != DealerPageStatus.BLOCKED,
+            'unblock_dealer_pages': status == DealerPageStatus.BLOCKED,
+        }
+        return [name for name, fits in allowed.items() if fits]
 
 
 @admin.register(DealerContactView)

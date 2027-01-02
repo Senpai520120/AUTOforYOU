@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Check, Handshake, MapPin, PenLine, Ship, TriangleAlert, Wrench, type LucideIcon } from 'lucide-react';
 import { CATALOG_LABEL, HERO_LABELS } from '@/lib/labels';
-import { getC2CFlags } from '@/lib/c2c';
+import { getShownC2CFlags } from '@/lib/c2c';
 import { getDemoNote } from '@/lib/site-config';
-import { getSiteSettings, supportContact } from '@/lib/site-settings';
+import { getShownSettings, supportContact } from '@/lib/site-settings';
 import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import { faqLd, organizationLd, websiteLd } from '@/lib/jsonld';
 import JsonLd from '@/components/seo/JsonLd';
@@ -46,7 +46,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   // The local catalogue is promised only while its section is open.
-  const catalog = (await getC2CFlags()).enabled ? ', каталог місцевих оголошень' : '';
+  const catalog = (await getShownC2CFlags()).enabled ? ', каталог місцевих оголошень' : '';
   return buildMetadata({
     title: 'AUTOforYOU — пригон авто з США під ключ',
     absoluteTitle: true,
@@ -166,7 +166,7 @@ function HeroEstimates({ models, demoNote }: { models: LandingListItem[]; demoNo
 
 export default async function Home() {
   const [rates, c2c, demoNote, settings, landings, sections, howItWorks, cases] = await Promise.all([
-    serverGet<HomeRates>('/api/v1/pricing/rates/', 3600), getC2CFlags(), getDemoNote(), getSiteSettings(), getLandingList(), getSiteSections(), getHowItWorks(), getCases(),
+    serverGet<HomeRates>('/api/v1/pricing/rates/', 3600), getShownC2CFlags(), getDemoNote(), getShownSettings(), getLandingList(), getSiteSections(), getHowItWorks(), getCases(),
   ]);
   const usdRate = rates?.usd_uah;
   const estimates = (landings ?? []).slice(0, HERO_ESTIMATES);

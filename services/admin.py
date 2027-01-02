@@ -7,18 +7,22 @@ from django.utils.html import format_html, format_html_join
 
 from audit.models import AuditAction
 from audit.services import log_action
+from core.admin_actions import has_own_page
+from local_listings.admin import waiting_text
+from local_listings.phone import verified_phone
 from reports.services import close_open_request_reports
 from users.admin import ask_reason
 
 from . import feed, workflow
 from .models import (
+    Booking,
     OpenRequest,
     OpenRequestPhoto,
     ProContactView,
     ProPhoto,
     ProProfile,
     ProReview,
-    ProService,
+    ProStatus,
     RequestOffer,
     ServiceCategory,
     ServiceRequest,
@@ -51,10 +55,6 @@ class _ReadOnlyInline(admin.TabularInline):
 
     def has_change_permission(self, request, obj=None):
         return False
-
-
-class ProServiceInline(_ReadOnlyInline):
-    model = ProService
 
 
 class ProPhotoInline(_ReadOnlyInline):
@@ -121,12 +121,14 @@ def publish(modeladmin, request, queryset):
     _apply(modeladmin, request, queryset, workflow.publish_profile, 'Опубліковано', needs_review=True)
 
 
+@has_own_page
 @admin.action(permissions=['moderate'], description='Відхилити (з причиною)')
 def reject(modeladmin, request, queryset):
     return _apply_with_reason(
         modeladmin, request, queryset, workflow.reject_profile, title='Відхилення профілю', done='Відхилено')
 
 
+@has_own_page
 @admin.action(permissions=['moderate'], description='Заблокувати (з причиною)')
 def block(modeladmin, request, queryset):
     return _apply_with_reason(
@@ -153,15 +155,87 @@ def unmark_verified(modeladmin, request, queryset):
 @admin.register(ProProfile)
 class ProProfileAdmin(admin.ModelAdmin):
     """Content belongs to the master and state to the actions below, so the form is read only."""
-    list_display = ['pk', 'display_name', 'kind', 'city', 'status', 'is_verified', 'submitted_at']
-    list_filter = ['status', 'is_verified', 'kind']
-    search_fields = ['display_name', 'user__email', 'phone']
-    list_select_related = ['city']
-    inlines = [ProServiceInline, ProPhotoInline, WorkCardInline]
+    list_display = [
+        'pk', 'display_name', 'specialities', 'kind', 'city', 'phone_state', 'status', 'waiting', 'is_verified']
+    list_filter = ['status', 'services__category', 'is_verified', 'kind']
+    search_fields = ['display_name', 'user__email', 'phone', 'services__category__name']
+    list_select_related = ['city__region', 'user']  # a city is shown with its region
+    inlines = [ProPhotoInline, WorkCardInline]
     actions = [publish, reject, block, unblock, mark_verified, unmark_verified]
+    fieldsets = (
+        ('На яку роль подається', {
+            'fields': ('specialities_with_prices', 'kind', 'display_name', 'city', 'works_on_site'),
+        }),
+        ('Контакти', {'fields': ('user_link', 'phone', 'phone_state', 'region', 'address', 'schedule')}),
+        ('Про себе', {'fields': ('description',)}),
+        ('Модерація', {
+            'fields': (
+                'status', 'moderation_comment', 'submitted_at', 'is_verified', 'verified_at', 'verified_by',
+                'content_revision',
+            ),
+        }),
+        ('Статистика', {
+            'fields': (
+                'rating_avg', 'rating_count', 'jobs_done_count', 'last_job_done_at', 'notify_open_requests',
+                'feed_seen_at', 'created', 'updated',
+            ),
+        }),
+    )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related('services__category')
 
     def get_readonly_fields(self, request, obj=None):
-        return [f.name for f in self.model._meta.fields if f.name != 'id']
+        return [field for _, options in self.fieldsets for field in options['fields']]
+
+    @admin.display(description='Ким працює')
+    def specialities(self, obj):
+        return ', '.join(service.category.name for service in obj.services.all()) or '—'
+
+    @admin.display(description='Спеціальності')
+    def specialities_with_prices(self, obj):
+        return format_html_join('', '<p>{} — {}</p>', (
+            (service.category.name,
+             f'ціна від {service.price_from} {service.get_currency_display()}'
+             if service.price_from is not None else 'ціну не вказано')
+            for service in obj.services.all()
+        )) or '—'
+
+    @admin.display(description='Користувач')
+    def user_link(self, obj):
+        return format_html('<a href="{}">{}</a>', reverse('admin:users_customuser_change', args=[obj.user_id]),
+                           obj.user)
+
+    @admin.display(description='Підтвердження телефону')
+    def phone_state(self, obj):
+        # Without it the jobs of the master are not counted (workflow._count_job).
+        return 'Телефон підтверджено' if verified_phone(obj.user) else 'Телефон не підтверджено'
+
+    # The model gives these dates no name of their own.
+    @admin.display(description='Створено')
+    def created(self, obj):
+        return obj.created_at
+
+    @admin.display(description='Оновлено')
+    def updated(self, obj):
+        return obj.updated_at
+
+    @admin.display(description='Чекає', ordering='submitted_at')
+    def waiting(self, obj):
+        if obj.status != ProStatus.MODERATION or obj.submitted_at is None:
+            return '—'
+        return waiting_text(obj.submitted_at)
+
+    def object_actions(self, request, obj):
+        allowed = {
+            'publish': obj.status == ProStatus.MODERATION,
+            'reject': obj.status in (ProStatus.MODERATION, ProStatus.PUBLISHED),
+            'block': obj.status != ProStatus.BLOCKED,
+            'unblock': obj.status == ProStatus.BLOCKED,
+            'mark_verified': not obj.is_verified and obj.status != ProStatus.BLOCKED,
+            'unmark_verified': obj.is_verified,
+        }
+        return [name for name, fits in allowed.items() if fits]
 
     def change_view(self, request, object_id, form_url='', extra_context=None):
         # Read before rendering: an edit in between makes the stored version older, so the action refuses.
@@ -202,6 +276,7 @@ class ProContactViewAdmin(admin.ModelAdmin):
         return False
 
 
+@has_own_page
 @admin.action(permissions=['moderate'], description='Скасувати хибне підтвердження роботи (з причиною)')
 def void_confirmations(modeladmin, request, queryset):
     reason, response = ask_reason(
@@ -229,8 +304,12 @@ def void_confirmations(modeladmin, request, queryset):
 class ServiceRequestAdmin(admin.ModelAdmin):
     list_display = ['pk', 'master', 'category', 'status', 'client_outcome', 'job_counted', 'created_at']
     list_filter = ['status', 'client_outcome', 'job_counted', 'category']
+    search_fields = ['=pk', '=author__id', 'master__display_name']
     list_select_related = ['master', 'category']
     actions = [void_confirmations]
+
+    def object_actions(self, request, obj):
+        return ['void_confirmations'] if obj.job_counted else []
 
     def has_moderate_permission(self, request):
         return request.user.has_perm(MODERATE)
@@ -288,6 +367,7 @@ class OpenRequestPhotoInline(_ReadOnlyInline):
             reverse('service-open-request-photo', args=[obj.pk]))
 
 
+@has_own_page
 @admin.action(permissions=['moderate'], description='Приховати зі стрічки (з причиною)')
 def hide_open_requests(modeladmin, request, queryset):
     reason, response = ask_reason(
@@ -327,9 +407,12 @@ class OpenRequestAdmin(admin.ModelAdmin):
     list_display = ['pk', 'category', 'city', 'status', 'offers_count', 'is_hidden', 'created_at', 'expires_at']
     list_filter = ['status', NoAnswersFilter, ('hidden_at', admin.EmptyFieldListFilter), 'category']
     search_fields = ['=pk', '=author__id', 'description']
-    list_select_related = ['category', 'city']
+    list_select_related = ['category', 'city__region']
     inlines = [OpenRequestPhotoInline, RequestOfferInline]
     actions = [hide_open_requests, unhide_open_requests]
+
+    def object_actions(self, request, obj):
+        return ['hide_open_requests' if obj.hidden_at is None else 'unhide_open_requests']
 
     def get_queryset(self, request):
         return feed.with_offers_count(super().get_queryset(request))
@@ -362,3 +445,44 @@ class OpenRequestAdmin(admin.ModelAdmin):
 
     def has_moderate_permission(self, request):
         return request.user.has_perm(MODERATE)
+
+
+@admin.register(Booking)
+class BookingAdmin(admin.ModelAdmin):
+    """Read only: the time is agreed between the master and the client."""
+    # The list shows the account number: an e-mail of every client on one screen is more than the queue needs.
+    list_display = ['pk', 'slot_time', 'master', 'client_number', 'status', 'created_at']
+    list_filter = ['status']
+    search_fields = ['=pk', '=client__id', 'slot__master__display_name']
+    list_select_related = ['slot__master']
+    fields = ['slot_time', 'master', 'client', 'status', 'created_at']
+    readonly_fields = fields
+
+    @admin.display(description='Час', ordering='slot__starts_at')
+    def slot_time(self, obj):
+        start, end = timezone.localtime(obj.slot.starts_at), timezone.localtime(obj.slot.ends_at)
+        return f'{start:%d.%m.%Y %H:%M}–{end:%H:%M}'
+
+    @admin.display(description='Майстер')
+    def master(self, obj):
+        return obj.slot.master
+
+    @admin.display(description='Клієнт', ordering='client_id')
+    def client_number(self, obj):
+        return f'№{obj.client_id}'
+
+    # The right of the other queues of this section: moderators have no model permission for this table.
+    def has_module_permission(self, request):
+        return request.user.has_perm(MODERATE)
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm(MODERATE)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

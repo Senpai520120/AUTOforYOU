@@ -26,7 +26,6 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, BaseThrottle, ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
-from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from core.admin_code import email_is_second_factor
@@ -54,6 +53,7 @@ from .email_change import (
 from .emails import send_already_registered_email, send_verification_email
 from .export import build_user_export
 from .jwt import (
+    LogoutRefreshToken,
     TokenObtainPairSerializer,
     TokenRefreshSerializer,
     VersionedRefreshToken,
@@ -227,7 +227,7 @@ class LogoutView(APIView):
             response = Response({'detail': 'Сесію вже завершено.'}, status=status.HTTP_400_BAD_REQUEST)
             return clear_auth_cookies(response)
         try:
-            token = RefreshToken(refresh)
+            token = LogoutRefreshToken(refresh)
         except TokenError:
             response = Response({'detail': 'Сесію вже завершено.'}, status=status.HTTP_400_BAD_REQUEST)
             return clear_auth_cookies(response)

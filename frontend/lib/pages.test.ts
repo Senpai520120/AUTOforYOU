@@ -178,10 +178,17 @@ describe('sections of the menu', () => {
     const { content } = await getSiteSections();
     expect(Object.entries(content).filter(([, shown]) => shown).map(([key]) => key)).toEqual([name]);
   });
-  it('flags come from the settings; with the API down everything is closed', async () => {
+  it('flags come from the settings and stay in the menu while the API restarts', async () => {
     const { getSiteSections } = await import('./sections.server');
     api(settings({ lots_enabled: true }));
     expect((await getSiteSections()).flags).toMatchObject({ lots: true, b2b: false });
+    mockFetch(() => DOWN);
+    const { flags, content } = await getSiteSections();
+    expect(flags).toMatchObject({ lots: true, b2b: false });
+    expect(Object.values(content).some(Boolean)).toBe(false);
+  });
+  it('with no answer ever received everything is closed', async () => {
+    const { getSiteSections } = await import('./sections.server');
     mockFetch(() => DOWN);
     const { flags, content } = await getSiteSections();
     expect([...Object.values(flags), ...Object.values(content)].some(Boolean)).toBe(false);

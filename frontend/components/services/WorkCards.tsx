@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import MediaImage from '@/components/ui/MediaImage';
 import type { ReactNode } from 'react';
 import { formatNumber } from '@/lib/format';
 import type { WorkCard } from '@/lib/services';
@@ -19,7 +19,7 @@ export default function WorkCards({ works, actions }: {
               <figure key={full}>
                 <a href={work[full]} target="_blank" rel="noopener"
                   className="relative block aspect-square overflow-hidden rounded-lg bg-secondary">
-                  <Image src={work[thumbnail]} alt={`${label}: ${work.text}`} fill
+                  <MediaImage src={work[thumbnail]} alt={`${label}: ${work.text}`} fill
                     sizes="(min-width: 640px) 180px, 50vw" className="object-cover" />
                 </a>
                 <figcaption className="mt-1 text-xs text-muted-foreground">{label}</figcaption>

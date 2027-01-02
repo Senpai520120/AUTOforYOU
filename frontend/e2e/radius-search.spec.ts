@@ -12,9 +12,8 @@ test.describe('search «city + radius» (9.8)', () => {
 
   test('success: an empty city - the radius from the empty state, distance on the card and removing the radius', async ({ page }) => {
     await page.goto('/ua');
-    await page.getByRole('button', { name: /^Більше фільтрів/ }).click();
     const radius = page.getByLabel('Радіус пошуку');
-    await expect(radius).toBeDisabled();
+    await expect(radius).toHaveCount(0);
 
     await page.getByRole('combobox', { name: 'Населений пункт' }).fill('Жмер');
     await page.getByRole('option', { name: /^Жмеринка/ }).click();

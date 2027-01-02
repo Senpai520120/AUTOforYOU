@@ -9,6 +9,7 @@
  *
  * INTERNAL_API_URL is set in Docker (http://backend:8000).
  */
+import { API_UNAVAILABLE_DIGEST } from './api-unavailable';
 import { cache } from 'react';
 import { INTERNAL_API_URL as apiUrl, internalHeaders } from '@/lib/config.server';
 import { API_URL } from '@/lib/config';
@@ -83,6 +84,8 @@ export async function serverGet<T>(path: string, revalidate = 60): Promise<T | n
 
 /** The API did not answer. A page that throws it shows app/error.tsx with a retry instead of «not found». */
 export class ApiUnavailableError extends Error {
+  /** Next keeps a digest that is already set, so the error page can tell this failure from a crash. */
+  readonly digest = API_UNAVAILABLE_DIGEST;
   constructor() {
     super('The API did not answer');
     this.name = 'ApiUnavailableError';

@@ -9,7 +9,7 @@ import CabinetSidebar from '@/components/layout/CabinetSidebar';
 import UnreadCountsPoller from '@/components/layout/UnreadCountsPoller';
 import AnnouncementBar from '@/components/layout/AnnouncementBar';
 import LeadActionBar from '@/components/leads/LeadActionBar';
-import { getSiteSettings } from '@/lib/site-settings';
+import { getShownSettings } from '@/lib/site-settings';
 import { isCollapsedCookie, SIDEBAR_COOKIE } from '@/lib/cabinet-menu';
 import { telegramBotUrl, telegramChannelUrl } from '@/lib/telegram-links';
 import CookieBanner from '@/components/ui/CookieBanner';
@@ -19,7 +19,7 @@ import NavigationTracker from '@/components/layout/NavigationTracker';
 import FlashMessage from '@/components/ui/FlashMessage';
 import SessionCheckNotice from '@/components/auth/SessionCheckNotice';
 import { C2CProvider } from '@/components/c2c/C2CProvider';
-import { getC2CFlags } from '@/lib/c2c';
+import { getShownC2CFlags } from '@/lib/c2c';
 import { getSiteSections } from '@/lib/sections.server';
 import { SITE_URL } from '@/lib/config';
 
@@ -57,7 +57,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [c2c, sections, settings] = await Promise.all([getC2CFlags(), getSiteSections(), getSiteSettings()]);
+  const [c2c, sections, settings] = await Promise.all([getShownC2CFlags(), getSiteSections(), getShownSettings()]);
   // Read on the server so that the first paint has the panel at its width.
   const sidebarCollapsed = isCollapsedCookie((await cookies()).get(SIDEBAR_COOKIE)?.value);
   return (

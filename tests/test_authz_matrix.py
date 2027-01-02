@@ -168,6 +168,7 @@ PUBLIC = {
     'service-catalog-cities': 'cities that have published masters',
     'service-regions': 'reference list',
     'service-region-cities': 'reference list',
+    'service-places': 'reference list',
     'service-pros': 'catalogue: published masters only, no phone',
     'service-pro': 'published master, no phone; 404 otherwise',
     'service-pro-reviews': 'published reviews, the author through public_display_name',

@@ -296,7 +296,7 @@ class DashboardPageTests(TestCase):
 
         for _ in range(2):
             add_rows()
-            with self.assertNumQueries(13):
+            with self.assertNumQueries(14):
                 run()
 
 

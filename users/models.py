@@ -509,6 +509,10 @@ class UserSession(models.Model):
     )
     sid = models.CharField(max_length=32, unique=True)
     device = models.CharField('Пристрій', max_length=60)
+    # The current refresh token and the one it replaced (users/jwt.py). db_default: the old code still
+    # running during a deploy inserts rows without these columns.
+    refresh_jti = models.CharField(max_length=255, blank=True, default='', db_default='', editable=False)
+    previous_refresh_jti = models.CharField(max_length=255, blank=True, default='', db_default='', editable=False)
     last_seen_at = models.DateTimeField('Остання активність', default=timezone.now)
 
     class Meta:

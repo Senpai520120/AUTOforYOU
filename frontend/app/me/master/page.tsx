@@ -14,7 +14,7 @@ const EMPTY_PROFILE: MyProfile = {
   id: 0, display_name: '', kind: '', phone: '', region: null, city: null, city_name: '', address: '',
   description: '', schedule: '', works_on_site: false, services: [], photos: [],
   works: [],
-  missing: ['services', 'city', 'kind', 'display_name', 'phone'], status: 'draft', moderation_comment: '',
+  missing: ['services', 'city', 'kind', 'display_name'], status: 'draft', moderation_comment: '',
   is_verified: false,
   // the first saved step replaces it with the answer of the server
   phone_locked: true,
