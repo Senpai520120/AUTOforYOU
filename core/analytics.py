@@ -12,6 +12,7 @@ from django.conf import settings
 
 GA4_ID_RE = re.compile(r'^G-[A-Z0-9]{4,20}$')
 CLOUDFLARE_TOKEN_RE = re.compile(r'^[A-Za-z0-9]{16,64}$')
+POSTHOG_KEY_RE = re.compile(r'^phc_[A-Za-z0-9]{20,64}$')
 
 
 def _clean(name: str, pattern: re.Pattern) -> str:
@@ -27,6 +28,10 @@ def cloudflare_analytics_token() -> str:
     return _clean('CLOUDFLARE_ANALYTICS_TOKEN', CLOUDFLARE_TOKEN_RE)
 
 
+def posthog_project_key() -> str:
+    return _clean('POSTHOG_PROJECT_KEY', POSTHOG_KEY_RE)
+
+
 def public_analytics() -> dict:
     """Only non-empty and valid IDs. An empty object = no analytics."""
     out = {}
@@ -34,6 +39,8 @@ def public_analytics() -> dict:
         out['ga4_id'] = ga4_measurement_id()
     if cloudflare_analytics_token():
         out['cloudflare_token'] = cloudflare_analytics_token()
+    if posthog_project_key():
+        out['posthog_key'] = posthog_project_key()
     return out
 
 

@@ -766,9 +766,10 @@ CARVERTICAL_API_KEY = os.environ.get('CARVERTICAL_API_KEY', '')
 CARVERTICAL_PARTNER_URL = os.environ.get('CARVERTICAL_PARTNER_URL', '').strip()
 
 # Web analytics (task 3.5). IDs are public; empty or wrong format = the provider is off.
-# GA4 loads only after consent, Cloudflare Web Analytics works without cookies.
+# GA4 and PostHog (EU cloud) load only after consent, Cloudflare Web Analytics works without cookies.
 GA4_MEASUREMENT_ID = os.environ.get('GA4_MEASUREMENT_ID', '').strip()
 CLOUDFLARE_ANALYTICS_TOKEN = os.environ.get('CLOUDFLARE_ANALYTICS_TOKEN', '').strip()
+POSTHOG_PROJECT_KEY = os.environ.get('POSTHOG_PROJECT_KEY', '').strip()
 
 # Provider modes (task 3.1): auto | real | demo | off. auto: key is set and not a placeholder -> real,
 # otherwise off ("not configured"). An invalid value -> error in manage.py check (integrations.E001).
@@ -1363,6 +1364,7 @@ if _TESTING:
     FAILED_TASK_ALERT_EMAIL = ''
     GA4_MEASUREMENT_ID = ''
     CLOUDFLARE_ANALYTICS_TOKEN = ''
+    POSTHOG_PROJECT_KEY = ''
     LEGACY_CARS_API_ENABLED = False
     OPENDATABOT_API_KEY = ''
     LOTS_IMPORT_SELLER_EMAIL = ''

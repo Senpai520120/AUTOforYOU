@@ -17,6 +17,7 @@ export const dynamic = 'force-dynamic';
 export default async function CookiesPage() {
   const s = await getSiteSettings();
   const ga4 = !!s?.analytics?.ga4_id;
+  const posthog = !!s?.analytics?.posthog_key;
   const cf = !!s?.analytics?.cloudflare_token;
   return (
     <LegalPage title="Політика щодо файлів cookie та сховища браузера" settings={s}>
@@ -139,14 +140,26 @@ export default async function CookiesPage() {
           <h3 className="font-medium text-foreground mt-6 mb-1">
             Аналітичні та рекламні (потребують згоди)
           </h3>
-          {ga4 ? (
+          {ga4 && (
+            <p className="text-sm">
+              <strong>Аналітичні (Google Analytics 4)</strong> вмикаються лише після того, як ви
+              оберете «Прийняти всі». Вони рахують відвідування та дії на сайті (розрахунок,
+              заявка, реєстрація) без передачі імені, телефону чи email. До вашого вибору і
+              після «Лише необхідні» скрипт Google не завантажується.
+            </p>
+          )}
+          {posthog && (
+            <p className="text-sm mt-3">
+              <strong>Аналітичні (PostHog, сервери в ЄС)</strong> вмикаються лише після того, як ви
+              оберете «Прийняти всі». Вони рахують відвідування сторінок, натискання на елементи та
+              дії на сайті (розрахунок, заявка, реєстрація). Тексти сторінок, введені вами дані, імʼя,
+              телефон чи email не передаються; як і кожен сервер, до якого звертається браузер, PostHog
+              отримує вашу IP-адресу. До вашого вибору і після «Лише необхідні» код PostHog не
+              запускається і запитів до нього немає.
+            </p>
+          )}
+          {ga4 || posthog ? (
             <>
-              <p className="text-sm">
-                <strong>Аналітичні (Google Analytics 4)</strong> вмикаються лише після того, як ви
-                оберете «Прийняти всі». Вони рахують відвідування та дії на сайті (розрахунок,
-                заявка, реєстрація) без передачі імені, телефону чи email. До вашого вибору і
-                після «Лише необхідні» скрипт Google не завантажується.
-              </p>
               <div className="overflow-x-auto mt-2">
                 <table className="w-full text-sm border-collapse border border-border rounded">
                   <thead className="bg-muted">
@@ -157,16 +170,32 @@ export default async function CookiesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr>
-                      <td className="border border-border px-3 py-2 font-mono">_ga, _ga_*</td>
-                      <td className="border border-border px-3 py-2">Відрізняє відвідувачів у статистиці (Google)</td>
-                      <td className="border border-border px-3 py-2">до 2 років</td>
-                    </tr>
+                    {ga4 && (
+                      <tr>
+                        <td className="border border-border px-3 py-2 font-mono">_ga, _ga_*</td>
+                        <td className="border border-border px-3 py-2">Відрізняє відвідувачів у статистиці (Google)</td>
+                        <td className="border border-border px-3 py-2">до 2 років</td>
+                      </tr>
+                    )}
+                    {posthog && (
+                      <>
+                        <tr>
+                          <td className="border border-border px-3 py-2 font-mono">ph_*_posthog</td>
+                          <td className="border border-border px-3 py-2">Відрізняє відвідувачів у статистиці (PostHog): localStorage</td>
+                          <td className="border border-border px-3 py-2">до відкликання згоди</td>
+                        </tr>
+                        <tr>
+                          <td className="border border-border px-3 py-2 font-mono">__ph_opt_in_out_*, ph_*_window_id</td>
+                          <td className="border border-border px-3 py-2">Стан згоди та розрізнення вкладок (PostHog): localStorage і sessionStorage</td>
+                          <td className="border border-border px-3 py-2">до відкликання згоди або закриття вкладки</td>
+                        </tr>
+                      </>
+                    )}
                   </tbody>
                 </table>
               </div>
               <p className="text-sm text-muted-foreground mt-2">
-                Після відкликання згоди ці cookie видаляються, а відправка даних припиняється.
+                Після відкликання згоди ці дані видаляються, а відправка припиняється.
               </p>
             </>
           ) : (

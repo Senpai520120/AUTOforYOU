@@ -69,7 +69,7 @@ if [ "$(printf '%s' "${CAPTCHA_PROVIDER:-}" | tr 'A-Z' 'a-z')" = "turnstile" ]; 
 fi
 # Web analytics (task 3.5): domains are added only when an ID of the correct format is set
 # (the same pattern as in core/analytics.py). Without an ID or with a broken value there are no domains.
-case "${GA4_MEASUREMENT_ID:-}${CLOUDFLARE_ANALYTICS_TOKEN:-}" in *"$NL"*|*"$CR"*) fail "GA4_MEASUREMENT_ID/CLOUDFLARE_ANALYTICS_TOKEN contain a line break";; esac
+case "${GA4_MEASUREMENT_ID:-}${CLOUDFLARE_ANALYTICS_TOKEN:-}${POSTHOG_PROJECT_KEY:-}" in *"$NL"*|*"$CR"*) fail "GA4_MEASUREMENT_ID/CLOUDFLARE_ANALYTICS_TOKEN/POSTHOG_PROJECT_KEY contain a line break";; esac
 if printf '%s\n' "${GA4_MEASUREMENT_ID:-}" | grep -Eq '^G-[A-Z0-9]{4,20}$'; then
     CSP_SCRIPT_SRC_EXTRA="$(join "$CSP_SCRIPT_SRC_EXTRA" "https://www.googletagmanager.com")"
     CSP_CONNECT_SRC_EXTRA="$(join "$CSP_CONNECT_SRC_EXTRA" "https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com")"
@@ -77,6 +77,10 @@ fi
 if printf '%s\n' "${CLOUDFLARE_ANALYTICS_TOKEN:-}" | grep -Eq '^[A-Za-z0-9]{16,64}$'; then
     CSP_SCRIPT_SRC_EXTRA="$(join "$CSP_SCRIPT_SRC_EXTRA" "https://static.cloudflareinsights.com")"
     CSP_CONNECT_SRC_EXTRA="$(join "$CSP_CONNECT_SRC_EXTRA" "https://cloudflareinsights.com")"
+fi
+# PostHog is bundled with the site (no script-src): it only sends to the EU cloud.
+if printf '%s\n' "${POSTHOG_PROJECT_KEY:-}" | grep -Eq '^phc_[A-Za-z0-9]{20,64}$'; then
+    CSP_CONNECT_SRC_EXTRA="$(join "$CSP_CONNECT_SRC_EXTRA" "https://eu.i.posthog.com")"
 fi
 CSP_VALUE="default-src 'self'"
 CSP_VALUE="$CSP_VALUE; script-src $(join "'self' 'unsafe-inline'" "$CSP_SCRIPT_SRC_EXTRA")"

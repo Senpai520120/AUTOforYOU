@@ -2,12 +2,13 @@ import { hasAnalyticsConsent } from '@/lib/consent';
 import { cloudflare } from './cloudflare';
 import { EVENTS, sanitizeParams, type EventName } from './events';
 import { ga4 } from './ga4';
+import { posthog } from './posthog';
 import type { AnalyticsProvider, PublicAnalytics } from './types';
 
 export type { PublicAnalytics, EventParams, AnalyticsProvider } from './types';
 export type { EventName } from './events';
 
-const PROVIDERS: AnalyticsProvider[] = [ga4, cloudflare];
+const PROVIDERS: AnalyticsProvider[] = [ga4, posthog, cloudflare];
 
 // provider key -> the ID with which it is currently loaded
 const loaded = new Map<string, string>();
@@ -29,6 +30,8 @@ export function syncProviders(analytics: PublicAnalytics | null | undefined): vo
         p.unload();
         loaded.delete(p.key);
       }
+      // Withdrawn while the provider was not loaded (no settings, no ID): its traces must go too.
+      if (p.requiresConsent && !consent) p.purge?.();
       if (want && !loaded.has(p.key)) {
         p.load(id);
         loaded.set(p.key, id);

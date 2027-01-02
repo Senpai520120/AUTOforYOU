@@ -25,14 +25,16 @@ const getServerSnapshot = (): Snapshot => 'unknown';
 const LEVEL_LABELS = { necessary: 'Лише необхідні', all: 'Прийняті всі' } as const;
 
 // The analytics flags come from the server so that the text of the first paint does not change later.
-export default function CookieBanner({ initialHasGa4 = false, initialHasCf = false }: {
+export default function CookieBanner({ initialHasGa4 = false, initialHasPostHog = false, initialHasCf = false }: {
   initialHasGa4?: boolean;
+  initialHasPostHog?: boolean;
   initialHasCf?: boolean;
 }) {
   const raw = useSyncExternalStore<Snapshot>(subscribeConsent, getRawConsent, getServerSnapshot);
   const [legal, setLegal] = useState<{ version: string; reconsent: boolean }>({ version: '', reconsent: false });
   const [forceOpen, setForceOpen] = useState(false);
   const [hasGa4, setHasGa4] = useState(initialHasGa4);
+  const [hasPostHog, setHasPostHog] = useState(initialHasPostHog);
   const [hasCf, setHasCf] = useState(initialHasCf);
 
   // Public settings: the document version and the re-consent flag. If the API is unavailable
@@ -47,6 +49,7 @@ export default function CookieBanner({ initialHasGa4 = false, initialHasCf = fal
         registerLegalVersion(version, reconsent);
         setLegal({ version, reconsent });
         setHasGa4(!!s?.analytics?.ga4_id);
+        setHasPostHog(!!s?.analytics?.posthog_key);
         setHasCf(!!s?.analytics?.cloudflare_token);
       })
       .catch(() => { if (alive) registerLegalVersion(''); });
@@ -82,6 +85,9 @@ export default function CookieBanner({ initialHasGa4 = false, initialHasCf = fal
 
   if (!unread && !visible) return null;
 
+  // The analytics that waits for the consent, named in the text.
+  const consentAnalytics = [hasGa4 && 'Google Analytics', hasPostHog && 'PostHog'].filter(Boolean).join(' і ');
+
   const choose = (level: 'necessary' | 'all') => {
     setConsent(level, legal.version || null);
     setForceOpen(false);
@@ -103,9 +109,9 @@ export default function CookieBanner({ initialHasGa4 = false, initialHasCf = fal
           <p className="text-xs sm:text-sm flex-1">
             Ми використовуємо файли cookie, потрібні для входу в акаунт і захисту від підроблених
             запитів.
-            {hasGa4 && ' Аналітику Google Analytics ми вмикаємо лише з вашої згоди («Прийняти всі»).'}
+            {consentAnalytics && ` Аналітику ${consentAnalytics} ми вмикаємо лише з вашої згоди («Прийняти всі»).`}
             {hasCf && ' Статистику відвідувань Cloudflare Web Analytics збираємо без cookie.'}
-            {!hasGa4 && !hasCf && ' Інших (аналітичних чи рекламних) cookie ми не використовуємо.'}{' '}
+            {!consentAnalytics && !hasCf && ' Інших (аналітичних чи рекламних) cookie ми не використовуємо.'}{' '}
             <Link href="/cookies" className="underline underline-offset-2 hover:text-accent transition-colors">
               Що саме зберігається
             </Link>

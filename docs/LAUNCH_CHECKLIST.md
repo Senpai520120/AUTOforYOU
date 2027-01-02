@@ -427,11 +427,12 @@ Off by default: without keys and without the switch in the admin nothing is sent
 An empty value = off (task 3.5). The IDs are public (not secret); after a change restart `backend` and `nginx` (the frontend does not need a rebuild). The providers' domains get into CSP **automatically** when the ID is set; do not touch `CSP_*_EXTRA` for them. The Meta and TikTok pixels are moved to «Рост» (9.29).
 
 - [ ] `GA4_MEASUREMENT_ID` — the GA4 stream ID (`G-XXXXXXXXXX`, section 3.7). It works only after «Прийняти всі» (“Accept all”). *Check:* incognito → «Лише необхідні» (“Only necessary”) → in DevTools → Network there are no requests to `google`/`googletagmanager`; «Прийняти всі» — the requests appear; «Відкликати згоду» (“Withdraw consent”) on `/cookies` — the `_ga*` cookies disappear.
+- [ ] `POSTHOG_PROJECT_KEY` — the PostHog project API key (`phc_…`, a project in the **EU** cloud, section 3.7). Page views, clicks (without any text of the page) and the funnel events; only after «Прийняти всі» (“Accept all”). In the PostHog project settings turn on «Discard client IP data» (the SDK cannot do it) and keep session replay off. *Check:* incognito → «Лише необхідні» → no requests to `posthog.com` in DevTools → Network; «Прийняти всі» — requests to `eu.i.posthog.com` appear; «Відкликати згоду» on `/cookies` — the `ph_*` cookies and storage keys disappear.
 - [ ] `CLOUDFLARE_ANALYTICS_TOKEN` — the Cloudflare → Web Analytics token (from `data-cf-beacon`). No cookie; it does not require consent. *Check:* a request to `static.cloudflareinsights.com` is there even before a choice in the banner; no cookies are created.
 - [ ] In the GA4 admin, turn off Google Signals and «granular location and device data collection» (Admin → Data collection and modification → Data collection); the site also switches this off in the code, but the account setting must match.
-- [ ] The status of both in the admin → «Інтеграції» (“Integrations”) (rows `ga4`, `cloudflare_analytics`, the ID is masked).
+- [ ] The status of all three in the admin → «Інтеграції» (“Integrations”) (rows `ga4`, `posthog`, `cloudflare_analytics`, the ID is masked).
 - [ ] Lawyer: the paragraph «Чернетка оголошення» (“Ad draft”) on `/cookies` (9.12) and that the draft is stored only after «Прийняти всі»; if the wording changes the consent, raise «Версію документів».
-- [ ] Have the lawyer confirm the wording on `/cookies` and in the policy: the recipients Google and Cloudflare «якщо підключено» (“if connected”).
+- [ ] Have the lawyer confirm the wording on `/cookies` and in the policy: the recipients Google, PostHog (EU) and Cloudflare «якщо підключено» (“if connected”).
 
 ### 2.10. Postgres backups (task 7.4)
 
@@ -552,6 +553,7 @@ The server, domain, HTTPS and backup storage — in section 1.
 ### 3.7. Analytics — optional
 
 - [ ] **Google Analytics 4** → `GA4_MEASUREMENT_ID`. *Where to get:* GA4 → Admin → Data Streams → Web → Measurement ID.
+- [ ] **PostHog** → `POSTHOG_PROJECT_KEY`. *Where to get:* eu.posthog.com → Project settings → Project API key.
 - [ ] **Meta (Facebook) Pixel** → `META_PIXEL_ID` — when an ad account appears.
 - [ ] **TikTok Pixel** → `TIKTOK_PIXEL_ID` — when an ad account appears.
 - [ ] **Cloudflare Web Analytics** — a free counter without cookies; enable it in Cloudflare for the domain (before GA4). *Check:* visits are visible in the panel.
@@ -832,7 +834,7 @@ Perform in order on the production server after all the sections above. Then: `d
 - [ ] **Mandatory variables are filled in** (sections 2.1–2.10): `SECRET_KEY`, `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS`, `DOMAIN`, `SITE_URL`, `DATABASE_URL`, `POSTGRES_PASSWORD`, `REDIS_URL`, `REDIS_PASSWORD`, `EMAIL_HOST`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`, `SENTRY_DSN`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT_URL`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_ENCRYPTION_PASSPHRASE`. Placeholders (`your-…`, `<…>`), a `SECRET_KEY` shorter than 50 characters and the address `localhost` instead of the domain — an error.
 - [ ] **WAVE-1 flags (with `DEBUG=false`):** `PAYMENTS_ENABLED=true` and `C2C_PUBLIC_POSTING_ENABLED=true` — an error; `ANTISPAM_MODE` not `hard` — an error; `CAPTCHA_PROVIDER=off` — an error. `C2C_ENABLED=true` is allowed («засев» (seeding) mode; if `C2C_SEED_THRESHOLD` is set, then with fewer active ads — a warning). Any of `LOTS_ENABLED`, `B2B_ENABLED`, `DEALERS_ENABLED`, `SHIPMENTS_ENABLED`, `VIN_REPORTS_ENABLED`, `LEGACY_CARS_API_ENABLED` set to `true` — a warning «модуль заморожено» (“module frozen”).
 - [ ] **Captcha:** an empty `TURNSTILE_SECRET_KEY` — a warning «тільки honeypot» (“honeypot only”) (acceptable at launch, see 2.8).
-- [ ] **Integrations** (the same as admin → «Інтеграції» (“Integrations”)): unconfigured Telegram etc. — warnings; GA4 and Cloudflare Analytics «вимкнено» (“off”) — acceptable; LiqPay with `PAYMENTS_ENABLED=false` and the frozen VIN modules — information.
+- [ ] **Integrations** (the same as admin → «Інтеграції» (“Integrations”)): unconfigured Telegram etc. — warnings; GA4, PostHog and Cloudflare Analytics «вимкнено» (“off”) — acceptable; LiqPay with `PAYMENTS_ENABLED=false` and the frozen VIN modules — information.
 - [ ] **Tariffs:** all calculator tables have a valid record (otherwise an error), and there is an exchange rate; unconfirmed records (`Перевірено власником`, the rule «Звірено з брокером») — a warning, **an error if payments are enabled** (the `PAYMENTS_ENABLED` condition).
 - [ ] **«Налаштування сайту»:** company details and contacts (form, name, ЄДРПОУ/РНОКПП, address, support email, email for personal-data requests, phone) — an error if empty; `partner_name` empty — an error «назва партнера не заповнена: чекбокс згоди на передачу контактів неактивний» (“partner name is not filled in: the consent checkbox for transferring contacts is inactive”); the version of the legal documents empty — an error; documents not marked «перевірено юристом» (“checked by the lawyer”) and an empty retention period for payment documents — warnings.
 - [ ] **Leads to the broker:** the broker's Telegram chat_id (admin «Налаштування сповіщень про заявки» or `TELEGRAM_BROKER_CHAT_ID`) and the broker's backup email (there, or `BROKER_NOTIFY_EMAIL`) are set — otherwise an error.

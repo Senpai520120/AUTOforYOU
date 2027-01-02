@@ -44,12 +44,12 @@ function pageView(force: boolean): void {
 }
 
 
-/** Removes the GA cookies (_ga, _ga_*, _gid, _gat*) on the host and the parent domains. */
-export function deleteGaCookies(): void {
+/** Removes the cookies with a matching name on the host and the parent domains. */
+export function deleteCookies(matches: (name: string) => boolean): void {
   const names = document.cookie
     .split(';')
     .map((c) => c.split('=')[0].trim())
-    .filter((n) => n === '_ga' || n === '_gid' || n.startsWith('_ga_') || n.startsWith('_gat'));
+    .filter(matches);
   if (!names.length) return;
   const parts = window.location.hostname.split('.');
   const domains: string[] = [''];
@@ -59,6 +59,11 @@ export function deleteGaCookies(): void {
       document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/${d}`;
     }
   }
+}
+
+/** The GA cookies: _ga, _ga_*, _gid, _gat*. */
+export function deleteGaCookies(): void {
+  deleteCookies((n) => n === '_ga' || n === '_gid' || n.startsWith('_ga_') || n.startsWith('_gat'));
 }
 
 export const ga4: AnalyticsProvider = {
@@ -117,6 +122,8 @@ export const ga4: AnalyticsProvider = {
     document.querySelectorAll(`script[${SCRIPT_ATTR}="ga4"]`).forEach((n) => n.remove());
     deleteGaCookies();
   },
+
+  purge: deleteGaCookies,
 
   track(event: string, params: EventParams) {
     const w = window as unknown as GaWindow;
