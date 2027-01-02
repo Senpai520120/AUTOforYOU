@@ -243,6 +243,13 @@ by the engine formula, the thresholds of the pension fee — for 2026 and 2027. 
 | Proof instead of a password | Trust an open session, or confirm in Telegram again | Confirm in Telegram: a stolen session must not add an address or delete the account |
 | The bot chat as a way to sign in | — | Still not: only the Telegram a person registered with or connected for sign-in |
 
+### 6.7. January 2, 2027
+
+| Topic | Options | What was chosen |
+|---|---|---|
+| Menu of the cabinet | Only the tiles of `/me` and the avatar menu, or a side panel | A dark panel that folds to icons, tried in the cabinet only; another section gets it by one line in `SIDEBAR_PATHS`. The sheet «Меню» takes the same look and gets icons (replaces "no icons" of 10.36) |
+| After saving the profile | Stay with a line under the form, or go to the cabinet | Go to `/me` with the message: the person sees the result, the photo included |
+
 ---
 
 ## 7. What was rejected or postponed

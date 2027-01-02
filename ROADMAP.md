@@ -329,6 +329,7 @@ There are no task files. Each line gets a file per the template BRIEF §7 when i
 | ☑ | 9.95 | Owner 2027-01-01 | Profile photo (avatar): upload with a round crop, shown next to the name, moderation by complaint. **2027-01-01:** done; the privacy policy line waits for the owner (`docs/LAUNCH_CHECKLIST.md`), `profile-photo.spec.ts` is not yet run. |
 | ◐ | 9.94 | Owner 2027-01-01 | 🔒 Registration through Telegram without an email, the email is added later in the cabinet (`docs/tasks/9.94-telegram-registration.md`). Behind `TELEGRAM_LOGIN_ENABLED` (off). Remaining: the owner's keys and a public domain, the live check, `/privacy` (lawyer). |
 | ◐ | 9.97 | Owner 2027-01-01 | Images are built in CI and downloaded by the server (`deploy.sh --pull-images`), so a small server is not down while building (`DEPLOY_NOTES.md` section 10). Off until the repository variables are set. Remaining: turn it on and check a real deploy. |
+| ◐ | 9.99 | Owner 2027-01-02 | Side panel of the cabinet (folds to icons, one list of sections with `/me`), the sheet «Меню» in the same look; the profile photo on `/me` and in the phone header, saving the profile leads to `/me`. Remaining: run Playwright, the owner's look on the site in Docker. |
 
 ---
 
