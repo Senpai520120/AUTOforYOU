@@ -18,6 +18,18 @@ test.describe('Vehicle catalogue (8.1): catalog filter', () => {
     await expect(page.getByLabel('Модель', { exact: true })).toHaveValue('Octavia');
   });
 
+  test('success: a model typed before the list of models has loaded is applied without leaving the field', async ({ page }) => {
+    let release = () => {};
+    const typed = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/api/v1/local/makes/*/models/**', async (route) => { await typed; await route.continue(); });
+    await page.goto('/ua');
+    await page.getByLabel('Марка', { exact: true }).fill('skoda');
+    await expect(page).toHaveURL(/make_id=\d+$/);
+    await page.getByLabel('Модель', { exact: true }).fill('Octavia');
+    release();
+    await expect(page).toHaveURL(/make_id=\d+&model_id=\d+/);
+  });
+
   test('success: an old link with a text alias still works', async ({ page }) => {
     const resp = await page.request.get('/api/v1/local/listings/?make=skoda');
     expect((await resp.json()).count).toBeGreaterThan(0);

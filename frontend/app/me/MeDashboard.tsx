@@ -4,30 +4,17 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { resendErrorText, resendVerificationEmail } from '@/lib/email-verify';
 import LoadingState from '@/components/ui/LoadingState';
-import { visibleLinks, type SiteSections } from '@/lib/sections';
-import {
-  BadgeCheck, Bell, Bookmark, Calculator, ClipboardList, Flag, FolderOpen, Handshake, Heart, History, Inbox, Lock,
-  MessageSquare, Package, Receipt, Search, Send, ShieldCheck, Store, Ship, User, Wrench, Hammer, ListChecks, Megaphone, type LucideIcon,
-} from 'lucide-react';
+import type { SiteSections } from '@/lib/sections';
 import { ICON_STROKE } from '@/lib/utils';
-import {
-  ACCOUNT_MENU_LABELS, DEALER_APPLY_LABEL, DEALER_PAGE_LABEL, DECLARED_TYPE_LABELS, NAV_MENU_LABELS, TRUSTED_SHOPS_LABEL,
-  VERIFIED_DEALER_LABEL,
-} from '@/lib/labels';
-import { accountTypesWithProfile, cabinetGroupOrder, isForAccountTypes, type CabinetGroupId } from '@/lib/cabinet';
+import { DECLARED_TYPE_LABELS, VERIFIED_DEALER_LABEL } from '@/lib/labels';
+import { accountTypesWithProfile } from '@/lib/cabinet';
+import { cabinetMenu, type CabinetGroup } from '@/lib/cabinet-menu';
+import Avatar from '@/components/ui/Avatar';
 import CountBadge from '@/components/ui/CountBadge';
+import { ownDisplayName } from '@/lib/avatar';
 import { newRequestsCount } from '@/lib/plural';
-import { useFeedUnseen } from '@/lib/useFeedUnseen';
-import type { AccountType } from '@/lib/types';
+import { useUnreadCounts } from '@/lib/unread-counts';
 import { accountName, formatDate } from '@/lib/format';
-
-type MenuItem = {
-  href: string; icon: LucideIcon; title: string; desc: string; forTypes?: AccountType[];
-  badge?: { count: number; text: string };
-  /** Served by Django: a Next link would first ask Next for a page it does not have. */
-  external?: boolean;
-};
-type Section = { id: CabinetGroupId; title: string; items: MenuItem[] };
 
 // Only real roles get a badge: a buyer and a self-declared type are not a status.
 const ROLE_LABELS: Record<string, string> = {
@@ -35,9 +22,6 @@ const ROLE_LABELS: Record<string, string> = {
   moderator: 'Модератор',
   admin: 'Адмін',
 };
-
-/** Selling: everybody but a person who only offers services. */
-const SELLERS: AccountType[] = ['private', 'dealer', 'importer'];
 
 function VerifyEmailBanner() {
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
@@ -99,7 +83,7 @@ function DeletionBanner({ date }: { date: string }) {
   );
 }
 
-function CabinetGroups({ groups }: { groups: Section[] }) {
+function CabinetGroups({ groups, feedUnseen }: { groups: CabinetGroup[]; feedUnseen: number }) {
   return (
     <div className="space-y-6">
       {groups.map(sec => (
@@ -116,7 +100,9 @@ function CabinetGroups({ groups }: { groups: Section[] }) {
                   <div className="min-w-0">
                     <p className="font-medium text-foreground group-hover:text-link transition-colors">
                       {item.title}
-                      {!!item.badge?.count && <CountBadge {...item.badge} className="ml-2" />}
+                      {item.badge === 'feed' && feedUnseen > 0 && (
+                        <CountBadge count={feedUnseen} text={newRequestsCount(feedUnseen)} className="ml-2" />
+                      )}
                     </p>
                     <p className="text-sm text-muted-foreground">{item.desc}</p>
                   </div>
@@ -132,90 +118,12 @@ function CabinetGroups({ groups }: { groups: Section[] }) {
 
 export default function MeDashboard({ sections }: { sections: SiteSections }) {
   const { user, loading, logout } = useRequireAuth();
-  const accountTypes = user ? accountTypesWithProfile(user) : [];
-  const isMaster = accountTypes.includes('master');
-  const unseen = useFeedUnseen(isMaster && sections.flags.serviceFeed);
+  const { feed } = useUnreadCounts();
 
   if (loading || !user) return <LoadingState />;
 
-  const groups: Section[] = [
-    {
-      id: 'work',
-      title: 'Робота',
-      items: [
-        { href: '/broker/leads', icon: Inbox, title: 'Заявки', desc: 'Заявки клієнтів і їх статуси' },
-        { href: '/admin/', icon: ShieldCheck, title: 'Адмін-панель', desc: 'Перевірка й дані за вашою роллю, окремий вхід', external: true },
-      ],
-    },
-    {
-      id: 'import',
-      title: 'Пригон з США',
-      items: [
-        { href: '/calculator', icon: Calculator, title: NAV_MENU_LABELS.calculator, desc: 'Ціна під ключ: аукціон, доставка, розмитнення' },
-        { href: '/me/calculations', icon: History, title: 'Мої розрахунки', desc: 'Історія калькуляцій' },
-        { href: '/me/leads', icon: Inbox, title: ACCOUNT_MENU_LABELS.leads, desc: 'Заявки брокеру та їх статус' },
-        { href: '/me/shipments', icon: Ship, title: 'Мої контейнери', desc: 'Де зараз ваше авто' },
-        { href: '/b2b', icon: Package, title: 'Оптові лоти', desc: 'Для перевірених дилерів' },
-      ],
-    },
-    {
-      id: 'ua',
-      title: 'Авто в Україні',
-      items: [
-        { href: '/me/local-listings', icon: ClipboardList, title: 'Мої оголошення', desc: 'Авто, які ви продаєте', forTypes: SELLERS },
-        { href: '/me/dealer-page', icon: Store, title: DEALER_PAGE_LABEL, desc: 'Назва, логотип і контакти вашого салону' },
-        { href: '/me/messages', icon: MessageSquare, title: 'Повідомлення', desc: 'Переписка по оголошеннях' },
-        { href: '/me/favorites', icon: Heart, title: 'Обране', desc: 'Збережені оголошення' },
-        { href: '/me/saved-searches', icon: Search, title: 'Збережені пошуки', desc: 'Сповіщення про нові авто' },
-        { href: '/me/deals', icon: Handshake, title: 'Угоди та відгуки', desc: 'Підтвердження продажу і відгуки', forTypes: SELLERS },
-        { href: '/me/payments', icon: Receipt, title: 'Платежі', desc: 'Історія оплат послуг', forTypes: SELLERS },
-      ],
-    },
-    {
-      id: 'services',
-      title: 'Мої послуги',
-      items: isMaster ? [
-        { href: '/me/master-requests', icon: Inbox, title: ACCOUNT_MENU_LABELS.masterRequests, desc: 'Прийняти, відхилити, закрити' },
-        {
-          href: '/me/master-requests/feed', icon: Megaphone, title: ACCOUNT_MENU_LABELS.requestFeed, desc: 'Заявки клієнтів у вашому місті',
-          badge: { count: unseen, text: newRequestsCount(unseen) },
-        },
-        { href: '/me/master', icon: Hammer, title: 'Профіль майстра', desc: 'Ваші послуги, ціни та роботи в каталозі' },
-      ] : [
-        { href: '/me/master', icon: Hammer, title: 'Стати майстром', desc: 'Додайте свої послуги в каталог і отримуйте заявки' },
-      ],
-    },
-    {
-      id: 'repair',
-      title: 'Ремонт і сервіс',
-      items: [
-        { href: '/me/service-requests', icon: ListChecks, title: 'Мої заявки майстрам', desc: 'Ремонт і догляд за авто' },
-        { href: '/me/masters', icon: Bookmark, title: 'Мої майстри', desc: 'Збережені майстри та СТО' },
-        { href: '/me/trusted-shops', icon: Wrench, title: TRUSTED_SHOPS_LABEL, desc: 'Особистий записник: СТО, маляри, запчастини' },
-      ],
-    },
-    {
-      id: 'account',
-      title: 'Акаунт',
-      items: [
-        { href: '/me/profile', icon: User, title: 'Профіль', desc: 'Ім\'я, прізвище, телефон' },
-        { href: '/me/notifications', icon: Bell, title: 'Сповіщення', desc: 'Сповіщення про оголошення та повідомлення' },
-        { href: '/me/complaints', icon: Flag, title: 'Мої скарги', desc: 'Стан скарг, які ви подали' },
-        { href: '/me/telegram', icon: Send, title: 'Прив\'язати Telegram', desc: 'Отримуйте сповіщення у Telegram' },
-        { href: '/me/security', icon: Lock, title: 'Безпека', desc: 'Зміна пароля, вихід на всіх пристроях' },
-        { href: '/me/data', icon: FolderOpen, title: 'Мої дані', desc: 'Завантажити копію даних, видалити акаунт' },
-        { href: '/dealers/apply', icon: BadgeCheck, title: DEALER_APPLY_LABEL, desc: 'Заявка на статус перевіреного дилера', forTypes: ['dealer', 'importer'] },
-      ],
-    },
-  ];
-  const ordered = cabinetGroupOrder(accountTypes)
-    .map(id => groups.find(g => g.id === id)!)
-    .map(g => ({ ...g, items: visibleLinks(g.items, { ...sections, user }) }));
-  const pick = (own: boolean) => ordered
-    .map(g => ({ ...g, items: g.items.filter(i => isForAccountTypes(i.forTypes, accountTypes) === own) }))
-    .filter(g => g.items.length > 0);
-  const mainGroups = pick(true);
-  const otherGroups = pick(false);
+  const accountTypes = accountTypesWithProfile(user);
+  const { own: mainGroups, other: otherGroups } = cabinetMenu({ ...sections, user }, accountTypes);
 
   const declared = (user.account_types ?? []).flatMap(type => (type === 'private' ? [] : [DECLARED_TYPE_LABELS[type]]));
   const postingClosedForSeller = !sections.flags.social
@@ -228,10 +136,10 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
       {!user.is_email_verified && (user.email ? <VerifyEmailBanner /> : <AddEmailBanner />)}
       <div className="bg-card border border-border rounded-2xl p-6 mb-6">
         <div className="flex items-center gap-4">
-          <div className="w-14 h-14 bg-link/10 rounded-full flex items-center justify-center text-2xl font-medium text-link">
-            {accountName(user)[0].toUpperCase()}
-          </div>
-          <div>
+          <Link href="/me/profile" aria-label="Фото профілю" className="shrink-0 rounded-full">
+            <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={56} eager />
+          </Link>
+          <div className="min-w-0 wrap-anywhere">
             <h1 className="font-medium text-foreground text-lg">{accountName(user)}</h1>
             {user.email && <p className="text-muted-foreground text-sm">{user.email}</p>}
             {declared.length > 0 && (
@@ -260,7 +168,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
         </p>
       )}
 
-      <CabinetGroups groups={mainGroups} />
+      <CabinetGroups groups={mainGroups} feedUnseen={feed} />
 
       {otherGroups.length > 0 && (
         <details className="mt-6">
@@ -268,7 +176,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
             Інші розділи
           </summary>
           <div className="pt-2">
-            <CabinetGroups groups={otherGroups} />
+            <CabinetGroups groups={otherGroups} feedUnseen={feed} />
           </div>
         </details>
       )}

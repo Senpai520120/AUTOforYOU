@@ -66,8 +66,9 @@ test('importer registers with regions, sees the next step and finds the types in
 
   await importer.uncheck();
   await page.getByRole('button', { name: 'Зберегти' }).click();
-  await expect(page.getByText('Зміни збережено')).toBeVisible();
-  await page.reload();
+  await expect(page).toHaveURL(/\/me$/);
+  await expect(page.getByTestId('flash-message')).toHaveText('Зміни збережено');
+  await page.goto('/me/profile');
   await expect(privatePerson).toBeChecked();
   await expect(importer).not.toBeChecked();
 });
@@ -82,11 +83,14 @@ test('importer without a region is stopped before any request', async ({ page, u
 
 test('the master card follows the services module', async ({ page }) => {
   await setModules(page, { services_enabled: false, dealers_enabled: false });
+  // Before the answer there is no master card either, so its absence would prove nothing.
+  const settings = page.waitForResponse('**/api/v1/site-settings/');
   await page.goto('/register');
+  await settings;
   await expect(page.getByRole('checkbox', { name: 'Продаю авто як бізнес' })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Надаю послуги (майстер)' })).toHaveCount(0);
 
-  await page.unroute('**/api/v1/site-settings/');
+  // The later route wins.
   await setModules(page, { services_enabled: true, dealers_enabled: false });
   await page.reload();
   await expect(page.getByRole('checkbox', { name: 'Надаю послуги (майстер)' })).toBeVisible();

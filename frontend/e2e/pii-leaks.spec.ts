@@ -81,7 +81,9 @@ test.describe('Owner and buyer of a C2C listing', () => {
     await buyerPage.goto('/me/deals');
     const dealCard = buyerPage.locator('div.rounded-xl', { has: buyerPage.locator(`a[href="/local/${id}"]`) }).last();
     await expect(dealCard.getByText('Продавець: Користувач')).toBeVisible();
-    await expect(buyerPage.locator('body')).not.toContainText('buyer@');
+    // the panel of the cabinet shows the buyer their own email, a deal shows nobody's
+    await expect(dealCard).not.toContainText('@');
+    await expect(buyerPage.locator('body')).not.toContainText('seller@');
     await expect(buyerPage.locator('body')).not.toContainText(SELLER_EMAIL);
     await buyerCtx.close();
   });

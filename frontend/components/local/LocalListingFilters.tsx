@@ -213,6 +213,13 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
     touch(!text || id ? 'now' : 'blur');
   }
 
+  /** A name typed before its list arrived is recognised only now; the edit that waited for it applies at once. */
+  function onCarChange(value: MakeModel) {
+    update({ car: value });
+    const recognised = (value.makeId && !car.makeId) || (value.modelId && !car.modelId);
+    if (recognised && unapplied.current) touch('now');
+  }
+
   function addMake() {
     update({ pickedMakes: [...new Set([...pickedMakes, car.makeId])], car: NO_CAR });
     touch('now');
@@ -282,7 +289,7 @@ export default function LocalListingFilters({ ratesDate = null, count = null }: 
             onPick={(option) => { update({ search: option.label }); touch('now'); }}
           />
         </div>
-        <MakeModelSelect value={car} onChange={(value) => update({ car: value })} onTyped={onCarTyped} makes={makes} labelClassName={labelCls} modelDisabled={pickedMakes.length > 0} names={{ make: 'make', model: 'model' }} />
+        <MakeModelSelect value={car} onChange={onCarChange} onTyped={onCarTyped} makes={makes} labelClassName={labelCls} modelDisabled={pickedMakes.length > 0} names={{ make: 'make', model: 'model' }} />
         <div>
           <label htmlFor={fid('f11')} className={labelCls}>Область</label>
           <select id={fid('f11')} name="region" className={inputCls} value={region} onChange={e => { update({ region: e.target.value, city: '' }); setCityOption(null); }}>

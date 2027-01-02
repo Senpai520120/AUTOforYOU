@@ -1,5 +1,12 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-02 — 9.99 side panel of the cabinet and profile photo, branch `feat/cabinet-sidebar`
+- Panel on `/me…` from lg, folds to icons (cookie `cabinet_sidebar`); one list of sections in `lib/cabinet-menu.ts`; the counters are asked once (`UnreadCountsPoller`).
+- On the other pages the avatar opens the same panel over the page (`AccountPanel`, one list `CabinetNav`).
+- Photo on the greeting card of `/me` and in the phone header; saving the profile leads to `/me` with a one-time message.
+- Checked: tsc, eslint, Vitest (812), `npm run build` in the image, Playwright in Chromium and mobile Chrome: 32 specs after the merge of `main`, then the 17 that touch the header and the panel, the failed ones fixed and repeated twice; the site in Docker. Not run: `mobile-safari`, a real iPhone.
+- Open: the `/cookies` page does not list `cabinet_sidebar`.
+
 ## 2027-01-02 — deploy without an outage, admin review fixes, branch `feat/admin-complete`
 - `deploy.sh`: the new backend and frontend start next to the old ones, nginx reloads; `--recreate` is the old way (incompatible migration). On a throwaway compose project under load: about 576 errors of 2 400 requests the old way, 0–2 of 3 500 with the switch.
 - Admin: phone reset skips staff (migration `audit/0025`), no role buttons on own card and superusers, booking list without e-mails, bad `?person=` gives an empty list, master filter needs the right.

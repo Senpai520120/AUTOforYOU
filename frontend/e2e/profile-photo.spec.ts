@@ -1,6 +1,7 @@
 /**
  * E2E: profile photo.
  *
+ * - The photo is then seen on `/me`, in the side panel and in the header of a phone.
  * - Success: a chosen picture is cut in the dialog, uploaded only by «Зберегти», appears on the profile and in
  *   the header, and can be removed.
  * - Bypass: a file that is not a picture sends nothing; «Скасувати» sends nothing.
@@ -60,6 +61,22 @@ test.describe('Profile photo', () => {
     await expect(section.getByRole('status')).toHaveText('Фото збережено.');
     await expect(section.getByRole('img', { name: 'Ваше фото профілю' })).toBeVisible();
     await expect(header.accountButton.getByTestId('avatar').locator('img')).toHaveAttribute('src', /\/media\/avatars\/thumbs\//);
+    // Saving the photo alone stays here.
+    await expect(page).toHaveURL(/\/me\/profile$/);
+
+    const thumb = /\/media\/avatars\/thumbs\//;
+    await page.goto('/me');
+    const greeting = page.getByRole('main').getByRole('link', { name: 'Фото профілю' });
+    await expect(greeting).toHaveAttribute('href', '/me/profile');
+    await expect(greeting.locator('img')).toHaveAttribute('src', thumb);
+    await expect(page.getByTestId('side-nav').getByTestId('avatar').locator('img')).toHaveAttribute('src', thumb);
+
+    const desktop = page.viewportSize()!;
+    await page.setViewportSize({ width: 360, height: 812 });
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Мій кабінет' }).locator('img')).toHaveAttribute('src', thumb);
+    await page.setViewportSize(desktop);
+    await greeting.click();
+    await expect(page).toHaveURL(/\/me\/profile$/);
 
     await section.getByRole('button', { name: 'Видалити' }).click();
     await page.getByRole('dialog', { name: 'Видалити фото?' }).getByRole('button', { name: 'Видалити' }).click();

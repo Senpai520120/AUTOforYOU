@@ -11,6 +11,7 @@ import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
 import { registerViaApi } from './helpers/captcha';
 import { e2ePassword } from './helpers/password';
+import { sectionFlags } from '../lib/sections';
 import { LoginPage } from './pages/LoginPage';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -42,16 +43,29 @@ test.describe('Profile /me/profile', () => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);
-    await page.getByRole('main').locator('a[href="/me/profile"]').click();
+    await page.getByRole('main').getByRole('link', { name: /^Профіль/ }).click();
     await expect(page).toHaveURL(/\/me\/profile$/);
 
     await page.getByLabel('Ім\'я').fill('Олена');
     await page.getByLabel('Прізвище').fill('Коваль');
     await page.getByLabel('Телефон').fill('+380501234567');
     await page.getByRole('button', { name: 'Зберегти' }).click();
-    await expect(page.getByText('Зміни збережено')).toBeVisible();
+    await expect(page).toHaveURL(/\/me$/);
+    await expect(page.getByTestId('flash-message')).toHaveText('Зміни збережено');
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Олена' })).toBeVisible();
 
+    // Once: neither Back, nor coming here again, nor a reload repeats it.
+    await page.goBack();
+    await expect(page).toHaveURL(/\/me\/profile$/);
+    await expect(page.getByTestId('flash-message')).toHaveCount(0);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/me$/);
+    await expect(page.getByTestId('flash-message')).toHaveCount(0);
     await page.reload();
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Олена' })).toBeVisible();
+    await expect(page.getByTestId('flash-message')).toHaveCount(0);
+
+    await page.goto('/me/profile');
     await expect(page.getByLabel('Ім\'я')).toHaveValue('Олена');
     await expect(page.getByLabel('Прізвище')).toHaveValue('Коваль');
     await expect(page.getByLabel('Телефон')).toHaveValue('50 123 45 67');
@@ -70,6 +84,19 @@ test.describe('Profile /me/profile', () => {
     );
     await expect(page.getByText('Додайте ще 4 цифри.')).toBeVisible();
     await expect(page.getByLabel('Телефон')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page).toHaveURL(/\/me\/profile$/);
+  });
+
+  test('the bottom of the profile leads to the cabinet and, while posting is open, to the listings', async ({ page, request, uniqueEmail }) => {
+    const password = e2ePassword();
+    await registerViaApi(request, uniqueEmail, password);
+    await uiLogin(page, uniqueEmail, password);
+    const flags = sectionFlags(await (await request.get('/api/v1/site-settings/')).json());
+    await page.goto('/me/profile');
+    const next = page.getByRole('navigation', { name: 'Далі' });
+    await expect(next.getByRole('link', { name: 'Мої оголошення' })).toHaveCount(flags.social ? 1 : 0);
+    await next.getByRole('link', { name: 'До кабінету' }).click();
+    await expect(page).toHaveURL(/\/me$/);
   });
 });
 
@@ -78,7 +105,7 @@ test.describe('My data /me/data', () => {
     const password = e2ePassword();
     await registerViaApi(request, uniqueEmail, password);
     await uiLogin(page, uniqueEmail, password);
-    await page.getByRole('link', { name: /Мої дані/ }).click();
+    await page.getByRole('main').getByRole('link', { name: /Мої дані/ }).click();
     await expect(page).toHaveURL(/\/me\/data$/);
 
     const [download] = await Promise.all([
@@ -118,7 +145,7 @@ test.describe('My data /me/data', () => {
     await expect(page.getByRole('button', { name: 'Видалити акаунт' })).toBeVisible();
 
     await page.goto('/me');
-    await expect(page.getByRole('link', { name: /Мої дані/ })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: /Мої дані/ })).toBeVisible();
     await expect(page.getByTestId('deletion-banner')).toHaveCount(0);
   });
 

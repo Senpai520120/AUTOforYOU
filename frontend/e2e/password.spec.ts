@@ -216,7 +216,7 @@ test.describe('Password change and sessions (23-P11)', () => {
 
       await uiLogin(page, uniqueEmail, password);
       await expect(page).toHaveURL(/\/me$/);
-      await page.getByRole('link', { name: /Безпека/ }).click();
+      await page.getByRole('main').getByRole('link', { name: /Безпека/ }).click();
       await expect(page).toHaveURL(/\/me\/security$/);
 
       await page.getByLabel('Поточний пароль').fill(password);
@@ -228,7 +228,7 @@ test.describe('Password change and sessions (23-P11)', () => {
       // The current device stays in the system (new cookie pair).
       await page.goto('/me');
       await expect(page).toHaveURL(/\/me$/);
-      await expect(page.getByText(uniqueEmail).first()).toBeVisible();
+      await expect(page.getByRole('main').getByText(uniqueEmail).first()).toBeVisible();
 
       // The second device is thrown out to /login.
       await second.page.goto('/me');

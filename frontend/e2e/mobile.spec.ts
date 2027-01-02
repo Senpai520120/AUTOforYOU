@@ -67,7 +67,7 @@ test.describe('Mobile smoke @mobile', () => {
     await loginPage.login('buyer@e2e.test');
 
     await expect(page).toHaveURL(/\/me$/);
-    await expect(page.getByText('buyer@e2e.test').first()).toBeVisible();
+    await expect(page.getByRole('main').getByText('buyer@e2e.test').first()).toBeVisible();
   });
 
   test('wrong password on mobile → a message, we stay on /login', async ({ page, loginPage }) => {
@@ -185,7 +185,7 @@ test.describe('Mobile buyer account @mobile', () => {
 
   test('23-P43: the menu has «Кабінет» and «Вийти», without horizontal scroll', async ({ page, header }) => {
     await page.goto('/me');
-    await expect(page.getByText('buyer@e2e.test').first()).toBeVisible();
+    await expect(page.getByRole('main').getByText('buyer@e2e.test').first()).toBeVisible();
     await noHorizontalScroll(page);
     const menu = await header.openMenu();
     await expect(menu.getByRole('link', { name: 'Кабінет' })).toBeVisible();
@@ -204,6 +204,21 @@ test.describe('Mobile buyer account @mobile', () => {
     await menu.getByRole('link', { name: /^Сповіщення\s*3$/ }).click();
     await expect(page).toHaveURL(/\/me\/notifications$/);
   });
+
+  for (const width of [320, 360]) {
+    test(`9.99: the header of a signed-in person at ${width} px: the photo leads to the cabinet`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto('/ua');
+      const link = page.getByRole('banner').getByRole('link', { name: 'Мій кабінет' });
+      const box = (await link.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await expect(link.getByTestId('avatar')).toBeVisible();
+      await expectOneRowHeader(page);
+      await link.click();
+      await expect(page).toHaveURL(/\/me$/);
+    });
+  }
 
   test('23-P43: /me/messages — list, thread full width, «← Назад» returns to the list', async ({ page }) => {
     test.skip(!postingOpen(), 'Переписка відкрита лише в повному режимі C2C');

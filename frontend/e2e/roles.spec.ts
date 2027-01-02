@@ -31,8 +31,8 @@ test.describe('Roles and rights (1.2)', () => {
           await page.goto('/b2b');
           await expect(page.getByText(CLOSED)).toBeVisible();
           const menu = await header.openAccountMenu();
-          await expect(menu.getByRole('menuitem', { name: 'Кабінет' })).toBeVisible();
-          await expect(menu.getByRole('menuitem', { name: 'Оптові лоти' })).toHaveCount(0);
+          await expect(menu.getByRole('link', { name: 'Огляд' })).toBeVisible();
+          await expect(menu.getByRole('link', { name: 'Оптові лоти' })).toHaveCount(0);
         });
       });
     }
@@ -43,7 +43,7 @@ test.describe('Roles and rights (1.2)', () => {
     test('in /me the label «Брокер» and the admin login', async ({ page }) => {
       await page.goto('/me');
       await expect(page.getByText('Брокер', { exact: true })).toBeVisible();
-      await page.getByRole('link', { name: /^Адмін-панель/ }).click();
+      await page.getByRole('main').getByRole('link', { name: /^Адмін-панель/ }).click();
       await expect(page).toHaveURL(/\/admin\/login\//);
     });
   });
@@ -52,7 +52,7 @@ test.describe('Roles and rights (1.2)', () => {
     test.use({ storageState: storageStatePath('fakeadmin') });
     test('in /me there is no admin login', async ({ page }) => {
       await page.goto('/me');
-      await expect(page.getByRole('link', { name: /^Мої розрахунки/ })).toBeVisible();
+      await expect(page.getByRole('main').getByRole('link', { name: /^Мої розрахунки/ })).toBeVisible();
       await expect(page.getByRole('link', { name: /^Адмін-панель/ })).toHaveCount(0);
     });
   });
