@@ -1,0 +1,113 @@
+# Temporary: the whole-project mutation run. Lives only on the branch mutation-run-2, never merged.
+name: Mutation run (whole project)
+
+on:
+  push:
+    branches: [mutation-run-2]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-run-2
+  cancel-in-progress: true
+
+env:
+  LIQPAY_PUBLIC_KEY: dummy
+  LIQPAY_PRIVATE_KEY: dummy
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install cosmic-ray==8.9.0 coverage==7.16.0
+      - name: Map every mutant to its tests
+        run: python ci_mutation/plan.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: items
+          path: ci_mutation/items.json.gz
+          retention-days: 30
+
+  part:
+    name: Part ${{ matrix.part }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    env:
+      BUDGET_MINUTES: "300"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install cosmic-ray==8.9.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: items
+          path: ci_mutation
+      - name: Check this part
+        env:
+          PART: ${{ matrix.part }}
+        run: python ci_mutation/run.py "$PART" 18
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.part }}
+          path: result.json
+          retention-days: 30
+
+  summary:
+    name: Summary
+    needs: [plan, part]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install cosmic-ray==8.9.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: items
+          path: ci_mutation
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          path: results
+      - name: Merge the parts
+        run: |
+          mkdir -p results
+          python ci_mutation/summary.py results report
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-summary
+          path: report/
+          retention-days: 30
