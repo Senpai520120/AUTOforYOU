@@ -3,10 +3,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Heart, MessageSquare, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
-import { accountName } from '@/lib/format';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/shadcn/dropdown-menu';
 import AccountPanel from '@/components/layout/AccountPanel';
 import DesktopNav from '@/components/layout/DesktopNav';
 import MobileNav from '@/components/layout/MobileNav';
@@ -61,17 +57,11 @@ export default function HeaderView({ sections, user, identityUnknown = false, un
   })) : [];
   const unreadTotal = account.reduce((sum, l) => sum + l.unread, 0);
 
-  const avatarButton = user && (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={ACCOUNT_MENU_LABELS.trigger}
-      title={ACCOUNT_MENU_LABELS.trigger}
-      className="relative hidden lg:inline-flex min-h-11 min-w-11 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
-    >
+  const avatar = user && (
+    <>
       <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={32} eager />
       {unreadTotal > 0 && <CountBadge count={unreadTotal} className="absolute -top-1 -right-1" />}
-    </Button>
+    </>
   );
 
   return (
@@ -102,25 +92,24 @@ export default function HeaderView({ sections, user, identityUnknown = false, un
                 className="inline-flex size-11 shrink-0 items-center justify-center rounded-full lg:hidden">
                 <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={32} eager />
               </Link>
-              {/* The pages of the cabinet have the panel beside them, so the avatar keeps its short menu there. */}
+              {/* Beside the pages of the cabinet the panel is always there, so the avatar only leads to the first of them. */}
               {hasSidebar(pathname) ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>{avatarButton}</DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuLabel className="max-w-64 truncate">{user.email ?? accountName(user)}</DropdownMenuLabel>
-                    {account.map(l => (
-                      <DropdownMenuItem key={l.href} asChild className="justify-between gap-3">
-                        <Link href={l.href}>{l.label}{l.unread > 0 && <CountBadge count={l.unread} text={l.unreadText} />}</Link>
-                      </DropdownMenuItem>
-                    ))}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={onLogout}>{ACCOUNT_MENU_LABELS.logout}</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <Link href="/me" aria-label="Мій кабінет" title="Мій кабінет"
+                  className="relative hidden size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-header-foreground/10 focus-visible:outline-2 focus-visible:outline-header-foreground lg:inline-flex">
+                  {avatar}
+                </Link>
               ) : (
                 <AccountPanel sections={sections} user={user} onLogout={onLogout}
                   unread={{ messages: unreadMessages, notifications: unreadNotifications, feed: feedUnseen }}>
-                  {avatarButton!}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={ACCOUNT_MENU_LABELS.trigger}
+                    title={ACCOUNT_MENU_LABELS.trigger}
+                    className="relative hidden lg:inline-flex min-h-11 min-w-11 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
+                  >
+                    {avatar}
+                  </Button>
                 </AccountPanel>
               )}
             </>

@@ -1,6 +1,6 @@
 'use client';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import SideNav, { SideNavButton, type SideNavGroup } from '@/components/layout/SideNav';
 import Avatar from '@/components/ui/Avatar';
 import { ownDisplayName } from '@/lib/avatar';
@@ -39,20 +39,18 @@ interface Props {
 /** The sections of the cabinet as a panel: beside the pages of the cabinet and under the avatar on the others. */
 export default function CabinetNav({ sections, user, unread, onLogout, collapsed = false, onToggle }: Props) {
   const pathname = usePathname();
-  const groups: SideNavGroup[] = user ? [
-    { id: 'home', items: [{ href: CABINET_HOME.href, label: CABINET_HOME.title, icon: CABINET_HOME.icon }] },
-    ...cabinetMenu({ ...sections, user }, accountTypesWithProfile(user)).own
-      .map(g => ({ id: g.id, title: g.title, items: g.items.map(i => navItem(i, unread)) })),
-  ] : [];
+  const groups: SideNavGroup[] = user
+    ? cabinetMenu({ ...sections, user }, accountTypesWithProfile(user)).own
+      .map(g => ({ id: g.id, title: g.title, items: g.items.map(i => navItem(i, unread)) }))
+    : [];
   const name = user ? ownDisplayName(user) : '';
 
   return (
     <SideNav
-      title={ACCOUNT_MENU_LABELS.dashboard}
-      icon={LayoutDashboard}
+      home={{ href: CABINET_HOME.href, label: CABINET_HOME.title, icon: CABINET_HOME.icon }}
       groups={groups}
       loading={!user}
-      currentHref={currentHref(pathname, groups.flatMap(g => g.items.map(i => i.href)))}
+      currentHref={currentHref(pathname, [CABINET_HOME.href, ...groups.flatMap(g => g.items.map(i => i.href))])}
       collapsed={collapsed}
       onToggle={onToggle}
       footer={user && (

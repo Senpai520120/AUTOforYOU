@@ -31,7 +31,7 @@ test.describe('Roles and rights (1.2)', () => {
           await page.goto('/b2b');
           await expect(page.getByText(CLOSED)).toBeVisible();
           const menu = await header.openAccountMenu();
-          await expect(menu.getByRole('link', { name: 'Огляд' })).toBeVisible();
+          await expect(menu.getByRole('link', { name: 'Кабінет', exact: true })).toBeVisible();
           await expect(menu.getByRole('link', { name: 'Оптові лоти' })).toHaveCount(0);
         });
       });

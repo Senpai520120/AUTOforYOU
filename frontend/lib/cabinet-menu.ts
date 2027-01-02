@@ -31,7 +31,7 @@ export interface CabinetGroup {
   items: CabinetItem[];
 }
 
-export const CABINET_HOME = { href: '/me', icon: LayoutDashboard, title: 'Огляд' };
+export const CABINET_HOME = { href: '/me', icon: LayoutDashboard, title: ACCOUNT_MENU_LABELS.dashboard };
 
 /** Selling: everybody but a person who only offers services. */
 const SELLERS: AccountType[] = ['private', 'dealer', 'importer'];

@@ -11,6 +11,8 @@ const COOKIE = 'cabinet_sidebar';
 
 const panel = (page: Page) => page.getByTestId('side-nav');
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Кабінет', exact: true });
+/** The heading of the panel. */
+const home = (page: Page) => panel(page).getByRole('link', { name: 'Кабінет', exact: true });
 const width = (page: Page) => async () => Math.round((await panel(page).boundingBox())!.width);
 const remembered = async (context: BrowserContext) => (await context.cookies()).find(c => c.name === COOKIE)?.value;
 
@@ -25,7 +27,7 @@ test.describe('9.99 side panel of the cabinet', () => {
 
   test('leads to a section and marks it, and only it', async ({ page }) => {
     await page.goto('/me');
-    await expect(sections(page).getByRole('link', { name: 'Огляд' })).toHaveAttribute('aria-current', 'page');
+    await expect(home(page)).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('main').getByTestId('side-nav')).toHaveCount(0);
     // On the right, like the sheet «Меню».
     expect((await panel(page).boundingBox())!.x).toBeGreaterThan((await page.getByRole('main').boundingBox())!.x);
@@ -33,7 +35,11 @@ test.describe('9.99 side panel of the cabinet', () => {
     await sections(page).getByRole('link', { name: 'Мої розрахунки' }).click();
     await expect(page).toHaveURL(/\/me\/calculations$/);
     await expect(sections(page).getByRole('link', { name: 'Мої розрахунки' })).toHaveAttribute('aria-current', 'page');
-    await expect(sections(page).locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(panel(page).locator('[aria-current="page"]')).toHaveCount(1);
+
+    await home(page).click();
+    await expect(page).toHaveURL(/\/me$/);
+    await expect(home(page)).toHaveAttribute('aria-current', 'page');
   });
 
   test('stays folded after a reload, with the right width from the server', async ({ page, context }) => {
@@ -57,14 +63,13 @@ test.describe('9.99 side panel of the cabinet', () => {
   test('folded: a name in a tooltip on keyboard focus, read once', async ({ page, context, baseURL }) => {
     await fold(context, baseURL!);
     await page.goto('/me');
-    const home = sections(page).getByRole('link', { name: 'Огляд' });
-    await expect(home).toBeVisible();
+    await expect(home(page)).toBeVisible();
 
     await panel(page).getByRole('button', { name: 'Розгорнути меню' }).focus();
-    await page.keyboard.press('Tab');
-    await expect(home).toBeFocused();
-    await expect(page.getByRole('tooltip')).toHaveText('Огляд');
-    await expect(home).toHaveAccessibleDescription('');
+    await page.keyboard.press('Shift+Tab');
+    await expect(home(page)).toBeFocused();
+    await expect(page.getByRole('tooltip')).toHaveText('Кабінет');
+    await expect(home(page)).toHaveAccessibleDescription('');
   });
 
   test('a counter keeps its number in the name, folded too', async ({ page }) => {
@@ -86,7 +91,7 @@ test.describe('9.99 side panel of the cabinet', () => {
     test(`${width} px: /me does not overflow`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto('/me');
-      await expect(sections(page).getByRole('link', { name: 'Огляд' })).toBeVisible();
+      await expect(home(page)).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     });
   }
@@ -95,11 +100,21 @@ test.describe('9.99 side panel of the cabinet', () => {
     test(`axe: no violations in the ${state} panel`, async ({ page, context, baseURL }) => {
       if (state === 'folded') await fold(context, baseURL!);
       await page.goto('/me');
-      await expect(sections(page).getByRole('link', { name: 'Огляд' })).toBeVisible();
+      await expect(home(page)).toBeVisible();
       const { violations } = await new AxeBuilder({ page }).include('[data-testid="side-nav"]').analyze();
       expect(violations.map(v => v.id)).toEqual([]);
     });
   }
+
+  test('the avatar leads to the cabinet and opens no second menu over the panel', async ({ page, header }) => {
+    await page.goto('/me/messages');
+    await expect(home(page)).toBeVisible();
+    await header.accountButton.click();
+    await expect(page).toHaveURL(/\/me$/);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(panel(page)).toHaveCount(1);
+  });
 
   test('not on the home page until the avatar is clicked', async ({ page, header }) => {
     await page.goto('/');
@@ -207,6 +222,15 @@ test.describe('9.99 the panel under the avatar', () => {
     await expectClosed(page, header.accountButton);
   });
 
+  test('the heading leads to the cabinet, there is no second link to it', async ({ page, header }) => {
+    await page.goto(PAGE);
+    await header.openAccountMenu();
+    await expect(panel(page).locator('a[href="/me"]')).toHaveCount(1);
+    await home(page).click();
+    await expect(page).toHaveURL(/\/me$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('keyboard: focus goes in, Esc closes and gives it back to the avatar', async ({ page, header }) => {
     await page.goto(PAGE);
     await expect(header.accountButton).toBeVisible();
@@ -215,7 +239,7 @@ test.describe('9.99 the panel under the avatar', () => {
       await page.keyboard.press('Enter');
       await expect(panel(page)).toBeVisible(HYDRATION);
     }).toPass();
-    await expect(sections(page).getByRole('link', { name: 'Огляд' })).toBeFocused();
+    await expect(home(page)).toBeFocused();
     await page.keyboard.press('Escape');
     await expectClosed(page, header.accountButton);
     await expect(header.accountButton).toBeFocused();
@@ -232,7 +256,7 @@ test.describe('9.99 the panel under the avatar', () => {
   test('axe: no violations', async ({ page, header }) => {
     await page.goto(PAGE);
     await header.openAccountMenu();
-    await expect(sections(page).getByRole('link', { name: 'Огляд' })).toBeVisible();
+    await expect(home(page)).toBeVisible();
     // The colours are measured when the movement is over.
     await panel(page).evaluate(el => Promise.all(el.parentElement!.getAnimations().map(a => a.finished)));
     const { violations } = await new AxeBuilder({ page }).include('[data-testid="side-nav"]').analyze();

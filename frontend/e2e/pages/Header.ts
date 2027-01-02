@@ -7,6 +7,7 @@ export class Header {
   readonly loginLink: Locator;
   /** The signed-in user's menu (desktop): its presence means "signed in". */
   readonly accountButton: Locator;
+  private readonly panelButton: Locator;
   readonly accountMenu: Locator;
   readonly burger: Locator;
   readonly mobileMenu: Locator;
@@ -14,9 +15,10 @@ export class Header {
   constructor(private readonly page: Page) {
     this.root = page.getByRole('banner');
     this.loginLink = this.root.getByRole('link', { name: 'Увійти' });
-    this.accountButton = this.root.getByRole('button', { name: 'Кабінет' });
-    // A short menu on the pages of the cabinet, the panel of the cabinet on the others.
-    this.accountMenu = page.getByRole('menu').or(page.getByRole('dialog', { name: 'Кабінет' }));
+    this.panelButton = this.root.getByRole('button', { name: 'Кабінет' });
+    // On the pages of the cabinet the panel is beside the page, and the avatar is a link.
+    this.accountButton = this.panelButton.or(this.root.getByRole('link', { name: 'Мій кабінет' }));
+    this.accountMenu = page.getByTestId('side-nav');
     // includeHidden: the open sheet is modal and hides the rest of the page from the accessibility tree.
     // Anchored: the side panel of the cabinet has «Згорнути меню».
     this.burger = page.getByRole('button', { name: /^Меню/, includeHidden: true });
@@ -34,7 +36,7 @@ export class Header {
 
   async openAccountMenu(): Promise<Locator> {
     await expect(async () => {
-      if (!(await this.accountMenu.isVisible())) await this.accountButton.click();
+      if (!(await this.accountMenu.isVisible())) await this.panelButton.click(HYDRATION);
       await expect(this.accountMenu).toBeVisible(HYDRATION);
     }).toPass();
     return this.accountMenu;
@@ -42,6 +44,6 @@ export class Header {
 
   async logout(options?: { noWaitAfter?: boolean }): Promise<void> {
     const menu = await this.openAccountMenu();
-    await menu.getByRole('menuitem', { name: 'Вийти' }).or(menu.getByRole('button', { name: 'Вийти' })).click(options);
+    await menu.getByRole('button', { name: 'Вийти' }).click(options);
   }
 }
