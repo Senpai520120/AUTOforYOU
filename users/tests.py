@@ -1,6 +1,7 @@
 """
 Tests of dealer verification: DealerApplication, B2B gating, wholesale filtering.
 """
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -8,6 +9,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core import mail
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -1238,6 +1240,9 @@ class CookieAuthTests(CleanCacheTestCase):
         self.assertNotEqual(resp.cookies['access'].value, old_access)
         self.assertEqual(resp.cookies['refresh']['path'], '/api/v1/auth/')
 
+        # past the few minutes in which a lost answer may be asked for again (tests_sessions)
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
+        BlacklistedToken.objects.update(blacklisted_at=timezone.now() - timedelta(days=1))
         reuse = APIClient().post(REFRESH_URL, {'refresh': old_refresh}, format='json')
         self.assertEqual(reuse.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(reuse.cookies['access']['max-age'], 0)

@@ -52,6 +52,7 @@ def start_session(token, user, request):
     """Records the device and writes the session id into the refresh token."""
     session = UserSession.objects.create(
         user=user, sid=uuid.uuid4().hex, device=device_label(request.META.get('HTTP_USER_AGENT', '')),
+        refresh_jti=token[api_settings.JTI_CLAIM],
     )
     token[SESSION_ID_CLAIM] = session.sid
 
@@ -71,6 +72,15 @@ def is_ended(token, user):
 def touch_session(sid, user):
     """False if the session has been ended."""
     return bool(UserSession.objects.filter(user=user, sid=sid).update(last_seen_at=timezone.now()))
+
+
+def current_token_after(sid, jti):
+    """The jti of the current refresh token if `jti` is the one it replaced, otherwise None."""
+    return UserSession.objects.filter(sid=sid, previous_refresh_jti=jti).values_list('refresh_jti', flat=True).first()
+
+
+def record_rotation(sid, *, previous, current):
+    UserSession.objects.filter(sid=sid).update(previous_refresh_jti=previous, refresh_jti=current)
 
 
 def end_session_of(token):

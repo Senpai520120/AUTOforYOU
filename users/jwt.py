@@ -3,17 +3,29 @@
 The `sv` claim = CustomUser.session_version at the time of issue. A mismatch with the current version
 of the user — the token is revoked (password change, logout-all, ban). Tokens without `sv` — version 0.
 """
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt import serializers as jwt_serializers
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import UserBlock
 from .services import block_until_text, lift_expired_ban
-from .sessions import SESSION_ID_CLAIM, sid_required, start_session, touch_session
+from .sessions import (
+    SESSION_ID_CLAIM,
+    current_token_after,
+    record_rotation,
+    sid_required,
+    start_session,
+    touch_session,
+)
 
 SESSION_CLAIM = 'sv'
 
@@ -33,6 +45,34 @@ class VersionedRefreshToken(RefreshToken):
         token = super().for_user(user)
         token[SESSION_CLAIM] = user.session_version
         return token
+
+
+def _blacklisted_just_now(jti):
+    cutoff = timezone.now() - timedelta(seconds=settings.REFRESH_REUSE_GRACE_SECONDS)
+    return BlacklistedToken.objects.filter(token__jti=jti, blacklisted_at__gt=cutoff)
+
+
+def _is_blacklisted(jti):
+    return BlacklistedToken.objects.filter(token__jti=jti).exists()
+
+
+class LogoutRefreshToken(RefreshToken):
+    """Signature and expiry only: logging out with an already rotated token must still end its session."""
+
+    def check_blacklist(self):
+        pass
+
+
+class RotatingRefreshToken(VersionedRefreshToken):
+    """For the refresh endpoint only: a token rotated a moment ago passes the blacklist check.
+
+    Everything that revokes on purpose also ends the session or bumps `sv`, which the serializer checks anyway.
+    A token without a session has nothing to be checked against, so it gets no second chance.
+    """
+
+    def check_blacklist(self):
+        if self.get(SESSION_ID_CLAIM) is None or not _blacklisted_just_now(self[api_settings.JTI_CLAIM]).exists():
+            super().check_blacklist()
 
 
 def issue_refresh(user, request):
@@ -87,7 +127,7 @@ class TokenRefreshSerializer(jwt_serializers.TokenRefreshSerializer):
     The check and rotation go under the user row lock; revoke_all_sessions takes the same
     lock, so a parallel rotation will not leave a live refresh after revocation.
     """
-    token_class = VersionedRefreshToken
+    token_class = RotatingRefreshToken
 
     def validate(self, attrs):
         with transaction.atomic():
@@ -106,4 +146,21 @@ class TokenRefreshSerializer(jwt_serializers.TokenRefreshSerializer):
                 attrs = {**attrs, 'refresh': str(refresh)}
             elif not touch_session(sid, user):
                 raise TokenError('Session ended')
-            return super().validate(attrs)
+            sid = refresh[SESSION_ID_CLAIM] if sid is None else sid  # set by start_session just above
+            jti = refresh[api_settings.JTI_CLAIM]
+            # Asked before the rotation: after it every token would look replaced.
+            second_chance = _is_blacklisted(jti)
+            superseded = self._supersede_current(sid, jti) if second_chance else None
+            data = super().validate(attrs)
+            current = self.token_class(data['refresh'], verify=False)[api_settings.JTI_CLAIM]
+            # No previous token after a second chance: one only, and none for the superseded token.
+            record_rotation(sid, previous='' if superseded else jti, current=current)
+            return data
+
+    def _supersede_current(self, sid, jti):
+        """Revokes the token whose answer was lost, so that a second chance never leaves two live chains."""
+        current = current_token_after(sid, jti)
+        if not current or _is_blacklisted(current):
+            raise TokenError('Token is blacklisted')
+        BlacklistedToken.objects.get_or_create(token=OutstandingToken.objects.get(jti=current))
+        return current
