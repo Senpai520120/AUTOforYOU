@@ -7,13 +7,15 @@
 """
 from unittest.mock import patch
 
+from django.contrib.messages import get_messages
 from django.db import IntegrityError
 from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 
 from local_listings.models import LocalListing
 from messaging.models import Conversation
-from tests.factories import make_local_listing, make_user
+from tests.factories import auth_client, make_local_listing, make_staff, make_user
 
 from .models import CancelReason, Deal, Review
 from .services import (
@@ -221,3 +223,33 @@ class CancelRulesTests(_DealBase):
         with patch.object(Deal.objects, 'create', side_effect=IntegrityError), \
                 self.assertRaisesMessage(ValueError, 'вже існує'):
             propose_deal(self.listing, self.seller, self.buyer.pk)
+
+
+class AdminCancelReportTests(TestCase):
+    def cancel(self, *deals):
+        self.client.force_login(make_staff(superuser=True))
+        response = self.client.post(reverse('admin:deals_deal_changelist'), {
+            'action': 'cancel_deals', '_selected_action': [deal.pk for deal in deals]})
+        return [str(message) for message in get_messages(response.wsgi_request)]
+
+    def deal(self, status):
+        seller = make_user()
+        return Deal.objects.create(
+            listing=make_local_listing(seller), seller=seller, buyer=make_user(), status=status)
+
+    def test_cancelled_and_skipped_deals_are_counted_apart(self):
+        report = self.cancel(
+            self.deal(Deal.Status.PROPOSED), self.deal(Deal.Status.PROPOSED), self.deal(Deal.Status.CONFIRMED))
+        self.assertEqual(report, ['Скасовано угод: 2.', 'Пропущено (підтверджені або вже скасовані): 1.'])
+
+    def test_nothing_is_said_about_skipped_deals_when_there_are_none(self):
+        self.assertEqual(self.cancel(self.deal(Deal.Status.PROPOSED)), ['Скасовано угод: 1.'])
+
+
+class BuyerListTests(TestCase):
+    def test_a_buyer_registered_before_the_owner_is_offered(self):
+        buyer, owner = make_user(), make_user()
+        listing = make_local_listing(owner)
+        Conversation.objects.create(initiator=buyer, local_listing=listing)
+        response = auth_client(owner).get(reverse('listing-buyers', args=[listing.pk]))
+        self.assertEqual([row['id'] for row in response.data], [buyer.pk])

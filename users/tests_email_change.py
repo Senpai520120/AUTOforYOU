@@ -1,4 +1,4 @@
-"""Email change with double confirmation (ROADMAP 9.15)."""
+"""Email change with double confirmation (task 9.15)."""
 import re
 from datetime import timedelta
 from unittest import mock

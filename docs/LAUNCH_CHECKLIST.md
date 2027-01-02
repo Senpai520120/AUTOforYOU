@@ -1,13 +1,9 @@
 # AUTOforYOU launch checklist
 
-> The overall picture (what is checked, what is missing, in what order): `docs/READINESS_PLAN.md`.
->
 > For the site owner. Here is everything you fill in yourself before launch (brief §2):
-> server and domain, keys and addresses in the `.env` file, external accounts, tables in the admin, texts and company details, questions for the lawyer and the accountant.
+> server and domain, keys and addresses in the `.env` file, external accounts, tables in the admin, texts and company details.
 > Nothing needs programming. Tick the items off as you go.
 >
-> Sources: audit `docs/audit/22_CONFIG.md`, work plan `ROADMAP.md`, questions `docs/QUESTIONS.md`, decisions `docs/ANSWERS.md`,
-> sections «For the owner» in `docs/tasks/*.md`. Rebuilt at step 14 (item 5 of prompt 01).
 > Some items are marked **«появится после задачи X.Y»** [“will appear after task X.Y”]: there is nowhere to enter this value yet; the field appears when the task is done.
 > Check against the code (task 7.7a): test `core/tests_env_templates.py` checks that every variable from the templates is described here and that the paths in this file exist; the command `launch_check` shows what is missing on the server (it does not print secret values).
 
@@ -17,12 +13,12 @@ One page in the order of execution (task 10.5, finding H3 of the review of 2026-
 
 What `launch_check` (item 38) checks itself is not repeated as a separate item below: the required `.env` variables, the WAVE-1 flags and `ANTISPAM_MODE`, captcha, company details and `partner_name` in «Налаштування сайту», the document version, active tariffs and the exchange rate, the broker's chat_id and backup email, the broker and moderator roles, the lot photo mode. Items it catches are marked «(launch_check)»: you fill them in, you do not need to check them by hand.
 
-If something fails — `docs/RUNBOOK.md`. Step-by-step setup of a clean server — `docs/DEPLOY_EC2_CHECKLIST.md` and `DEPLOY_NOTES.md` (the EC2 stand of 2026-11-16 was deleted on 2026-11-17; the production server is Hetzner CX23).
+If something fails — `docs/RUNBOOK.md`. Step-by-step setup of a clean server — `DEPLOY_NOTES.md`.
 
 **A. Server, domain, HTTPS**
 - [ ] 1. VPS (Hetzner CX23, spare CAX11), SSH by key, ports 80/443 → section 1 «Domain and server».
 - [ ] 2. Server preparation `sudo ./scripts/server-setup.sh` (Docker, `ufw`, swap) → section 1 «Server and deploy (task 7.5)».
-- [ ] 3. Domain bought, A record pointing to the server IP (`nslookup` answers); Cloudflare — optional → section 1 «Domain», «[BP] Cloudflare».
+- [ ] 3. Domain bought, A record pointing to the server IP (`nslookup` answers); Cloudflare — optional → section 1 «Domain», «Cloudflare».
 - [ ] 4. SMTP provider: SPF, DKIM, DMARC records, sender address on your domain → section 3.1.
 - [ ] 5. Sentry or GlitchTip: project, DSN, alerts for new errors → section 3.9.
 - [ ] 6. Healthchecks.io: two checks (Celery, backup) and an external uptime monitor for `/healthz`, alerts in Telegram → section 1 «Watchdog for Celery and backup», «External uptime monitoring».
@@ -52,8 +48,8 @@ If something fails — `docs/RUNBOOK.md`. Step-by-step setup of a clean server �
 
 **D. Data in the admin** (`https://your-domain/admin/`)
 - [ ] 24. «Налаштування сайту»: form, legal name, «ЄДРПОУ/РНОКПП», address, support email, email for personal-data requests, phone (launch_check) → section 5.1.
-- [ ] 25. `partner_name` — after signing the contract with the partner; without it the lead form does not work (launch_check) → sections 5.1, 6.3.
-- [ ] 26. «Версія документів» (`legal_docs_version`) and the legal proofreading of the policy and the offer with the `legal_docs_approved` mark → sections 5.1, 6.1 (check with the lawyer: the version — a launch_check error, the mark — a warning).
+- [ ] 25. `partner_name` — after signing the contract with the partner; without it the lead form does not work (launch_check) → section 5.1.
+- [ ] 26. «Версія документів» (`legal_docs_version`) and the legal proofreading of the policy and the offer with the `legal_docs_approved` mark → section 5.1 (check with the lawyer: the version — a launch_check error, the mark — a warning).
 - [ ] 27. Roles: broker and moderator («Призначити брокером» / «Призначити модератором») → section 4.2.
 - [ ] 28. «Налаштування сповіщень про заявки»: the broker's chat_id and backup email (launch_check) → section 4.3.
 - [ ] 29. Trust pages without the marks «[ПЕРЕВІРИТИ З БРОКЕРОМ]» and the published model pages «Пригон з США» (`seed_landing_pages`) → section 5.2.
@@ -79,45 +75,16 @@ Total 38 items. Items 7, 8, 21, 23, 26 contain owner actions outside the code (a
 
 ---
 
-## Two stages of opening the site
+## Labels
 
-Owner's decision (`docs/ANSWERS.md`, section «Порядок открытия сайта»):
-
-- **WAVE-1 — MVP per the business plan** (`docs/ANSWERS.md` «Сверка с бизнес-планом»). Calculator, import request with code AFY-… and consent to pass data to the partner, journal in the Telegram group with the partner, broker cabinet, 30 SEO pages for models, trust pages, security, minimum legal requirements, Ukrainian language, counters, mobile version, deploy, backups, monitoring. The ads section is in «засев» (seeding) mode: visible to all, ads are entered only by staff (`C2C_ENABLED=true` after seeding, `C2C_PUBLIC_POSTING_ENABLED=false`). Lot catalogue, B2B, dealers, containers and VIN reports are frozen.
-- **WAVE-2 — self-service ad posting.** Login via the Telegram bot, posting, moderation, search and filters, deals, messaging, Telegram channel, the «американцы» niche (Americans). Enabled with `C2C_PUBLIC_POSTING_ENABLED=true` on the running site.
-
-Labels on items:
-- **[WAVE-2]** — needed only for ads in Ukraine; skip it for WAVE-1.
-- **[PAYMENTS]** (payments) — needed only when paid services are enabled (`PAYMENTS_ENABLED=true`); at launch payments are off.
-- **[FROZEN]** (frozen) — module frozen by the business-plan decision (`docs/BUSINESS_PLAN.md`, `docs/ANSWERS.md` «Сверка с бизнес-планом»): the code stays, the routes are closed by a flag. The item is **not needed for the WAVE-1 launch**, it is not deleted, and it is useful when unfrozen.
-- **[WAVE-2/Growth]** — login via the Telegram bot and SMS provider: WAVE-2 (bot) and the «Рост» (growth) stage (SMS); skip it for WAVE-1.
-- **[BP]** (business plan) — item added per the business plan (step 2 of prompt 02; source: `docs/audit/40_BUSINESS_PLAN_SYNC.md` §2, §3, §8).
-- No label — needed already at WAVE-1.
-
-Legend:
-- **Mandatory** — without this the site does not work in production or is insecure.
-- **If you enable the feature** — needed only if you use this capability (payment, bot, storage, etc.).
-- **Can leave as is** — there is a reasonable default.
-- ⚠ — important warning: what will break or what must not be enabled yet.
-- *Where to get* and *Check* — each item has: where to get the value and how to make sure everything works.
-
-Order of steps (each next step relies on the previous one):
-
-- [ ] **Step 1.** Section 0 (right away), then **section 1** (server, domain, DNS, HTTPS, monitoring).
-- [ ] **Step 2.** **Section 3** — set up external accounts and collect the keys in a password manager.
-- [ ] **Step 3.** **Section 2** — the `.env` file. On the server copy the production template `.env.example` to `.env` and fill in the values (`.env.docker.example` is the local stack for development; do not move its values to the server). The `.env` file is never sent to the repository and never passed to anyone.
-- [ ] **Step 4.** Launch: `docker compose up -d --build` (or `./deploy.sh --build`, task 7.5). The `--build` flag is required on the first launch and after changing the site address (the address is baked in at build time).
-- [ ] **Step 5.** **Sections 4 and 5** — admin: tariffs, company details, texts. Open `https://your-domain/admin/`.
-- [ ] **Step 6.** **Section 6** — questions for the lawyer and the accountant (better to close them before step 5: the details and deadlines are needed for the documents on the site). **[BP]** Sign the partner contract (6.3) first: without it `partner_name` cannot be filled in and the lead form will not work.
-- [ ] **Step 7.** **Section 7** — final check and `docker compose exec backend python manage.py launch_check` (code 0 — the site is ready to open).
-
-If you change something in `.env` later: `docker compose up -d` (restart). If you change the site address — `docker compose up -d --build`.
-
----
+- **[WAVE-2]** - needed only when people post ads themselves (`C2C_PUBLIC_POSTING_ENABLED=true`).
+- **[PAYMENTS]** - needed only with `PAYMENTS_ENABLED=true`.
+- **[FROZEN]** - the module is closed by a flag; the item is useful only when it is switched on.
+- No label - needed for the first launch.
 
 ## 0. Do immediately (do not wait for launch)
 
-- [x] ~~Revoke the old Telegram bot token and issue a new one~~ — **done**: the token was reissued; the old one from the git history (commit `a47169c`, file `.claude/settings.local.json`) is dead (the `getMe` request returns 401); the git history was not rewritten, per decision Q1; the owner reported the reissue on 2026-10-19 and again in 2026-11 (PROGRESS.md). Store the new token only in the password manager and in the server's `.env` (section 2.7). Remaining check: on the server, `.env` has the new token (the bot answers `/start`) — check.
+- [x] ~~Revoke the old Telegram bot token and issue a new one~~ — **done**: the token was reissued; the old one from the git history (commit `a47169c`, file `.claude/settings.local.json`) is dead (the `getMe` request returns 401); the git history was not rewritten, per decision Q1; the owner reported the reissue on 2026-10-19 and again in 2026-11. Store the new token only in the password manager and in the server's `.env` (section 2.7). Remaining check: on the server, `.env` has the new token (the bot answers `/start`) — check.
 - [x] ~~Question Q1 about the git history~~ — done: do not rewrite the history (task 1.1).
 - [ ] **Install pre-commit** on your machine: `pip install pre-commit && pre-commit install` (gitleaks hook, config `.gitleaks.toml`; task 1.1). *Check:* a commit with a test «ключом» (“key”) is blocked. The CI step `gitleaks` (job `secrets-scan`) must be green: the repository has no keys at all.
 
@@ -126,7 +93,7 @@ If you change something in `.env` later: `docker compose up -d` (restart). If yo
 ## 1. Domain and server
 
 - [ ] **Server (VPS)** with Docker and Docker Compose. Linux (Ubuntu 22.04/24.04 or Debian 12), minimum 2 vCPU, 4 GB RAM, 40 GB disk; SSH access by key (task 7.5).
-  **[BP]** The main option per the business plan — **Hetzner CX23** (x86, 4 GB). Spare — **CAX11 (ARM)**, if CX23 is unavailable. Images are built for both architectures (`linux/amd64` and `linux/arm64`, task 7.3); deploy (7.5) works on both.
+  The main option — **Hetzner CX23** (x86, 4 GB). Spare — **CAX11 (ARM)**, if CX23 is unavailable. Images are built for both architectures (`linux/amd64` and `linux/arm64`, task 7.3); deploy (7.5) works on both.
   *Where to get:* any hosting; get an IP address and SSH access. Price: paid (monthly); check the current price on Hetzner's website.
   *Check:* `ssh` to the server works, `docker compose version` responds; ports 80 and 443 are open.
 - [ ] **Domain** and access to its DNS. Price: paid (yearly, at the registrar).
@@ -136,7 +103,7 @@ If you change something in `.env` later: `docker compose up -d` (restart). If yo
 - [ ] **HTTPS certificate** Let's Encrypt. Price: free. ⚠ Currently the web server has no HTTPS setting (finding 12-S2) — **will appear after task 7.1**; until then the site will not open over https, and the Telegram webhook will not work.
   *Where to get:* on the server, after `./deploy.sh --build`, run `./scripts/init-letsencrypt.sh` (task 7.1); in `.env` — `TLS_MODE`, `LETSENCRYPT_EMAIL` (section 2.3).
   *Check:* `https://your-domain/` opens with a padlock; `http://` redirects to `https://` by itself.
-- [ ] **External uptime monitoring of `/healthz` with alerts in Telegram** (ANSWERS decision, step 9; tasks 7.3 and 7.6). A free service (UptimeRobot, Better Stack, etc.): check `https://your-domain/healthz`, interval 5 minutes, alert in Telegram (the bot or your chat). Set it up before opening registration.
+- [ ] **External uptime monitoring of `/healthz` with alerts in Telegram** (step 9; tasks 7.3 and 7.6). A free service (UptimeRobot, Better Stack, etc.): check `https://your-domain/healthz`, interval 5 minutes, alert in Telegram (the bot or your chat). Set it up before opening registration.
   *Where to get:* an account on the chosen service. `/healthz` must be reachable from outside.
   *Check:* stop `backend` (`docker compose stop backend`) — the alert arrives in Telegram; start it again.
 - [ ] **Watchdog for Celery and backup** (task 9.55): `/healthz` does not see the death of `celery_worker` and `celery_beat`, and without them the leads are not sent to the broker. On Healthchecks.io (or a similar service; check the free-plan limits at sign-up) create two checks: Celery with a period of 5 minutes and backup with a period of 1 day; alerts in Telegram.
@@ -150,20 +117,20 @@ If you change something in `.env` later: `docker compose up -d` (restart). If yo
 - [ ] **Disk-full alert** (task 10.20): the same channels as the failed-task alert (`FAILED_TASK_ALERT_CHAT_ID` / `FAILED_TASK_ALERT_EMAIL`); `DISK_ALERT_PATH` (`/`), threshold `DISK_ALERT_THRESHOLD_PERCENT` (85), pause `DISK_ALERT_COOLDOWN_MINUTES` (360); check every 30 minutes. The message contains only percentages and free GB. *Check:* temporarily set `DISK_ALERT_THRESHOLD_PERCENT=1`, restart backend/celery, call `from core.tasks import alert_disk_usage; alert_disk_usage()` in `manage.py shell` — the message arrives; set it back to 85.
 - [ ] **Internal watchdog** (task 9.34): the same channels `FAILED_TASK_ALERT_CHAT_ID` / `FAILED_TASK_ALERT_EMAIL` (without them the watchdog only writes to the log). Every 10 minutes it checks the age of the last backup (`WATCHDOG_BACKUP_MAX_AGE_HOURS`, `26`; it reads the marker from `BACKUP_STATUS_FILE`, default `/backup_status/last_success`, volume `backup_status`), the Celery queue length (`WATCHDOG_QUEUE_MAX_LENGTH`, `100`) and how long the watchdog itself waits in the queue (`WATCHDOG_MAX_DELAY_SECONDS`, `300`); one message per problem and a reminder every `WATCHDOG_REMIND_HOURS` (`24`) until it clears. A dead beat and a stuck worker the watchdog cannot notice by itself: **mandatory** — add a second check to the uptime monitor on `https://your-domain/healthz` for the keyword `"beat": "ok"` (threshold `WATCHDOG_BEAT_MAX_AGE_MINUTES`, `15`). If the first backup does not appear within 26 hours, the message «мітки успішного бекапу немає» (“no successful-backup marker”) arrives.
 - [ ] **Retry failed tasks** (task 9.35): in the admin, grant the permission «Може повторювати невдалі завдання» (`task_ledger.retry_failedtask`) to those who will do it (a user or the group «Адміністратори»); the admin role is needed too. A superuser has the permission at once. Until it is granted, the action «Повторити» is not shown to others.
-- [ ] **Place for backup copies outside the server** (cloud storage, another server) — owner's decision (ANSWERS, step 9; task 7.4). Any S3-compatible service: Cloudflare R2, Backblaze B2, Hetzner Storage, AWS S3. A separate bucket and a key that can only write to it. Price: usually paid, but inexpensive.
-  *Where it goes:* the `BACKUP_S3_*` variables (section 2.10). Agree the retention period of copies with the privacy policy (section 6).
+- [ ] **Place for backup copies outside the server** (cloud storage, another server) — owner's decision (task 7.4). Any S3-compatible service: Cloudflare R2, Backblaze B2, Hetzner Storage, AWS S3. A separate bucket and a key that can only write to it. Price: usually paid, but inexpensive.
+  *Where it goes:* the `BACKUP_S3_*` variables (section 2.10). Agree the retention period of copies with the privacy policy.
   *Check:* `./scripts/backup.sh --now` puts a file into `BACKUP_DIR` and into the bucket.
 - [ ] **Backup encryption password** must be stored **off the server** (password manager). Without it a backup from the cloud cannot be restored (task 7.4).
 - [ ] **Auto-deploy from GitHub — optional** (task 7.5). Only if you want the site to update itself.
   *Where to get:* GitHub → Settings → Environments → create the environment **`production`**: Deployment branches = only `main`, required reviewer — optional; put the secrets `SSH_HOST`, `SSH_USER`, `SSH_KEY`, `SSH_PORT`, **`SSH_HOST_FINGERPRINT`** **into the environment**, not into the repository. Take the fingerprint on the server itself (the hoster's console): `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, and put only the `SHA256:…` line into the secret (do not use `ssh-keyscan`). Variables: `DEPLOY_ENABLED=true`, `DEPLOY_PATH` (the project directory on the server), `SITE_URL` (optional: after the deploy CI runs Playwright `@smoke`). It is advisable to restrict the key in `authorized_keys` (`restrict,command="cd <path> && ./deploy.sh --pull --build" ssh-ed25519 …`; then the `EXPECTED_SHA` check does not work, details in `DEPLOY_NOTES.md`, section 10). Without this, auto-deploy does not exist; deploy by hand: `./deploy.sh --pull --build`. For a server behind NAT that is too small to build: the repository variables `PUBLISH_IMAGES`, `PUBLIC_API_URL`, `PUBLIC_SITE_URL`, `PUBLIC_IMAGE_HOSTS` and `AUTODEPLOY_IMAGE_REGISTRY` on the server (`DEPLOY_NOTES.md`, section 10).
   *Check:* Actions → CI/CD → Run workflow starts a deploy; without `DEPLOY_ENABLED` the job «Deploy» is in status `skipped`, and `main` is green.
 - [ ] **Volume permissions when updating a server where the stack already ran as root** (task 7.3) — changing the owner of the volumes `media`, `private_media`, `static` to UID 10001 is done automatically by the one-off service `volume_init` on every `docker compose up` (the volumes are not deleted); nothing needs to be done by hand. `deploy.sh` (7.5) does not need a separate command. *Check:* `docker compose exec backend id -u` → `10001`, photo upload works.
-- [ ] **[BP] Swap and `vm.swappiness` on the server** (4 GB for 8 containers, section 2 of the business plan). Create a swap file (choose the size by `docker stats` and the recommendation in task 7.5; do not take the number from thin air) and set `vm.swappiness` (in `/etc/sysctl.d/`). If the step goes into `deploy.sh` — mark it. *Check:* `free -h` shows swap; `sysctl vm.swappiness`; it survives a reboot; `docker stats` under load — memory does not hit the limit.
-- [ ] **[BP] Cloudflare: DNS, SSL, proxy.** Move the domain's DNS to Cloudflare, SSL mode Full (strict); `TLS_MODE=external` or Let's Encrypt (section 2.3). With the Cloudflare proxy on: `CLOUDFLARE_PROXY=true`, `NUM_PROXIES=1` (nginx is the only link in front of Django; `real_ip` via `CF-Connecting-IP` is connected from `nginx/cloudflare-ips.conf`, which `./scripts/update-cloudflare-ips.sh` creates; run it before enabling and once a month, task 7.1), otherwise IP-based limits will see Cloudflare's IPs. *Check:* `https://your-domain/` opens; repeated wrong logins are blocked by your IP, not by the Cloudflare address (the client address is visible in the nginx log).
+- [ ] **Swap and `vm.swappiness` on the server** (4 GB for 8 containers). Create a swap file (choose the size by `docker stats` and the recommendation in task 7.5; do not take the number from thin air) and set `vm.swappiness` (in `/etc/sysctl.d/`). If the step goes into `deploy.sh` — mark it. *Check:* `free -h` shows swap; `sysctl vm.swappiness`; it survives a reboot; `docker stats` under load — memory does not hit the limit.
+- [ ] **Cloudflare: DNS, SSL, proxy.** Move the domain's DNS to Cloudflare, SSL mode Full (strict); `TLS_MODE=external` or Let's Encrypt (section 2.3). With the Cloudflare proxy on: `CLOUDFLARE_PROXY=true`, `NUM_PROXIES=1` (nginx is the only link in front of Django; `real_ip` via `CF-Connecting-IP` is connected from `nginx/cloudflare-ips.conf`, which `./scripts/update-cloudflare-ips.sh` creates; run it before enabling and once a month, task 7.1), otherwise IP-based limits will see Cloudflare's IPs. *Check:* `https://your-domain/` opens; repeated wrong logins are blocked by your IP, not by the Cloudflare address (the client address is visible in the nginx log).
 - [ ] **With the Cloudflare proxy on: close ports 80 and 443 to everyone but Cloudflare** in the hoster's firewall (the panel of the provider, outside the server): allow TCP 80 and 443 only from the ranges at cloudflare.com/ips (IPv4, and IPv6 if the server has an AAAA record), keep your SSH rule. `ufw` on the server does not do this: Docker publishes its ports past `ufw`. Otherwise anyone who learns the server's address goes around Cloudflare and its protection. Skip it with the grey cloud: visitors come directly. *Check:* from your own computer `curl -m 10 -k https://SERVER_IP/` times out, `https://your-domain/` opens.
-- [ ] **[BP] Cloudflare R2 bucket for media and backups.** It is recommended to use two separate buckets and two keys: `S3_*` (photos, section 2.10) and `BACKUP_S3_*` (backups, write-only key). Check the limits and prices when you register the account. *Check:* a photo opens from the bucket; `./scripts/backup.sh --now` puts a file into the backup bucket.
-- [ ] **[BP] Domain bought** (for WAVE-1 the deadline is days 8–10 of the business-plan schedule) and linked to Cloudflare; the address is entered in `.env` (section 2.1/2.3). *Check:* `nslookup` returns the Cloudflare/server address.
-- [ ] **[BP] UptimeRobot** (free plan, 5-minute interval): check `/healthz` and the home page; alert in Telegram. Check the limits when you register the account. *Check:* see the item «External uptime monitoring» above.
+- [ ] **Cloudflare R2 bucket for media and backups.** It is recommended to use two separate buckets and two keys: `S3_*` (photos, section 2.10) and `BACKUP_S3_*` (backups, write-only key). Check the limits and prices when you register the account. *Check:* a photo opens from the bucket; `./scripts/backup.sh --now` puts a file into the backup bucket.
+- [ ] **Domain bought** and linked to Cloudflare; the address is entered in `.env` (section 2.1/2.3). *Check:* `nslookup` returns the Cloudflare/server address.
+- [ ] **UptimeRobot** (free plan, 5-minute interval): check `/healthz` and the home page; alert in Telegram. Check the limits when you register the account. *Check:* see the item «External uptime monitoring» above.
 
 ### Server and deploy (task 7.5)
 
@@ -259,8 +226,8 @@ Variables marked «появится после задачи» (“will appear af
 ### 2.3. Web server, HTTPS, build
 
 - [ ] `NGINX_PORT` — can be left alone (`80`).
-- [ ] `GUNICORN_WORKERS` — **[BP] set `2`** (server of 4 GB, section 2 of the business plan; the formula `2×N+1` is too greedy for this server). The default value in the production template is set by task 7.3. *Check:* `docker stats` — backend memory is normal.
-- [ ] `CELERY_CONCURRENCY` — **[BP] set `2`** (`--concurrency=2`, task 7.3: the variable is in both `.env` templates). *Check:* `docker compose logs celery_worker` — `concurrency: 2`.
+- [ ] `GUNICORN_WORKERS` — **set `2`** (server of 4 GB; the formula `2×N+1` is too greedy for this server). The default value in the production template is set by task 7.3. *Check:* `docker stats` — backend memory is normal.
+- [ ] `CELERY_CONCURRENCY` — **set `2`** (`--concurrency=2`, task 7.3: the variable is in both `.env` templates). *Check:* `docker compose logs celery_worker` — `concurrency: 2`.
 - [ ] `CELERY_MAX_TASKS_PER_CHILD` (restart of a worker child process after N tasks, default `200`), `CELERY_TASK_SOFT_TIME_LIMIT` / `CELERY_TASK_TIME_LIMIT` (task time limits, seconds, default `120` / `180`) — can be left alone (the defaults are in the `.env` templates).
 - [ ] `GUNICORN_THREADS` — can be left alone (`4`): threads in each worker; without them two slow responses from an external service stopped the whole site. DB connections up to workers × threads, limit `POSTGRES_MAX_CONNECTIONS` 50.
 - [ ] `GUNICORN_TIMEOUT`, `GUNICORN_MAX_REQUESTS` — can be left alone (task 7.3: the defaults 120 and 1000 are in the `.env` templates and in `docker/entrypoint.sh`).
@@ -310,7 +277,7 @@ Variables marked «появится после задачи» (“will appear af
 - [ ] `THROTTLE_CALCULATION_EMAIL_RATE` (default `5/hour` per IP; task 10.14, «надіслати собі розрахунок» — “send the calculation to myself”). One address is also covered by `THROTTLE_PASSWORD_RESET_EMAIL_RATE` — can be left alone.
 - [ ] `THROTTLE_SHARED_CALCULATION_RATE` (default `60/min` per IP; task 9.24, viewing a calculation by link). Can be left alone. A guest's link is open no longer than `ANON_CALCULATION_TTL_DAYS`.
 - [ ] **Consent to mailings** (task 10.14) — admin → «Згода на розсилку» (“Consent to mailings”): the text of a separate checkbox in the lead form (approved by the lawyer; after a change, update «Версію документів»). While it is empty, there is no checkbox, and only service emails are sent. To those who gave consent, the email with the lead code contains an unsubscribe link without login. The mailings themselves are not implemented yet (9.43); before them the lawyer decides whether address confirmation is needed (double opt-in): the email in a guest's lead is not verified.
-- [ ] `UNSUBSCRIBE_TOKEN_MAX_AGE_DAYS` — `0` = the unsubscribe link is valid indefinitely (default); the value is confirmed by the lawyer (section 6.1, task 4.9). The throttle rate `THROTTLE_UNSUBSCRIBE_RATE` (default `30/hour` per IP) applies only to invalid links: one-click POSTs from mail providers (RFC 8058) with a valid token are not limited — can be left alone. The unsubscribe link cannot be revoked (indefinite, no nonce): with `0` a leaked link works always, but it only changes the unsubscribe status of its owner; the token is masked in Django and nginx logs. `SITE_URL` in production — only `https://…`: otherwise the link in the email leads nowhere, and Gmail does not accept One-Click over http.
+- [ ] `UNSUBSCRIBE_TOKEN_MAX_AGE_DAYS` — `0` = the unsubscribe link is valid indefinitely (default); the value is confirmed by the lawyer. The throttle rate `THROTTLE_UNSUBSCRIBE_RATE` (default `30/hour` per IP) applies only to invalid links: one-click POSTs from mail providers (RFC 8058) with a valid token are not limited — can be left alone. The unsubscribe link cannot be revoked (indefinite, no nonce): with `0` a leaked link works always, but it only changes the unsubscribe status of its owner; the token is masked in Django and nginx logs. `SITE_URL` in production — only `https://…`: otherwise the link in the email leads nowhere, and Gmail does not accept One-Click over http.
 - [ ] Check the whole group: `docker compose exec backend python manage.py sendtestemail your@email` — the email arrived, not in spam, the sender is your domain. In the admin «Статус інтеграцій» → «Надіслати тестовий лист» (“Send test email”) (an email to your account's address; with `EMAIL_MODE=demo` the record will appear in «Outbox», nothing goes outside).
 
 ### 2.5. Integrations: modes and external data
@@ -326,7 +293,7 @@ Switches `*_MODE` (tasks 3.1, 3.2, 3.3, 3.4): the default `auto` almost always f
   *Check:* an ad card in moderation → «Перевірити в реєстрі» (“Check in the registry”) → the result with a date.
   *Check:* `https://your-domain/api/v1/integrations/registry/<plate>/` returns `"demo": false`.
 - [ ] **[FROZEN]** `CARVERTICAL_API_KEY`, `CARVERTICAL_API_URL` (issued by carVertical when joining the partner program), `VIN_REPORT_PROVIDER` — task 3.2; VIN reports are frozen, a partner link is used instead (the next item). *Check when unfrozen:* on `/vin-check` with a real VIN there is no «Демо» (“Demo”) mark.
-- [ ] **[BP]** `CARVERTICAL_PARTNER_URL` — the carVertical partner link with your code (instead of VIN reports, ANSWERS «Сверка с БП»). *Where to get:* the carVertical partner program account; if there is no partnership yet — leave empty (the block is not shown). *Check:* the button «Перевірити авто» (“Check the car”) leads to carVertical with your code. The variable is `CARVERTICAL_PARTNER_URL` (only `https://`, otherwise the link is not shown); the link is output in the calculator. Next to it: `VIN_REPORTS_ENABLED=false` (paid VIN reports and registries are frozen, `/vehicles/<vin>/report/` and `/registry/` answer 404) and `VIN_REPORT_MODE=off`, `OPENDATABOT_MODE=off` — do not change until unfrozen. The conditions of the carVertical partner program (commission) are to be clarified with them; the code has no figures.
+- [ ] `CARVERTICAL_PARTNER_URL` — the carVertical partner link with your code (instead of VIN reports). *Where to get:* the carVertical partner program account; if there is no partnership yet — leave empty (the block is not shown). *Check:* the button «Перевірити авто» (“Check the car”) leads to carVertical with your code. The variable is `CARVERTICAL_PARTNER_URL` (only `https://`, otherwise the link is not shown); the link is output in the calculator. Next to it: `VIN_REPORTS_ENABLED=false` (paid VIN reports and registries are frozen, `/vehicles/<vin>/report/` and `/registry/` answer 404) and `VIN_REPORT_MODE=off`, `OPENDATABOT_MODE=off` — do not change until unfrozen. The conditions of the carVertical partner program (commission) are to be clarified with them; the code has no figures.
 - [ ] **[FROZEN]** `AUCTION_HISTORY_PROVIDER` — task 3.2 (history of lot sales at auctions). An open question: whether a real provider is needed (BidFax or similar); until it is decided, the section «Торги» (“Auctions”) shows «Не налаштовано».
 - [ ] `VIN_REPORT_CACHE_DAYS`, `REGISTRY_CACHE_DAYS` — how many days to keep reports (task 3.2; a default exists).
 - [ ] **[FROZEN]** Lot import (task 3.3, not needed for WAVE-1): by hand in the admin → «Імпорт лоту» (“Import lot”), via the API or `manage.py import_lot`. Import by link from auctions is not connected until decision 11.1. `THROTTLE_LOT_IMPORT_RATE` (default `60/hour`).
@@ -340,7 +307,7 @@ Switches `*_MODE` (tasks 3.1, 3.2, 3.3, 3.4): the default `auto` almost always f
 
 ### 2.6. LiqPay payments [PAYMENTS]
 
-- [ ] `PAYMENTS_ENABLED` — **`false` at launch** (tasks 3.4, 4.1, 4.9, 6.4). **Do not enable before task 4.1** (after 1.15 the server sets the amount, and the callback checks the signature, the amount and the currency; the rest — rollback on refund, the payment status on the front end, confirmation of prices). Enable only after three conditions: the accountant's answer on fiscalisation (section 6.2), the owner's confirmation of prices («ціни підтверджено», “prices confirmed”, section 4.4), and the section of the offer on paid services (section 6.1).
+- [ ] `PAYMENTS_ENABLED` — **`false` at launch** (tasks 3.4, 4.1, 4.9, 6.4). **Do not enable before task 4.1** (after 1.15 the server sets the amount, and the callback checks the signature, the amount and the currency; the rest — rollback on refund, the payment status on the front end, confirmation of prices). Enable only after three conditions: the accountant's answer on fiscalisation, the owner's confirmation of prices («ціни підтверджено», “prices confirmed”, section 4.4), and the section of the offer on paid services.
   With `false`, the pages `/refund` and `/me/payments` show «Платні послуги наразі недоступні, розміщення та продовження безкоштовні» (“Paid services are currently unavailable; placement and renewal are free”).
   *Check:* `GET /api/v1/payments/config/` and the public site configuration return `payments_enabled` as intended; `launch_check` checks the flag.
 - [ ] `LIQPAY_MODE` — `auto` (task 3.4b): the keys are set and are not placeholders → the mode follows `LIQPAY_SANDBOX` (`true` — sandbox, `false` — real), otherwise «Не налаштовано». Other values: `sandbox` (test keys, no real money is charged), `real` (live mode), `off` (payment disabled). Without keys or with `off`, the promotion payment button answers «Оплата тимчасово недоступна» (“Payment is temporarily unavailable”) and no payment is created.
@@ -374,7 +341,7 @@ Switches `*_MODE` (tasks 3.1, 3.2, 3.3, 3.4): the default `auto` almost always f
 - [ ] `TELEGRAM_BROKER_CHAT_ID` — **required** for leads to the broker, launch_check (task 2.2): the backup chat_id of the broker or the group; the main one is in the admin «Налаштування сповіщень про заявки». Add the bot to the broker group and give it permission to write.
   *Check:* a test lead arrives in Telegram **immediately**.
 - [ ] `FUNNEL_REPORT_CHAT_ID` and `FUNNEL_REPORT_EMAIL` — where the weekly funnel report goes: only counters, no names or phones (task 9.50). An empty value switches the channel off; the email goes through SMTP. *Check:* `python manage.py weekly_funnel_report --dry-run` shows the text; without `--dry-run` the report arrives in both channels. For a longer window: `--days 28`.
-- [ ] **[BP]** `LEAD_JOURNAL_CHAT_ID` — the chat_id of the Telegram **group with the partner** (task 2.15), where the bot writes each lead: only `public_id` (AFY-…), make/model, budget, city, UTC time. **The name and phone never go to the group** (owner's decision); the broker gets contacts in a personal notification. It may match the broker's chat; the bot is added to the group and can write. Empty — the journal is off, leads are still created. *Check:* a test lead — a message with the ID appears in the group; in the admin the lead has «ID повідомлення в журналі» (“Message ID in the journal”) filled in; a repeat on failure — task 2.12.
+- [ ] `LEAD_JOURNAL_CHAT_ID` — the chat_id of the Telegram **group with the partner** (task 2.15), where the bot writes each lead: only `public_id` (AFY-…), make/model, budget, city, UTC time. **The name and phone never go to the group** (owner's decision); the broker gets contacts in a personal notification. It may match the broker's chat; the bot is added to the group and can write. Empty — the journal is off, leads are still created. *Check:* a test lead — a message with the ID appears in the group; in the admin the lead has «ID повідомлення в журналі» (“Message ID in the journal”) filled in; a repeat on failure — task 2.12.
 - [ ] **[FROZEN]** (Telegram channel of lots) `TELEGRAM_CHANNEL_ID` — **if you publish lots to a channel**. Your own channel with a selection «лот + расчёт» (“lot + calculation”) is run by hand (section 5.3). `@channel_name` or `-100…`. The bot is an administrator with the right to publish.
   *Check:* an approved ad/lot appears in the channel.
 - [ ] **[FROZEN]** (publishing lots, task 5.2) Admin → «Налаштування публікації в Telegram» (“Telegram publishing settings”): «Публікація в канал увімкнена» (“Publishing to the channel is on”) (default yes), «Автопост нових лотів» (“Auto-post new lots”) (default **off**; lots from the import are never published automatically), «Що робити з постом при продажу» (“What to do with the post on sale”) (`mark` — the mark «ПРОДАНО» (“SOLD”), `delete` — delete the post; 5.2b). The bot in the channel needs the rights «публикация», «редактирование» and «удаление сообщений» (publishing, editing, deleting messages) (Telegram deletes a post only within the first 48 hours; later the post is replaced with the text «Оголошення знято з публікації» (“Ad removed from publication”)). *Check (5.2b):* mark a published lot as sold → the post says «ПРОДАНО» (or the post is deleted with `delete`); change the price → the price in the post is new; delete the lot → there is no post; the actions «Опублікувати в Telegram повторно» (“Publish to Telegram again”) and «Видалити з Telegram-каналу» (“Delete from the Telegram channel”) in the list of lots. `.env`: `TELEGRAM_CHANNEL_RATE_LIMIT` (default `20/m`, no need to change), `TELEGRAM_CHANNEL_MAX_RETRIES` (5).
@@ -419,7 +386,7 @@ Off by default: without keys and without the switch in the admin nothing is sent
   ⚠ The Cloudflare test keys from `.env.docker.example` (`1x00…AA`, `2x00…AA`, `3x00…AA`) are forbidden in production: `manage.py check` will return the error `users.E002`; without a secret with `DEBUG=False` — the warning `users.W002`. `CAPTCHA_PROVIDER=off` with `DEBUG=False` — the error `users.E001`.
   Captcha is on: registration (always), login (after 3 failures or always with `CAPTCHA_ON_LOGIN`), the dealer application. Password reset, the lead to the broker and the display of phones — in tasks 1.7, 2.1/2.3, 4.5.
 - [ ] `EMAIL_VERIFICATION_REQUIRED` (default `true`), `EMAIL_VERIFY_TTL_HOURS` (48), `CAPTCHA_FORM_TOKEN_MAX_AGE` (3600), `SITE_URL=https://<domain>` and SMTP — otherwise confirmation emails do not go out (task 1.6). Existing accounts are marked as confirmed (Q12). Check: register → the email arrived → the link confirms the account.
-- [ ] `ANTISPAM_MODE` — **`hard` in production** (ANSWERS, step 7; tasks 8.5, 4.7): the production template `.env.example` already contains `hard`, the local `.env.docker.example` has `soft`. Values `soft` / `hard` / `off`. In WAVE-1 messaging and ad posting are closed by flags, so `hard` breaks nothing; `launch_check` with `DEBUG=false` and a value other than `hard` returns an error.
+- [ ] `ANTISPAM_MODE` — **`hard` in production** (tasks 8.5, 4.7): the production template `.env.example` already contains `hard`, the local `.env.docker.example` has `soft`. Values `soft` / `hard` / `off`. In WAVE-1 messaging and ad posting are closed by flags, so `hard` breaks nothing; `launch_check` with `DEBUG=false` and a value other than `hard` returns an error.
   *Check:* `launch_check` — the line `ANTISPAM_MODE=hard`.
 - [ ] The seller's phone (task 4.5a, WAVE-2; the database stores only the HMAC hash of the guest's IP; in WAVE-1 an empty salt — a `launch_check` warning): `PHONE_LOG_IP_SALT` — a required random string (not `SECRET_KEY`; `python -c "import secrets; print(secrets.token_urlsafe(48))"`); without it a guest does not get the phone (503); changing the salt resets the anomaly statistics. Can be left alone: `THROTTLE_CONTACT_RATE` (20/hour), `THROTTLE_CONTACT_DAILY_RATE` (60/day per account), `THROTTLE_CONTACT_GUEST_DAILY_RATE` (10/day per guest), `CONTACT_VIEW_ALERT_THRESHOLD` (30), `CONTACT_VIEW_RETENTION_DAYS` (90). The Turnstile keys — before opening the display to guests (without them, only the honeypot and the limit). `NUM_PROXIES` must be `1` (see section 2.1), otherwise the guest's per-IP limit is counted wrongly. Admin: the `moderator` role sees «Перегляди телефонів» (“Phone views”) and gets a signal about mass viewing. Lawyer: the wording and the retention period of the guests' IP hash in the policy.
   *Check:* `launch_check` — the line `PHONE_LOG_IP_SALT`.
@@ -444,14 +411,14 @@ Off by default: without keys and without the switch in the admin nothing is sent
 - [ ] Messaging (task 4.7, can be left alone): `THROTTLE_BLOCKS_RATE` (blocking an interlocutor, 30/hour), `THROTTLE_MESSAGES_RATE` (starting dialogues, 30/hour), `THROTTLE_MESSAGES_REPLY_RATE` (replies, 120/hour), `MESSAGES_PAGE_SIZE` (messages per portion, 50), photos in the chat (9.14): `MESSAGE_MAX_PHOTOS` (5 per message), `THROTTLE_MESSAGE_PHOTOS_RATE` (30/hour), `THROTTLE_MESSAGE_PHOTOS_DAY_RATE` (60/day), `MESSAGE_PHOTOS_MAX_TOTAL_MB` (18), `THROTTLE_MESSAGE_PHOTO_VIEWS_RATE` (1200/hour); the files are private, stored in `private_media` (or a private prefix in S3) and end up in the same backup. The texts of notifications — admin «Шаблони сповіщень» (“Notification templates”) (placeholders `{listing}`, `{sender}`, `{preview}`, `{rating}`).
   *Check:* `launch_check` checks `ANTISPAM_MODE`; in the admin/settings `hard` is visible.
 - [ ] `THROTTLE_CONTACT_GUEST_DAILY_RATE` (phone displays to a guest per day), `THROTTLE_CONTACT_RATE` (per hour, was `20/hour`), `THROTTLE_CONTACT_DAILY_RATE` (per day) — **[WAVE-2]** task 4.5.
-- [ ] `CONTACT_VIEW_ALERT_THRESHOLD`, `CONTACT_VIEW_RETENTION_DAYS` (the retention period of the log of phone displays and the IP hash — to agree with the lawyer, section 6.1), `MODERATION_DIGEST_MINUTES`, `THROTTLE_REPORTS_RATE` — **[WAVE-2]** task 4.5.
+- [ ] `CONTACT_VIEW_ALERT_THRESHOLD`, `CONTACT_VIEW_RETENTION_DAYS` (the retention period of the log of phone displays and the IP hash — to agree with the lawyer), `MODERATION_DIGEST_MINUTES`, `THROTTLE_REPORTS_RATE` — **[WAVE-2]** task 4.5.
 - [ ] `THROTTLE_ANON_RATE` (`60/hour`), `THROTTLE_AUTH_CONFIG_RATE` (`60/min`, form captcha), `THROTTLE_USER_RATE` (`300/hour`), `THROTTLE_PAGE_DATA_RATE` (`120/min`: directories and counters that the pages request themselves), `THROTTLE_EXPENSIVE_RATE` (`10/hour`, VIN reports and registries), `THROTTLE_MESSAGES_RATE` (`30/hour`, starting dialogues), `THROTTLE_MESSAGES_REPLY_RATE` (replies per hour), `MESSAGES_PAGE_SIZE` — request limits; the defaults are reasonable, can be left alone (messages — **[WAVE-2]**, task 4.7).
 - [ ] `THROTTLE_LISTING_CREATE_RATE`, `THROTTLE_LISTING_CREATE_DAILY_RATE`, `LOCAL_LISTING_DESCRIPTION_MAX` — **[WAVE-2]** the default values work; confirm them (task 8.5).
 - [ ] `THROTTLE_LISTING_VIEW_RATE` (confirm), `LISTING_VIEW_BOT_UA_PATTERNS` (substrings of bots, extend if needed) — **[WAVE-2]** task 8.8; `THROTTLE_METRICS_EVENT_RATE` (default `60/min` per IP; check when traffic grows; task 8.7: viewing the counters — admin → «Щоденні метрики» (“Daily metrics”), nothing else is filled in; the lawyer's confirmation of the line «Збираємо лише загальні лічильники без персональних даних» (“We collect only general counters without personal data”) — into the section «Legal»); `THROTTLE_CLIENT_ERRORS_RATE` — task 7.6.
 - [ ] **Retention periods** (task 10.27): `NOTIFICATION_RETENTION_DAYS` (site notifications), `USER_CALCULATION_RETENTION_DAYS` (calculations of logged-in users) and `LOT_ALERT_RETENTION_DAYS` (the journal of lots sent by subscriptions; it goes into the export «Мої дані» (“My data”) — check that the policy names it), in days. The default `0` — nothing is deleted. The values are set by the owner and the lawyer (state the period in the policy); deletion is irreversible; calculations with a lead or an ad remain. *Check:* after setting a period, the next day the old records are gone from the admin.
 - [ ] Notifications (task 9.20, can be left alone): the delivery log in the admin is kept for 90 days (`core/settings.py`). `LOT_ALERTS_MAX_PER_DAY` also limits the searches for ads with the frequency «Одразу» (“Immediately”). When rolling out by hand without `deploy.sh`, first stop `celery_worker` and `celery_beat`, then start the new backend.
 - [ ] **The form «Звернення» (“Enquiry”) on `/contacts`** (task 9.37): set `FAILED_TASK_ALERT_CHAT_ID` or `FAILED_TASK_ALERT_EMAIL` (a «нове звернення» (“new enquiry”) arrives there, without the sender's data); grant the permission «Звернення: переглядати / змінювати» (“Enquiries: view / change”) to the staff who answer (by default only the superuser); the retention period `FEEDBACK_RETENTION_DAYS` (days, `0` — not deleted; set by the owner and the lawyer, state it in the policy); `THROTTLE_FEEDBACK_RATE` (`5/hour`) and `FEEDBACK_ALERT_INTERVAL_MINUTES` (`10`: no more than one notification per that many minutes; it contains the number of pending enquiries) can be left alone. Lawyer: the form records consent to processing under the privacy policy — check that the policy names these enquiries. *Check:* send a test message, see it in the admin, and receive the notification.
-- [ ] `AUDIT_LOG_RETENTION_DAYS` — the retention period of the log of moderators' actions; the value is set by the lawyer (section 6.1, Q3.6); by default `0` = no limit (task 1.13).
+- [ ] `AUDIT_LOG_RETENTION_DAYS` — the retention period of the log of moderators' actions; the value is set by the lawyer; by default `0` = no limit (task 1.13).
 - [ ] A database seeded before 2026-12-29 has gaps between the baseline tiers (Copart broker, IAAI licensed/broker): a bid such as $1666.50 gets no calculation. In the admin set «Ставка до» of those tiers to end in .99 (1666.99, 1249.99, 499.99 and so on).
 - [ ] `AUCTION_DEFAULT_MEMBER_TYPE` — leave `broker`? There is no broker column in the CSV of fees; with it the baseline is counted, not the Copart table (task 2.18) — decide together with the item «Сборы Copart/IAAI» (section 4): the broker table or the default `public`/`licensed`.
 
@@ -464,14 +431,14 @@ An empty value = off (task 3.5). The IDs are public (not secret); after a change
 - [ ] In the GA4 admin, turn off Google Signals and «granular location and device data collection» (Admin → Data collection and modification → Data collection); the site also switches this off in the code, but the account setting must match.
 - [ ] The status of both in the admin → «Інтеграції» (“Integrations”) (rows `ga4`, `cloudflare_analytics`, the ID is masked).
 - [ ] Lawyer: the paragraph «Чернетка оголошення» (“Ad draft”) on `/cookies` (9.12) and that the draft is stored only after «Прийняти всі»; if the wording changes the consent, raise «Версію документів».
-- [ ] Have the lawyer confirm the wording on `/cookies` and in the policy (section 6.1): the recipients Google and Cloudflare «якщо підключено» (“if connected”).
+- [ ] Have the lawyer confirm the wording on `/cookies` and in the policy: the recipients Google and Cloudflare «якщо підключено» (“if connected”).
 
 ### 2.10. Postgres backups (task 7.4)
 
 The `backup` service makes a nightly `pg_dump` into `BACKUP_DIR` (permissions 600/700, not committed to git), an archive of `media` and `private_media` (if photos are not in S3) and rotation. The backup contains personal data: store it as personal data.
 
 - [ ] `BACKUP_DIR` — the directory on the server (default `./backups`). Better on another disk than the database. *Check:* after `./scripts/backup.sh --now` there are files there `autoforyou_DATE_HHMM.dump` and `.sha256`.
-- [ ] `BACKUP_TIME` (default `03:30`; a missed window is caught up at container start, a failure is retried after 30 minutes, `off` switches the schedule off; time zone `BACKUP_TZ=Europe/Kyiv`), `BACKUP_KEEP_DAILY=7`, `BACKUP_KEEP_WEEKLY=4`, `BACKUP_KEEP_MONTHLY=3`, `BACKUP_KEEP_MEDIA=2` (full media archives on the server disk) — confirm or change. This is the rotation of copies, not the retention period of personal data: after an account is deleted, the data stays in old copies until they rotate out (record it in the privacy policy per the lawyer's decision, section 6.1).
+- [ ] `BACKUP_TIME` (default `03:30`; a missed window is caught up at container start, a failure is retried after 30 minutes, `off` switches the schedule off; time zone `BACKUP_TZ=Europe/Kyiv`), `BACKUP_KEEP_DAILY=7`, `BACKUP_KEEP_WEEKLY=4`, `BACKUP_KEEP_MONTHLY=3`, `BACKUP_KEEP_MEDIA=2` (full media archives on the server disk) — confirm or change. This is the rotation of copies, not the retention period of personal data: after an account is deleted, the data stays in old copies until they rotate out (record it in the privacy policy per the lawyer's decision).
 - [ ] **A copy outside the server (strongly recommended; the main option is Cloudflare R2):** `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT_URL` (`https://<account_id>.r2.cloudflarestorage.com`), `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `BACKUP_S3_REGION=auto`, `BACKUP_ENCRYPTION_PASSPHRASE`. A separate bucket only for backups and a separate key. The files are encrypted (gpg AES256) before sending; without the encryption password nothing is sent. Alternatives: Backblaze B2, Hetzner, AWS S3. Check the R2 limits and prices when you register.
   *Check:* `./scripts/backup.sh --now` → the log says «отправлено вне сервера» (“sent off the server”); in the bucket `autoforyou/…dump.gpg`; `docker compose ps backup` → `healthy`.
 - [ ] **Write `BACKUP_ENCRYPTION_PASSPHRASE` into a password manager outside the server.** If you lose the password, the copies in the cloud cannot be decrypted.
@@ -503,7 +470,7 @@ Everything the code reads from the environment is described in `.env.example` (p
 | `LOCAL_LISTING_EXPIRY_DAYS`, `LISTING_FREE_RENEWALS` | `60`, `0` | The ad's term from approval and the term of one free renewal, in days; how many times it can be renewed (0 = no limit) (task 4.3a) [WAVE-2] |
 | `LOCAL_LISTING_EXPIRY_WARN_DAYS`, `LISTING_EXPIRY_REMIND_ON_DAY`, `LOCAL_LISTING_SOLD_NOINDEX_DAYS` | `3`, `true`, `90` | Default values; in the admin «Налаштування сайту» (section «Тексти» (“Texts”)) they can be overridden: how many days before the deadline to remind, whether to remind on the last day, and after how many days the «Продано» (“Sold”) page gets `noindex` (task 4.3a) [WAVE-2] |
 
-**[BP] Server resources (CX23, 4 GB) — change them only based on a measurement by `./scripts/check-memory.sh` under load:**
+**Server resources (CX23, 4 GB) — change them only based on a measurement by `./scripts/check-memory.sh` under load:**
 
 | Variable | Default | What it is |
 |---|---|---|
@@ -542,7 +509,7 @@ The server, domain, HTTPS and backup storage — in section 1.
 - [ ] **SMTP provider**: Brevo, Mailgun, Amazon SES or Gmail with an app password (choose one).
   *Where to get:* the provider's account — the server address, port, login, password → the `EMAIL_*` variables (section 2.4).
   Set up in the domain's DNS: SPF, DKIM, DMARC records per the provider's instructions, otherwise emails (including those with `List-Unsubscribe`, task 4.9) will go to spam. Price: most have a free plan with a daily email limit.
-  **[BP]** The business plan names Brevo or Resend (free SMTP). Check the limits when you register the account and compare them with the expected volume (email confirmation, password reset, notifications).
+  Options: Brevo or Resend (free SMTP). Check the limits when you register the account and compare them with the expected volume (email confirmation, password reset, notifications).
   *Check:* `sendtestemail` (section 2.4); a test on mail-tester or a send to Gmail — not in spam.
 
 ### 3.2. Protection against bots
@@ -569,10 +536,10 @@ The server, domain, HTTPS and backup storage — in section 1.
 
 ### 3.5. Vehicle data
 
-- [ ] **[FROZEN]** **Copart/IAAI lot source** — choose a lawful way to obtain the data (a feed, a participating broker, manual entry) together with the lawyer (task 11.1). So far only manual entry, CSV and the demo are connected. The rights to show photos — section 6.1.
+- [ ] **[FROZEN]** **Copart/IAAI lot source** — choose a lawful way to obtain the data (a feed, a participating broker, manual entry) together with the lawyer (task 11.1). So far only manual entry, CSV and the demo are connected. The rights to show photos.
   *Check:* with `LOTS_ENABLED=true` a lot from the form «Імпорт лоту» appears in `/listings`.
 - [ ] **[FROZEN]** **Opendatabot** (a check against Ukrainian state registries) — an API subscription → `OPENDATABOT_API_KEY`. Price: paid. ⚠ Do not enter the key **before task 1.1**: right now, on error, the key is shown to the user (finding 03-S1). *Check:* `"demo": false`.
-- [ ] **[BP]** **carVertical, partner program** — register as a partner, get the link → `CARVERTICAL_PARTNER_URL` (section 2.5). API reports **[FROZEN]**.
+- [ ] **carVertical, partner program** — register as a partner, get the link → `CARVERTICAL_PARTNER_URL` (section 2.5). API reports **[FROZEN]**.
 - [ ] **[FROZEN]** **carVertical** (VIN report via the API) — a partner API account → `CARVERTICAL_API_KEY`, `CARVERTICAL_API_URL`, `VIN_REPORT_PROVIDER` (task 3.2). Price: paid; the terms — from the partner programme. *Check:* `/vin-check` without the «Демо» mark.
 - [ ] **NBU (exchange rates) and NHTSA (VIN decoding)** — no account needed, no keys, free. *Check:* section 7.
 
@@ -580,14 +547,14 @@ The server, domain, HTTPS and backup storage — in section 1.
 
 - [ ] If you do not want to store photos on the server. Get: the bucket name, region, access key, secret, address (for R2) → `S3_*`, `AWS_*` (section 2.10). Price: paid by volume (R2 has a free tier).
   ⚠ Do not enable before task 7.2.
-- [ ] **[BP] Cloudflare R2 — the main option for WAVE-1** for photos and backups (see section 1). Check the limits when you register the account.
+- [ ] **Cloudflare R2 — the main option for WAVE-1** for photos and backups (see section 1). Check the limits when you register the account.
 
 ### 3.7. Analytics — optional
 
 - [ ] **Google Analytics 4** → `GA4_MEASUREMENT_ID`. *Where to get:* GA4 → Admin → Data Streams → Web → Measurement ID.
 - [ ] **Meta (Facebook) Pixel** → `META_PIXEL_ID` — when an ad account appears.
 - [ ] **TikTok Pixel** → `TIKTOK_PIXEL_ID` — when an ad account appears.
-- [ ] **[BP] Cloudflare Web Analytics** — a free counter without cookies; enable it in Cloudflare for the domain (before GA4). *Check:* visits are visible in the panel.
+- [ ] **Cloudflare Web Analytics** — a free counter without cookies; enable it in Cloudflare for the domain (before GA4). *Check:* visits are visible in the panel.
 - [ ] **Google Search Console** — confirm ownership of the domain (a DNS record in Cloudflare) and after launch add `https://your-domain/sitemap.xml` (task 6.3). *Check:* the sitemap is accepted without errors.
 - [ ] **Facebook Sharing Debugger / Telegram preview** — look at the previews of the links to the home page, the calculator, a lot and an ad; approve the look of the image; after changing the image, refresh the cache in the debuggers (task 6.3).
 - [ ] **The site logo** (SVG or PNG) for the brand card; the X/Twitter account name for `twitter:site`, if there is one (task 6.3). Without them the card contains only the site name.
@@ -596,7 +563,7 @@ The server, domain, HTTPS and backup storage — in section 1.
 
 ### 3.8. Source of directories [WAVE-2]
 
-- [ ] **An open set of makes/models or your own file** (task 8.1) and **the KATOTTG set** (task 8.2): choose a source, check the licence (section 6.1), put the file on the server → `VEHICLE_CATALOG_FILE`, `KATOTTG_FILE`.
+- [ ] **An open set of makes/models or your own file** (task 8.1) and **the KATOTTG set** (task 8.2): choose a source, check the licence, put the file on the server → `VEHICLE_CATALOG_FILE`, `KATOTTG_FILE`.
   *Check:* after the deploy, once: `import_vehicle_catalog --file …`, `link_listings_to_catalog --dry-run` and then without it; `import_katottg --file … --dry-run`, then without it; review the report (unrecognised, duplicates, conflicts).
 - [ ] **Model bodies** (9.82): after the directory of makes, run `import_model_bodies` once (with `--add-models` it also fills the directory of makes and models from the same file, so your own CSV is then not required, 9.88; about a minute, it downloads the year's file from data.gov.ua); repeat once a year.
 - [ ] **Checking ads in the bot** (9.83): moderators link Telegram after being granted the rights (the old link is removed); note that the bot does not check `ADMIN_ALLOWED_IPS`; in the admin «Публікація в канал» (“Publishing to the channel”) enable the auto-posting of ads.
@@ -606,7 +573,7 @@ The server, domain, HTTPS and backup storage — in section 1.
 - [ ] **Sentry or GlitchTip** — a project for the site. Price: there is a free plan.
   *Where to get:* sentry.io → Project → Settings → Client Keys (DSN), or the DSN of your own GlitchTip → `SENTRY_DSN` (task 7.6). In the project enable alerts by email or Telegram for new errors, and server-side data scrubbing (Data Scrubber).
   *Check:* `monitoring_test` → the event is visible; there are no phones or emails in it.
-  **[BP]** Check the limits when you register the account; when they are exceeded, errors are lost; GlitchTip is the backup option.
+  Check the limits when you register the account; when they are exceeded, errors are lost; GlitchTip is the backup option.
 
 ### 3.10. External uptime monitor
 
@@ -687,7 +654,6 @@ The other tables (lots, containers, dealers' leads, ads, reports, payments, lead
 - [ ] **Ad promotion prices** — «Тарифи просування» (“Promotion tariffs”) (`PromotionTariff`), `/admin/local_listings/promotiontariff/`. The price and term for «Продлить» (“Renew”), «Поднять» (“Raise”), «Топ» (“Top”). Right now 49 / 29 / 99 / 299 UAH — approximate. The names and terms are shown on `/refund` (after 6.4 the table is built from `GET /api/v1/local/tariffs/`).
   ⚠ Until task 6.4, the price table on `/refund` is written by hand (finding 11-C8) and will not update by itself.
   *Check:* the «Просування» (“Promotion”) window shows your prices; `GET /api/v1/local/tariffs/` — all have `is_demo=false`.
-- [ ] **[BP] Default tariff values** (section 5 of the BP, ANSWERS): the raise — 25 UAH; TOP 7 days — 79 UAH; TOP 30 days — 199 UAH; renewal — 0 for private sellers and 29 for platforms. Enter them in «Тарифи просування» (if the migration of the task did not set them), then confirm them as the owner's prices. New types (colour highlight, «Швидкий продаж» (“Quick sale”), guarantee, «Перевірений американець» (“Verified American”)) — the «Рост» (growth) stage. *Check:* `GET /api/v1/local/tariffs/` returns these values; payments remain off (`PAYMENTS_ENABLED=false`).
 - [ ] **Prices of the paid services «open an ad» / VIP** and the validity period of the prices — task 4.1.
 - [ ] **The flag «ціни підтверджено» (“prices confirmed”) (Н-20, task 4.1)** — after entering the real prices press «Підтвердити ціни» (“Confirm prices”). While the prices are not confirmed, a live payment (`LIQPAY_SANDBOX=false`) is impossible; this is one of the three conditions for enabling `PAYMENTS_ENABLED`.
   *Check:* `launch_check` (7.7) does not list unconfirmed tariffs.
@@ -717,32 +683,9 @@ The default values work; confirm them or change them (variables — section 2.11
 - [ ] **Whether a link to «Як уникнути шахрайства» (“How to avoid fraud”) is needed next to the checkbox** when posting an ad (task 8.5), **and when to open the view charts to sellers** (9.13, task 8.8) — questions for the owner; they do not block.
 - [ ] **After the deploy once:** `python manage.py regenerate_listing_photos --dry-run`, then without `--dry-run` (optionally `--resize-originals`, after a copy of `media/`) — task 8.4.
 
-### 4.6. [BP] Import funnel: leads, SEO pages, qualification
-
-- [ ] **The list of 30 models for `ModelLandingPage`** (SEO pages «Пригон [модель] з США — ціна під ключ» (“Import [model] from the USA — turnkey price”), task 2.16). Choose the niche's models (from the BP) and enter them in the admin: make/model, generation, the range of lots for the calculation, the text. The real calculation and the lead form are inserted automatically. *Check:* 30 pages open, are in the sitemap, each has a calculation and a form; the mark «орієнтовно» (“approximately”) is in place.
-- [ ] **Texts and threshold for 30 models (10.10).** Bring the fixture `landings/fixtures/landing_models.json` from 15 to 30 models and write for each an intro, a description and «що входить у ціну» (“what is included in the price”); if wished, FAQ questions per model (inline on the model's page in the admin). The unique-text threshold of 600 characters was confirmed by the owner on 2026-11-20 (it can be changed: admin → «Налаштування сторінок моделей» (“Model page settings”) → «Мінімальна довжина унікального тексту» (“Minimum length of unique text”)). After the deploy `launch_check`: the WARNING «Тонкий контент» (“Thin content”) shows the published pages that must be completed or taken down.
-- [ ] **Setting the qualification thresholds** (task 2.15, «hot» (“hot”) with ≥3 of 4 criteria): the minimum turnkey budget (in the BP $8 000), the threshold of criteria met (3), the maximum purchase term (3 months). The values are in the admin, not in the code; confirm them with the broker and the partner. *Check:* a lead with 3 of 4 criteria gets «hot», with 2 — «cold».
-- [ ] **Accounting of the commission** (task 10.11), visible only to the role admin with the right «Може вести облік комісії» (“Can keep the commission accounts”) (the group «Адміністратори»; the broker and the moderator do not see it):
-  1. Admin → Leads → «Умови комісії» (“Commission terms”): before the first deal enter the terms from the contract with the partner (a percentage of the amount or a fixed amount with the currency, the payment term in days, «действует с» (“valid from”)).
-  2. After each deal — «Облік комісії» (“Commission accounting”) → add: the lead, the date and the amount of the deal; the commission may be left empty, it is calculated by the terms.
-  3. On payment — enter the amount and the date. Limitation: a record has one «сплачено» (“paid”) amount and one date; for payments in parts, enter the accumulated amount and the date of the last one (the earlier values — only in the audit log).
-     When a client is anonymised, «Примітка» (“Note”) and «Документ» (“Document”) are erased; the amounts remain. Reconciliation with the partner: the filter by month → select all → «Завантажити акт звірки (CSV)» (“Download reconciliation act (CSV)”).
-  *Check:* the owner's dashboard shows the section «Комісія партнера» (“Partner commission”).
-  **Rollback of a release with the `leads` migrations 0020–0021** (the order matters: `./deploy.sh --rollback` does not roll back migrations, and the old code does not know `document_ref`):
-  1. `./scripts/backup.sh --now`.
-  2. While the new image runs: `docker compose exec backend python manage.py migrate leads 0019`.
-  3. Immediately after this: `./deploy.sh --rollback` (restarting the new backend will apply the migrations again).
-  Lost: «Умови комісії», the cancellation date (a cancelled record again looks like a debt), «Сплатити до» (“Pay by”), «Примітка», the snapshot of the terms, the right `manage_commission`. Kept: the amounts, currencies, payment date and «Документ»; the broker regains access to the commission.
-  If `deploy.sh` rolled back the images itself after a failed smoke test, the commission section does not work until a repeat deploy.
-- [ ] **Attribution window** (6–12 months per the BP; default 12) — N months in the settings; it must **match the contract with the partner** (section 6.3, item 5). *Check:* in the journal and in the CSV the lead has `attribution_until` filled in.
-- [ ] **Checking the leads journal:** each lead has a `public_id` like `AFY-2026-0001`; the screen «Заявку прийнято» (“Lead accepted”) shows the code «Назвіть менеджеру код AFY-…» (“Give the manager the code AFY-…”); the broker has no right to delete leads; the CSV export works (admin and broker). *Check:* a test lead → the ID in the Telegram group (`LEAD_JOURNAL_CHAT_ID`), in the DB and in the CSV.
-- [ ] **Enter the partner statuses (`partner_status`) by hand** (WAVE-1; uploading the partner's report is «Рост» (growth)): «не дозвонились» (“not reached”) / «думає» (“thinking”) / «депозит» (“deposit”) / «куплено» (“bought”) / «відмова» (“refusal”) — once a month, from the partner's report (section 7.12).
-
----
-
 ## 5. Texts and company details
 
-These items cannot be «generated» — they need your data and decisions. The questions that block the work itself are in `docs/QUESTIONS.md`.
+These items cannot be «generated» — they need your data and decisions.
 
 ### 5.1. Company details and contacts (SiteSettings)
 
@@ -755,14 +698,14 @@ These items cannot be «generated» — they need your data and decisions. The q
 - [ ] **[10.8] The «Довіра» (“Trust”) block** — in the admin «Налаштування сайту», the block «Довіра»: «Текст сторінки "Про нас"» (“Text of the About page”) (who you are, what you do, without invented figures; empty — the page `/about` and the link do not exist), «Орієнтовний час відповіді на заявку, годин» (“Approximate lead response time, hours”) (only a term you actually keep; empty — the term is not shown), «Що далі після заявки» (“What happens next after the lead”) (one step per line, up to 6). `Назва партнера` and the contacts — per item 10.7. The content «Як працює пригон»/FAQ and 3–5 `/prigon` landing pages you enter yourself: the links to them appear automatically. There are no new `.env` variables.
 - [ ] **[10.25] The ad moderation term** — in the admin «Налаштування сайту» the field «Орієнтовний строк модерації оголошення, годин» (“Approximate ad moderation term, hours”): only a term you actually keep (it is shown by the button «Надіслати на модерацію» (“Send to moderation”)); empty — the term is not shown. There are no new `.env` variables.
 - [ ] **[10.9] Main-page texts with the word «пригон» (optional)** — `title`, `description` are in `frontend/app/page.tsx` (`metadata`), the `h1` is there too (hero). The wording was confirmed by the owner on 2026-11-20; the launch is not blocked. The item «Пригон авто з США» (“Import cars from the USA”) in the header/footer and the block «Популярні моделі» (“Popular models”) on the home page appear by themselves once at least one landing page is published in the admin (the order — the field «Порядок» (“Order”)). There are no new `.env` variables.
-- [ ] **[BP] `SiteSettings.partner_name`** — the name of the partner-importer (and its legal entity for the privacy policy). ⚠ **While the field is empty, the mandatory checkbox «Згоден на передачу контактів партнеру [назва]» (“I agree to the transfer of contacts to the partner [name]”) is inactive, and the lead cannot be sent** (audit 40, question 3); `launch_check` (7.7a) catches this. Fill it in after signing the contract (section 6.3). *Check:* the checkbox on the lead form contains the name; without consent the API answers 400. The disclaimer «послугу пригону надає партнер, а не AUTOforYOU» (“the import service is provided by the partner, not by AUTOforYOU”) is visible on the site and in the policy.
+- [ ] **`SiteSettings.partner_name`** — the name of the partner-importer (and its legal entity for the privacy policy). ⚠ **While the field is empty, the mandatory checkbox «Згоден на передачу контактів партнеру [назва]» (“I agree to the transfer of contacts to the partner [name]”) is inactive, and the lead cannot be sent** (audit 40, question 3); `launch_check` (7.7a) catches this. Fill it in after signing the contract. *Check:* the checkbox on the lead form contains the name; without consent the API answers 400. The disclaimer «послугу пригону надає партнер, а не AUTOforYOU» (“the import service is provided by the partner, not by AUTOforYOU”) is visible on the site and in the policy.
 - [ ] **[1.12] The policy refers to features that task 1.8 makes** (`/me/data`, deleting an account with a password and a cancellation period) and to the lead to the broker (2.1) and the journal in the partner's group (2.15). Before opening the site, tasks 1.8, 2.1, 2.15 and the log clearing by `log_retention_days` (7.2) must be done. *Check:* the link `/me/data` in `/privacy` opens (is not 404).
 - [ ] **[1.12] The «РНОКПП» and the address of the ФОП are published** on `/privacy`, `/terms`, in the footer and in the public `GET /api/v1/site-settings/`. For a ФОП this is the individual's registration address: confirm that the publication is agreed. `manager_contact` is also given out publicly (if it is a personal number — do not fill it in until task 6.4).
 - [ ] **[1.12] Rights to «Налаштування сайту»:** the group «Адміністратори» did not get `change_sitesettings` (the company details are entered by the superuser). Whether to grant it to the group — the owner decides.
-- [ ] **Contacts in the footer** (ANSWERS decision, step 9, deadline — launch): `support_email`, `privacy_email` (email for personal-data requests), phone, the container manager contact, **the link to the Telegram channel**. *Check:* they are visible in the footer and on `/me/shipments` (task 6.4).
-- [ ] **Retention period of personal data** — `data_retention_years` (task 1.12; the value — section 6.2 after the answers of the accountant and the lawyer). Right now the policy contains `[X] років` (“[X] years”).
+- [ ] **Contacts in the footer** (step 9, deadline — launch): `support_email`, `privacy_email` (email for personal-data requests), phone, the container manager contact, **the link to the Telegram channel**. *Check:* they are visible in the footer and on `/me/shipments` (task 6.4).
+- [ ] **Retention period of personal data** — `data_retention_years` (task 1.12). Right now the policy contains `[X] років` (“[X] years”).
 - [ ] **Legal documents** — the version (`legal_docs_version`, change it with every edit of the text), the date (`legal_docs_updated_at`), the mark «проверено юристом» (“checked by the lawyer”) (`legal_docs_approved = true`). The checkbox «потребує повторної згоди» (“requires renewed consent”) — only when the categories of data, the purposes of processing, the recipients or the retention periods change (task 1.14). After the mark, the banners «Шаблон — потребує перевірки юристом» (“Template — needs checking by the lawyer”) and `[дата — заповнити]` (“[date — to fill in]”) disappear.
-- [ ] **The mode of auction photos** (`auction_photos_mode`: `off` by default / `partner` / `auction`) and the source label (task 2.11) — `auction` only after written confirmation and the mark «Права підтверджено» (“Rights confirmed”) (section 6.1). The item «auction photos are off, written confirmation not received» is a normal state at launch. *Check:* the mode `off`.
+- [ ] **The mode of auction photos** (`auction_photos_mode`: `off` by default / `partner` / `auction`) and the source label (task 2.11) — `auction` only after written confirmation and the mark «Права підтверджено» (“Rights confirmed”). The item «auction photos are off, written confirmation not received» is a normal state at launch. *Check:* the mode `off`.
 - [ ] **Texts that need the lawyer's proofreading** [`ПРОВЕРИТЬ С ЮРИСТОМ`]: `prepayment_warning_text` (the prepayment warning, task 8.6), `phone_safety_note` and the list «Підозрілі фрази» (“Suspicious phrases”) (task 9.6, «Настройки сайта» (“Site settings”)), the items «Що забороняється» (“What is forbidden”) and the checkbox text (task 8.5).
 
 ### 5.2. Trust pages and content
@@ -775,7 +718,7 @@ These items cannot be «generated» — they need your data and decisions. The q
 - [ ] **[12.2] The table «engine × year»** — `/admin/pricing/calculatorsettings/`: «Таблиця цін: ціна на аукціоні, USD» (“Price table: auction price, USD”) (empty — there is no table on `/calculator`), the engine volumes and the age of the car. The customs rows for petrol and diesel will also appear there (by the current rates in the admin). On the model pages the table is built from their price. The price will appear in the JSON-LD of the model page only when the calculation stops being a demo (2.19). The calculation by link: `GET /api/v1/pricing/calculate/?auction_price_usd=…&fuel_type=petrol&engine_cc=2000&vehicle_year=2019`.
 - [ ] **[10.35] FAQ about the 183-day rule** (deadline — 2027-01-01, before C2C is opened): get the wording from the lawyer (question 14); in the admin «Питання та відповіді» (“Questions and answers”) replace the mark in the draft «Чи є податкові наслідки…» (“Are there tax consequences…”) and enable it. Until it is enabled, nothing is on the site. The warning in the ad form is a separate part of the task.
 - [ ] **[13.21] The page `/customs` «Розмитнення авто»** (“Customs clearance of cars”) — admin → Content → «Пояснювальні сторінки» (“Explanatory pages”): write the title and the text without rate figures (%, €, $ will not pass), «Опубліковано» (“Published”). Until it is published the page answers 404 and is not in the sitemap.
-- [ ] **The «Пригон з США» model pages** (task 2.16, admin → «Сторінки моделей» (“Model pages”)): `python manage.py seed_landing_pages` creates 15 drafts (13 from the BP, BMW X3 and X5) (add up to 30 more in `landings/fixtures/landing_models.json` or in the admin). For each enter a typical auction price, the year for the calculation, the fuel, the volume (for electric — the battery capacity), the location of the site, the ports, «Орієнтовний термін» (“Approximate term”), remove `[ПЕРЕВІРИТИ ...]` from the texts, then «Опублікувати вибрані» (“Publish selected”) (without a calculation and with a mark it will not be published). Check the prices and terms with the partner; the page limit — «Налаштування сторінок моделей» (30, later 50). The front end is ready (2.16b): `/prigon`, `/prigon/<slug>`, sitemap. Optional: `LANDING_REVALIDATE_SECONDS` in `.env` (the cache of pages, default 60 s).
+- [ ] **The «Пригон з США» model pages** (task 2.16, admin → «Сторінки моделей» (“Model pages”)): `python manage.py seed_landing_pages` creates 15 drafts (add up to 30 more in `landings/fixtures/landing_models.json` or in the admin). For each enter a typical auction price, the year for the calculation, the fuel, the volume (for electric — the battery capacity), the location of the site, the ports, «Орієнтовний термін» (“Approximate term”), remove `[ПЕРЕВІРИТИ ...]` from the texts, then «Опублікувати вибрані» (“Publish selected”) (without a calculation and with a mark it will not be published). Check the prices and terms with the partner; the page limit — «Налаштування сторінок моделей» (30, later 50). The front end is ready (2.16b): `/prigon`, `/prigon/<slug>`, sitemap. Optional: `LANDING_REVALIDATE_SECONDS` in `.env` (the cache of pages, default 60 s).
 - [ ] **Texts Н-30** with the marks `[ПРОВЕРИТЬ С БРОКЕРОМ]` (task 6.4) — check them with the broker before launch.
 - [ ] **Texts of emails and notifications** — admin → «Шаблони сповіщень» (“Notification templates”) (`NotificationTemplate`): `listing_expiring`, `listing_expires_today`, `listing_expired` and others (tasks 4.3, 4.7, 6.4); the placeholders are listed in the hint to the field. Emails go through SMTP; without SMTP, in-app and Telegram work.
 - [ ] **Labels of the mobile panel buttons** («Подзвонити» (“Call”), «Написати» (“Write”), «Розрахувати» (“Calculate”), «Залишити заявку» (“Leave a lead”)) — can be refined at acceptance (task 6.6).
@@ -789,14 +732,12 @@ These items cannot be «generated» — they need your data and decisions. The q
   *Check:* the action «Опублікувати в Telegram-канал» (“Publish to the Telegram channel”) for a lot → a post in the channel; in «Пости в Telegram» (“Telegram posts”) the status `posted`; mark the lot as sold → «ПРОДАНО» (“SOLD”).
 
 - [ ] **[9.44] Daily selection of lots** — «Налаштування публікації в Telegram» → «Щоденна добірка лотів» (“Daily lot selection”) (off by default; 12:00, 3 lots). Only lots with a ready calculation get in. First look at «Добірки лотів у Telegram» (“Lot selections in Telegram”) → «Переглянути добірку на сьогодні» (“View today's selection”): the preview sends nothing.
-- [ ] **[BP] The Telegram channel is run by hand** (days 15–30 of the BP schedule): a daily selection «лот + розрахунок під ключ» (“lot + turnkey calculation”), answers with calculations rather than links; join 10 groups of the niche's model owners. Auto-publishing of lots **[FROZEN]**. The link to the channel — in the footer (section 5.1). *Check:* at least one post a day for the first 2 weeks; the stage-0 metrics show transitions by UTM.
-- [ ] **[BP] Seeding 30 ads by hand** (days 14–25 of the BP): go round 5–10 car-repair shops (СТО) and platforms, get the **consent of each seller** to the posting (in writing or in a messenger, save it), enter the ads **through the Django admin** (the posting form 4.2 is not needed for seeding; the staff enters them itself; posting by users is closed: `C2C_PUBLIC_POSTING_ENABLED=false`). Small-size photos (compress them before upload). In WAVE-1 the phone is visible **only to logged-in users** (hidden from guests). The consent to publish the phone and the photos is separate; the text of the consent **is agreed with the lawyer (section 6.1)**. *Check:* at least 30 ads on `/ua` entered by the staff through the admin; a guest does not see the phone, a logged-in user sees it via the button (1.9); each has a record of the seller's consent.
 
 ### 5.4. Polls and other [WAVE-2]
 
 - [ ] **Options of the poll «Де продали?» (“Where did you sell?”)** — the working set (task 4.3); if other ones are needed, tell us before the task starts (does not block).
 - [ ] **Templates of moderation notifications** (new ads and reports go only to `moderator`) — check the texts (task 4.5).
-- [ ] **Confirm the wording of the checkbox «Мені виповнилося 18 років» (“I am over 18”)** — see section 6.1.
+- [ ] **Confirm the wording of the checkbox «Мені виповнилося 18 років» (“I am over 18”)**.
 
 ---
 
@@ -808,66 +749,9 @@ These items cannot be «generated» — they need your data and decisions. The q
 - [ ] **Fresh ads** (13.18): «Показувати свіжі оголошення на головній від кількості» (“Show fresh ads on the home page from the count”); empty — there is no feed. `[DEMO]` ads are not shown on the home page.
 - [ ] **The form on the home page** (13.15, 13.27): the response term, «Що далі після заявки» (“What happens next after the lead”), the lawyer's text «послугу надає партнер» (“the service is provided by the partner”) (`partner_service_note`); empty — not shown.
 
-## 6. Legal and accounting questions
-
-Legal norms and figures are not hard-coded in the code. The answers of the lawyer and the accountant are entered in the admin («Налаштування сайту») and in the texts of the documents.
-
-### 6.1. Questions for the lawyer
-
-- [ ] **Privacy policy, terms, rules, refund, cookies** — the legal proofreading. After the proofreading — the mark «проверено юристом» (“checked by the lawyer”) and the dates (section 5.1). *Where to get:* the lawyer. *Check:* the site has no banner «Шаблон — потребує перевірки юристом» (“Template — needs checking by the lawyer”).
-- [ ] **Policy: the list of collected data** — add «заявка брокеру: имя, телефон, способ связи, параметры расчёта» (“lead to the broker: name, phone, contact method, calculation parameters”) (task 2.1, 11-S3); the mention that the actions of moderators and administrators are recorded and kept for the stated period (task 1.13); the line about own counters without personal data (tasks 8.7, 8.8); the retention period of the record of phone displays `CONTACT_VIEW_RETENTION_DAYS` and **the wording and retention period of the guests' IP hash** (task 4.5); the list of recipients (Google, Meta, TikTok «якщо підключено» (“if connected”), task 3.5).
-- [ ] **The offer contract** (including the section on paid services) — **a condition for enabling `PAYMENTS_ENABLED`** [PAYMENTS] (task 4.1, ANSWERS steps 5 and 7).
-- [ ] **Law No. 4903-IX on digital platforms** (from 2027-01-01) **[WAVE-2]**, answer needed before C2C opens (ROADMAP, question 15): does it apply to the listings section? Money for the car never passes through the site and a deal stores no price, but there is a "deal done" mark. The accountant may answer too. Until the answer, the listings section stays closed.
-- [ ] **18+:** confirm the wording «Мені виповнилося 18 років» (“I am over 18”) and the age threshold itself (there is no norm in the code; the owner's/lawyer's decision); define the retention period of the consent records (task 1.14).
-- [ ] **Rules on prohibited content** — the wording of the items «Що забороняється» (“What is forbidden”) and the checkbox text [`ПРОВЕРИТЬ С ЮРИСТОМ`] (task 8.5) **[WAVE-2]**; the legal norms are not hard-coded in the code.
-- [ ] **Retention periods of logs and personal data:** the retention period of personal data (`data_retention_years`, now `[X] років` (“[X] years”)), the audit log of actions (`AUDIT_LOG_RETENTION_DAYS`, Q3.6), the log of phone displays (`CONTACT_VIEW_RETENTION_DAYS`), consent records (1.14), copies of backups outside the server (7.4).
-- [ ] **Storage of the hash of the email of a blocked user** after anonymisation, to protect against re-registration: whether it is needed and for how long (task 1.13).
-- [ ] **Mailings and service emails:** which kinds of emails count as mailings (subject to unsubscribe), which as service ones (confirmation, password reset, moderation decisions, payment); whether a mandatory text in the footer of the emails is needed; the validity period of the unsubscribe link (`UNSUBSCRIBE_TOKEN_MAX_AGE_DAYS`) (task 4.9).
-- [ ] **UTM, referrer and the entry page in `sessionStorage`** before the form is sent are acceptable without cookie consent, and a line in the policy (task 2.14).
-- [ ] **Rights to Copart/IAAI photos (issue #11, Q8, task 2.11):** whether lot photos may be shown on the site, copied to oneself, shown in link previews and in the Telegram channel; whether a source label is needed. The `auction` mode is enabled only after **written** confirmation from the auction. Auction photos are off in WAVE-1.
-- [ ] **Licence of the KATOTTG set (task 8.2)** and **licence of the directory of makes/models (task 8.1)** — check the terms of use before uploading them to the resources.
-- [ ] **Analytics and cookies:** confirm the wording on `/cookies` and in the policy before enabling GA4 and the pixels (task 3.5).
-- [ ] **[BP] Transfer of the client's contacts to the partner** (consent `partner_transfer`): the wording of the consent and of the policy (the partner gets the contacts from the broker); the retention period of the journal. Personal data does not go to the Telegram group with the partner (`LEAD_JOURNAL_CHAT_ID`) (only AFY-ID, make/model, budget, city, UTC time); the lawyer's question about personal data in the group is closed (the owner's decision after prompt 02); who is in the group and how members are removed — organisational.
-- [ ] **[BP] Sellers' consent to seeding of ads:** the form/text of the consent to posting the ad, the phone and the photos, given to the owner by hand; how to store the confirmations; what to do if consent is withdrawn.
-- [ ] **[BP] Import disclaimer** («услугу оказывает партнёр, мы не отвечаем за качество, сроки, состояние авто» (“the service is provided by the partner; we are not responsible for quality, terms, the condition of the car”)) on the site and in the offer; the wording of the consent to transfer contacts to the partner (`partner_transfer`).
-
-- [ ] **[9.95] Profile photo:** `/privacy` section 2 does not name it. Lawyer: add the optional profile photo to «Обліковий запис», say that it is shown next to the name to other people, is removed by the user or with the account, and that a moderator may remove it.
-- [ ] **[1.14] Consent log:** (a) confirm the wording of the checkbox «Мені виповнилося 18 років» (“I am over 18”) and the age threshold itself (there is no norm in the code; the owner's/lawyer's decision; the text — `frontend/lib/labels.ts`); (b) define the retention period of the consent log records (`ConsentRecord`, admin «Журнал згод» (“Consent log”)): after an account is deleted the record stays without a link to the user as proof of consent; the code does not delete it itself. Before opening, fill in `legal_docs_version` in «Налаштування сайту»: while the version is empty, the records are written with an empty version (a warning in the log). *Check:* register; in the admin «Журнал згод» there are three records (terms, privacy, age_18) with a version.
-
-- [ ] **Personal data leak** (task 10.34): whom to notify (the Ukrainian Parliament Commissioner for Human Rights, the cyber police, the people themselves, EU regulators if there are users from there), within what terms, in what form, and what to keep as evidence. *Where to enter:* `docs/RUNBOOK.md`, «Утечка персональных данных» (“Personal data leak”), step 6. Until the answer, the terms are not stated there.
-
-### 6.2. Questions for the accountant
-
-- [ ] **ФОП group and KVED codes** — which group and codes are needed for the brokerage services, ad posting and paid services. *Where to get:* the accountant. *Where it goes:* the company details — section 5.1.
-  **[BP]** Per the BP: **ФОП, 3rd group**, KVED **63.12** (web portals) and **73.11** (advertising agencies) — **confirm with the accountant** (and also the single tax and the ЄСВ (the social contribution)). Register the ФОП when the first payment is expected (the partner's deal or a promotion); if not — postpone by a month (day 30 of the BP schedule).
-- [ ] **Is a PRRO needed for payment through LiqPay [PAYMENTS].** **[BP]** Separately: is a PRRO (the cash-register software) needed when receiving the fee from the partner (non-cash transfers under the contract and the act).
-- [ ] **A software PRRO or the fiscalisation of LiqPay** — the item of the standard I4 [PAYMENTS]. The answer is one of the three conditions for enabling `PAYMENTS_ENABLED` (task 4.1).
-- [ ] **Booking the income from the broker for leads** — how to record the fee that the broker pays for leads.
-- [ ] **Retention period of payment documents** — it affects the retention period of anonymised deals and payments (tasks 1.8, 1.12) and of backup copies (7.4).
-- [ ] **Retention period of personal data after the end of the relationship** — agree with the lawyer (`data_retention_years`).
-- [ ] **[BP] Drawing up the contract with the partner:** how to qualify the service «привлечение клиентов» (“attracting clients”) (advertising/informational), so that the KVED and the acts match; converting the amount into hryvnias at the NBU rate on the date of the act; the tax accounting of the fee in parts ($75 + $175).
-
-### 6.3. [BP] Contract with the partner-importer (10 items, section 6 of the BP)
-
-A service contract ФОП–ФОП (or ФОП–ТОВ), not an oral agreement. Sign it **before** the lead form is launched (days 1–2 of the BP schedule: «без этого не писать ни строчки кода под лиды» (“without this, do not write a single line of code for leads”)). The text is prepared by the lawyer; check that each item is there:
-
-- [ ] 1. **Subject:** «услуги по привлечению клиентов» (“client-attraction services”) (advertising/informational), the wording agreed with the accountant for the KVED.
-- [ ] 2. **Fee and the moment it arises:** the BP proposes $250 as one deal, split into $75 at the signing of the contract by the client / the payment of the deposit and $175 at the buy-out of the lot (the amounts — the owner's decision).
-- [ ] 3. **Currency and rate:** the amount in hryvnias at the NBU rate on the date of the act.
-- [ ] 4. **Payment term:** 5–10 bank days after the event; the act monthly.
-- [ ] 5. **Attribution window** 6–12 months and what counts as «yours» client: the record in the journal with the ID and the date (`AFY-…`); it matches the setting in the admin (section 4.6).
-- [ ] 6. **Right to information:** a monthly report on the statuses, the right to request confirmation of the purchase (the lot number or the VIN).
-- [ ] 7. **Non-exclusivity:** you are free to work with other importers.
-- [ ] 8. **The partner's liability to the client:** you are not responsible for the quality of the import, the terms, the condition of the car; the same is on the site (the disclaimer).
-- [ ] 9. **Personal data:** the partner is an independent controller of the data; it uses them only to select a car for this client.
-- [ ] 10. **Penalty/recalculation for concealing a deal** (for example, a double fee).
-- [ ] Additionally: the journal of leads (the Telegram group and the CSV) is recognised as evidence; the client's discount by a promo code (in the BP $50 on the partner's services) is given by the partner from its own funds. After signing — enter the partner's name in `SiteSettings.partner_name` (section 5.1).
-
----
-
 ## 7. Final check before launch
 
-Perform in order on the production server after all the sections above. Then: `docker compose exec backend python manage.py launch_check` (section 7.13) — code 0 means the site is ready to open (task 7.7a). The Lighthouse measurement is done by Claude; the result is recorded in `PROGRESS.md`.
+Perform in order on the production server after all the sections above. Then: `docker compose exec backend python manage.py launch_check` (section 7.13) — code 0 means the site is ready to open (task 7.7a). The Lighthouse measurement is done by Claude.
 
 ### 7.1. Site and security
 - [ ] `https://your-domain/` opens, the browser shows a padlock, without certificate warnings.
@@ -881,7 +765,7 @@ Perform in order on the production server after all the sections above. Then: `d
 - [ ] The `.env` on the server has no placeholders from the templates (`your-…`, `change-me`, `…example…`) and no old bot token.
 - [ ] After logging in, DevTools → Application → Local Storage has no `access` and `refresh` keys (task 1.4).
 - [x] **Closed by the code (checked 2026-12-15: `log_format main_anon` writes `$uri` without the query; the number from `search` is not in the nginx, backend and frontend logs).** **Do not log the query in nginx for `/api/v1/broker/` (task 2.4; moved from 7.12):** search by name and phone goes as the GET parameter `search`, so personal data would get into the access log. Turn off `access_log` for this location or mask `$args` (a `log_format` without the query). *Check:* open `/broker/leads`, find a lead by phone; `grep` in the nginx access log does not find the number.
-- [ ] **Lighthouse on mobile (task 7.7)** — a single measurement is done, the result is recorded in `PROGRESS.md`; the owner reviews the result (a budget in CI — the «Рост» (growth) stage).
+- [ ] **Lighthouse on mobile (task 7.7)** — a single measurement is done; the owner reviews the result (a budget in CI — the «Рост» (growth) stage).
 - [ ] **LCP on the real server** (task 6.8): local Docker on Windows gives pessimistic figures. After the deploy take Lighthouse mobile for `/`, `/calculator`, `/prigon/<slug>` (3 runs each, the median; `npx lighthouse@12.8.2 <address> --form-factor=mobile --only-categories=performance`). *Check:* LCP < 2.5 s on all three; if the home page is still around 2.5 s, it is a known leftover (the cause is in the home page itself, not in the cookie banner).
 
 ### 7.2. Mail
@@ -932,14 +816,13 @@ Perform in order on the production server after all the sections above. Then: `d
 
 ### 7.10. Opening waves
 - [ ] **WAVE-1:** the flag of the ads section for Ukraine is **off** (the `/ua` section is hidden or shows «скоро» (“coming soon”)); auction photos are off (`off`).
-- [ ] **[BP] WAVE-1 flags:** `LOTS_ENABLED`, `B2B_ENABLED`, `DEALERS_ENABLED`, `SHIPMENTS_ENABLED`, `C2C_PUBLIC_POSTING_ENABLED` — all `false`; `PAYMENTS_ENABLED=false`; `/listings`, `/b2b`, `/dealers`, `/me/shipments` answer 404 and are not in the navigation or the sitemap; the VIN placeholder is not shown.
-- [ ] **[BP] Import funnel:** `partner_name` is filled in, the contract is signed (6.3), `LEAD_JOURNAL_CHAT_ID` receives a test lead, the lead has `AFY-…`, 30 SEO model pages open, 30 ads are seeded with the sellers' consents.
+- [ ] **WAVE-1 flags:** `LOTS_ENABLED`, `B2B_ENABLED`, `DEALERS_ENABLED`, `SHIPMENTS_ENABLED`, `C2C_PUBLIC_POSTING_ENABLED` — all `false`; `PAYMENTS_ENABLED=false`; `/listings`, `/b2b`, `/dealers`, `/me/shipments` answer 404 and are not in the navigation or the sitemap; the VIN placeholder is not shown.
 - [ ] **WAVE-2 [WAVE-2]:** before enabling the flag: the Turnstile keys are entered, `ANTISPAM_MODE=hard`, the directories of makes and KATOTTG are imported, the `moderator` role is assigned, Redis works, the Telegram channel for ads is configured; then enable `C2C_PUBLIC_POSTING_ENABLED=true` and go through the scenario «подача → модерация → публикация» (posting → moderation → publication).
 
-### 7.11. [BP] Server memory and resources
+### 7.11. Server memory and resources
 
 - [ ] `GUNICORN_WORKERS=2`, Celery `--concurrency=2`, swap and `vm.swappiness` are set (sections 1, 2.3); `docker stats` under load (calculator + lead) — all 8 containers fit into 4 GB. The images are built for both architectures (7.3).
-- [ ] **[BP] `./scripts/check-memory.sh`** (run after the load: the calculator, leads, and if wished a full test run): a table «service — memory — % of `mem_limit`», exit code 0 — every container is below `MEM_ALERT_PERCENT` (default 85%) and there was no `OOMKilled`. Exit code 1 — raise the corresponding `MEM_LIMIT_*` in `.env` or move to a plan with more memory, then `./deploy.sh`. Repeat once a month and after a noticeable growth of traffic (section 7.12).
+- [ ] **`./scripts/check-memory.sh`** (run after the load: the calculator, leads, and if wished a full test run): a table «service — memory — % of `mem_limit`», exit code 0 — every container is below `MEM_ALERT_PERCENT` (default 85%) and there was no `OOMKilled`. Exit code 1 — raise the corresponding `MEM_LIMIT_*` in `.env` or move to a plan with more memory, then `./deploy.sh`. Repeat once a month and after a noticeable growth of traffic (section 7.12).
   *Check:* the output ends with the line «усі контейнери в межах …% від mem_limit, OOM не було» (“all containers within …% of mem_limit, no OOM”).
 
 ### 7.13. Final check `launch_check` (task 7.7a)
@@ -979,41 +862,6 @@ Perform in order on the production server after all the sections above. Then: `d
 ## After launch
 
 Does not block the opening of WAVE-1. Here are the regular duties and the decisions «for later». The sections above that belong entirely to «after launch» by their labels: **[WAVE-2]** (4.5, 5.4, 3.8, 2.8 in the ads part), **[PAYMENTS]** (2.6, 3.4, 4.4, 7.5), **[FROZEN]** (lots, B2B, VIN reports, Apify, Opendatabot), **[Growth]** (SMS, the Meta and TikTok pixels); analytics (2.9, 3.7) — optional.
-
-### 7.12. [BP] Regular duties of the owner after launch
-
-- [ ] **Once a month — a trial restore of the backup:** `./scripts/backup-verify.sh --from-remote` (the latest encrypted dump from R2 into a temporary container; the working database is not affected; without an off-server copy — `./scripts/backup-verify.sh`). The date and the result go into the log; the marker `BACKUP_DIR/.last_verify` is updated only on success (section 7.7).
-- [ ] **Once a month — reconciliation of statuses with the partner:** the partner sends the status for each `AFY-…` («не дозвонились» (“not reached”) / «думає» (“thinking”) / «депозит» (“deposit”) / «куплено» (“bought”) / «відмова» (“refusal”)); enter them in `partner_status`, export the CSV of the journal, issue the act (the contract, item 4).
-- [ ] **Once a month — stage-0 metrics:** leads, qualified leads, ads, visitors (the admin page «Воронка за місяць» (“Funnel for the month”)). Targets: ≥30 leads/month, ≥10 qualified, ≥1 deal in progress (months 2–4).
-- [ ] **Once a week — «Невдалі завдання» (“Failed tasks”)** in the admin is empty (section 2.2).
-- [ ] **Once a month — `./scripts/check-memory.sh` and `launch_check`** (sections 7.11 and 7.13): the memory is within the threshold; no new errors in `launch_check`.
-- [ ] **Once a month — `./scripts/update-cloudflare-ips.sh`**, if the domain is proxied by Cloudflare (`CLOUDFLARE_PROXY=true`), then restart `nginx` (Cloudflare's address ranges change rarely, but they do change). If the hoster's firewall lets in only Cloudflare, update its ranges too.
-- [ ] **Once a quarter — renewal of keys and passwords:** the R2 keys for media and backups, the Sentry token, the LiqPay key (when connected); dependency updates (`.github/dependabot.yml` sends a PR once a week).
-- [ ] **Daily / on a schedule — running the Telegram channel by hand** (section 5.3).
-- [ ] **The stop criterion of the 9th month:** if by the 9th month there are fewer than 15 leads a month and not a single deal, the model «board + import» does not work on your traffic; switch to the lead-generation format for 2–3 importers with payment per qualified lead (CPL) and close C2C. Set a reminder in the calendar for the launch date + 9 months.
-- [ ] **Day 30 after launch:** sum up stage 0; if the first payment is expected in the coming month — register the ФОП and apply to LiqPay, otherwise postpone the ФОП and ЄСВ by another month.
-
-### 8. Open decisions of the owner (as of 2026-10-28)
-
-Compiled from `PROGRESS.md` (section «For the owner» (“For the owner”)), `ROADMAP.md` and `docs/QUESTIONS.md`. These questions do not block the launch of WAVE-1 unless stated otherwise; the answer is recorded here and in `docs/QUESTIONS.md`.
-
-- [x] ~~The Telegram bot token from the git history~~ — done (section 0). The security audit of 2026-10-25 also required updating `next` (vulnerabilities of the image optimiser) — done 2026-11-02 (16.2.9 → 16.4.4, `npm audit` 0, PROGRESS.md). On 2026-11-19 Next 16.4.4 itself blocks the local build as vulnerable — before the launch, merge dependabot PRs #70/#67 (next 16.4.6).
-- [ ] **Payments** (`PAYMENTS_ENABLED`) stay off until task 4.1 (the LiqPay callback signature, the amount only from the server), the offer on paid services, the accountant's answer on fiscalisation and the confirmed prices.
-- [ ] **Roles for creating a lot:** lots are created by broker and admin (review 1.2b proposed only admin) — confirm (the lot module is frozen).
-- [ ] **`vin-prefill`** when NHTSA fails answers 503 (before, 200 with `error`) — confirm.
-- [ ] **Leads to the broker:** confirm `LEAD_NOTIFY_RETRY_MINUTES=10`, `LEAD_NOTIFY_MAX_ATTEMPTS=5`; set the broker's backup email address (section 4.3).
-- [ ] **The bot's webhook** (`TELEGRAM_UPDATES_MODE=webhook`) — enable only after HTTPS and a secret of 32+ characters are set up.
-- [ ] **The Ukraine catalogue:** filters and sorting go in USD — fresh rates in the admin are needed; in «засев» (seeding) mode an ordinary user cannot delete their own ad through the API (decide by WAVE-2); the threshold `C2C_SEED_THRESHOLD`; whether a second e2e stand is needed for the «засев» / «выключено» (“off”) modes in CI.
-- [ ] **Texts of 5xx errors:** on a 503 at checkout the user sees the general text «Сервіс тимчасово недоступний» (“Service temporarily unavailable”) (rule 6.2); whether a special text is needed.
-- [ ] **The `MEM_ALERT_PERCENT` mode** (85% — the starting value) — confirm by measurement under load on the target server.
-- [ ] **Unstable e2e tests** (`lead.spec.ts`, `metrics.spec.ts`, `mobile.spec.ts`: the calculator limit triggers during a full run) — decide whether to make a separate task.
-- [ ] **Questions for the lawyer and the accountant** — sections 6.1 and 6.2; **the contract with the partner** — 6.3 (without it `partner_name` cannot be filled in).
-- [ ] **Open questions Q15–Q17** (`docs/QUESTIONS.md`): they work with the default option; the owner's answer is desirable before WAVE-2.
-- [ ] **[10.29] Tips «Як перевірити авто перед купівлею» (“How to check a car before buying”)** — in the admin «Налаштування сайту», the block «Довіра», the field «Поради…» (“Tips…”): one tip per line (up to 10); the texts are yours (the code does not contain them). Empty — the block on the ad card is not shown. Next to it the carVertical partner link appears by itself if `CARVERTICAL_PARTNER_URL` is set (3.2a). There are no new `.env` variables.
-- [x] **[10.30] The unused old nginx.conf is deleted** (2026-11-20, the owner's decision; the working config is built from `nginx/templates/`).
-- [x] **[10.30] Photos of removed ads** — decided by the owner on 2026-11-20: for `rejected` and `sold` the photos are deleted after `LOCAL_LISTING_PHOTO_PURGE_DAYS` (30) days (the daily task `purge_closed_listing_photos`); `hidden`/`expired` are not touched (they can be restored); there is no `archived` status in the model. See section 2.8 (ad photos).
-- [x] **The amount of the lead to the broker in Telegram / the email / the list** — decided by the owner on 2026-11-20: the full amount with customs clearance (`{total_usd_full}`), commit `7545dfa`.
-- [ ] **Markup of ads `Car`/`Offer`** (task 12.1): after launch, run one active ad `/local/<id>` and one page `/prigon/<slug>` through the [Rich Results Test](https://search.google.com/test/rich-results) — there are no errors, and the markup contains no name, phone or the seller's city. *Check:* `curl -s https://your-domain/local/<id> | grep -o '"@type":"Offer"'`.
 
 ### Task 4.3a (ad lifecycle, backend)
 - [ ] Admin → «Шаблони сповіщень» (“Notification templates”): check the texts `listing_expiring`, `listing_expires_today`, `listing_expired` (created by a migration; renewal is free, the text must not promise payment).

@@ -3,17 +3,17 @@ description: Carry out the next ROADMAP task in full — plan, code, tests, secu
 argument-hint: "[task number, e.g. 0.3 — optional]"
 ---
 
-Carry out one task from ROADMAP.md from start to finish. The owner does not take part until one of the stop conditions below is triggered.
+Carry out one task from D:/pyCharm/AUTOforYOU-docs/ROADMAP.md from start to finish. The owner does not take part until one of the stop conditions below is triggered.
 
 ## 1. Which task
 
 - If a number is given — `$ARGUMENTS`, take that task.
-- Otherwise: the first unfinished task of WAVE-1 in the critical path order from ROADMAP.md whose dependencies are all done. If WAVE-1 is finished — WAVE-2. Do not take frozen tasks.
-- The task file is `docs/tasks/<number>-*.md`.
+- Otherwise: the first unfinished task of WAVE-1 in the critical path order from D:/pyCharm/AUTOforYOU-docs/ROADMAP.md whose dependencies are all done. If WAVE-1 is finished — WAVE-2. Do not take frozen tasks.
+- The task file is `D:/pyCharm/AUTOforYOU-docs/docs/tasks/<number>-*.md`.
 
 ## 2. Plan
 
-Read the task file and `docs/BRIEF.md` §5–§6. Show the plan in 5–10 lines (files, steps, checks) and move on
+Read the task file and `D:/pyCharm/AUTOforYOU-docs/docs/BRIEF.md` §5–§6. Show the plan in 5–10 lines (files, steps, checks) and move on
 to work immediately, without waiting for a reply.
 
 ## 3. Stop conditions (ask the owner and wait)
@@ -21,7 +21,7 @@ to work immediately, without waiting for a reply.
 - you need to delete files or change what the task explicitly forbids ("Do not touch"). Small changes outside the "Files" section,
   without which the goal cannot be reached, you make yourself and list in the report;
 - a migration deletes or irreversibly changes data;
-- a key, a price, legal text or a decision is needed that is not in `docs/ANSWERS.md`;
+- a key, a price, legal text or a decision is needed that is not in `D:/pyCharm/AUTOforYOU-docs/docs/ANSWERS.md`;
 - the task clearly does not fit into 2 sessions — propose splitting it into a/b;
 - tests are red after two attempts to fix them.
 
@@ -43,10 +43,10 @@ to work immediately, without waiting for a reply.
 
 ## 6. Completion
 
-1. Update `ROADMAP.md` (tick), `PROGRESS.md`, and if needed `docs/LAUNCH_CHECKLIST.md`.
-2. In the "Actual" column of the task's row in `ROADMAP.md`, record the actual number of sessions: how many sessions
-   the task took, including this one (if the task did not go on the first attempt, check `git log` and `PROGRESS.md`).
-   If the actual exceeds the "Sess." estimate, add one line to `PROGRESS.md` explaining why.
+1. Tick the task in `D:/pyCharm/AUTOforYOU-docs/ПЛАН.md` and `ROADMAP.md` next to it, update `D:/pyCharm/AUTOforYOU-docs/PROGRESS.md`, and if needed `docs/LAUNCH_CHECKLIST.md`.
+2. In the "Actual" column of the task's row in `D:/pyCharm/AUTOforYOU-docs/ROADMAP.md`, record the actual number of sessions: how many sessions
+   the task took, including this one (if the task did not go on the first attempt, check `git log` and `D:/pyCharm/AUTOforYOU-docs/PROGRESS.md`).
+   If the actual exceeds the "Sess." estimate, add one line to `D:/pyCharm/AUTOforYOU-docs/PROGRESS.md` explaining why.
 3. Check that the changes contain no `.env`, `settings.local.json`, keys or tokens.
 4. Commit: `git add -A` and `git commit -m "task X.Y: <short>"`.
    If tests are red — do not commit, stop with a report.

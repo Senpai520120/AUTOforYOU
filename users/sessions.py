@@ -1,4 +1,4 @@
-"""Signed-in devices (ROADMAP 9.15).
+"""Signed-in devices (task 9.15).
 
 A session is one sign-in: its random `sid` claim survives refresh rotation, and a token whose row is
 gone is refused. Kept per session: the device in plain words and the last refresh. No IP, no raw

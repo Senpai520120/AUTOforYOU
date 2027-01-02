@@ -47,7 +47,7 @@ Rule for all roles: do not invent figures, reviews or facts about the partner �
 
 Wait for all four. Then yourself, without a new agent:
 
-- **Check the cons against the owner's decisions** in `docs/ANSWERS.md`, `docs/SPEC_*.md` and against what has already been done in
+- **Check the cons against the owner's decisions** in `D:/pyCharm/AUTOforYOU-docs/docs/ANSWERS.md`, `D:/pyCharm/AUTOforYOU-docs/docs/SPEC_*.md` and against what has already been done in
   the code (`docs/design/DESIGN_SYSTEM.md`, `frontend/app/globals.css`). A con that contradicts an owner's decision is not presented as a mistake — put it under "Disputed". A con already closed in the code — under "Already resolved".
 - The answer to the user:
   1. Table: role | score | verdict. The average score.

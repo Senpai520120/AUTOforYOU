@@ -1,4 +1,4 @@
-"""ROADMAP 9.14: blocking the other participant of a dialog."""
+"""task 9.14: blocking the other participant of a dialog."""
 from importlib import import_module
 from unittest.mock import patch
 

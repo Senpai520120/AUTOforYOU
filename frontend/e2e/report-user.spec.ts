@@ -1,5 +1,5 @@
 /**
- * E2E: complaint about a person (ROADMAP 9.26) from the dialog and from the seller's page, reading of the
+ * E2E: complaint about a person (task 9.26) from the dialog and from the seller's page, reading of the
  * dialog by a moderator.
  * E2E stack: C2C_ENABLED=true, C2C_PUBLIC_POSTING_ENABLED=true. Data - e2e_seed: active «[E2E] Skoda Octavia»
  * of the seller seller. New-account limits on the e2e stack are disabled (E2E_RELAX_THROTTLES); they are

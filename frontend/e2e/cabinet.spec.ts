@@ -201,13 +201,13 @@ test.describe('9.67: cabinet by account type', () => {
   });
 
   for (const [type, items] of [['master', 1], ['private', 0]] as const) {
-    test(`меню шапки: «Заявки від клієнтів» для типу ${type}`, async ({ page, request, header }) => {
+    test(`панель кабінету: «Заявки від клієнтів» для типу ${type}`, async ({ page, request, header }) => {
       test.skip(!(await stackFlags(request)).services, 'Модуль майстрів вимкнений');
       await withProfile(page, { account_types: [type] });
       await page.goto('/me');
       const menu = await header.openAccountMenu();
-      await expect(menu.getByRole('menuitem', { name: 'Кабінет' })).toBeVisible();
-      await expect(menu.getByRole('menuitem', { name: 'Заявки від клієнтів' })).toHaveCount(items);
+      await expect(menu.getByRole('link', { name: 'Кабінет', exact: true })).toBeVisible();
+      await expect(menu.getByRole('link', { name: 'Заявки від клієнтів' })).toHaveCount(items);
     });
   }
 });

@@ -1,6 +1,6 @@
 # AUTOforYOU design system (task 11.13)
 
-Sources: `docs/SPEC_IMPORT_CATALOG_2026-11.md` (module H), `docs/design/research/01_*.md`, `02_*.md`. modern-web-guidance guides: `.mwg/` (color, dark-mode, typography, visually-stable-font-fallbacks, icons).
+modern-web-guidance guides: `.mwg/` (color, dark-mode, typography, visually-stable-font-fallbacks, icons).
 
 ## Tokens
 
@@ -130,7 +130,7 @@ Manrope (Google Fonts, OFL) via `next/font/google` in `frontend/app/layout.tsx`:
 - The Manrope font is not loaded in Storybook (next/font); the system fallback from `--font-sans` is used.
 - The Vite cache — `frontend/node_modules/.cache/storybook-vite` (disk D).
 - A new component in `components/shadcn` — add a `<name>.stories.tsx` next to it.
-- Visual snapshots of pages: `e2e/visual.spec.ts`, the instruction for shooting the base is in the file header and in PROGRESS.
+- Visual snapshots of pages: `e2e/visual.spec.ts`, the instruction for shooting the base is in the file header.
 
 ## Licences
 

@@ -18,7 +18,7 @@ interface Props {
 }
 
 /**
- * Site signature (docs/design/UNSLOP_REDESIGN.md): import steps drawn as a route line with stops,
+ * Site signature: import steps drawn as a route line with stops,
  * auction -> US port -> EU port -> Ukraine. The last stop is the destination and carries the accent.
  * Pure CSS, no motion: the line is a 1px rule, stops are 12px rings.
  */

@@ -12,10 +12,27 @@ from django.utils import timezone
 from leads import commission
 from leads.deal_actual import create_case, may_edit
 from leads.funnel import DIRECT, month_bounds, parse_month, source_counts
-from leads.models import CommissionTerms, DealActual, Lead, LeadCommission, LeadJournalSettings, LeadStatus
+from leads.models import (
+    CommissionTerms,
+    DealActual,
+    Lead,
+    LeadCommission,
+    LeadJournalSettings,
+    LeadStatus,
+    Qualification,
+)
 from leads.notify import TELEGRAM_LIMIT, render_new_lead_text, tg_len
-from leads.services import find_phone_duplicate, qualify_lead
-from tests.factories import make_broker, make_lead
+from leads.services import (
+    Q_FIELDS,
+    compute_qualification,
+    create_lead,
+    find_phone_duplicate,
+    journal_text,
+    qualify_lead,
+)
+from leads.views import MAX_FILTER_LEN
+from site_settings.models import SiteSettings
+from tests.factories import auth_client, make_broker, make_lead
 
 DAY = date(2026, 5, 10)
 _numbers = count(1)
@@ -175,3 +192,33 @@ class RepeatedRequestTests(TestCase):
         numbered_lead(phone='')
         with override_settings(LEAD_DUPLICATE_WINDOW_MINUTES=10):
             self.assertIsNone(find_phone_duplicate(''))
+
+
+class QualificationEdgeTests(TestCase):
+    def test_a_budget_above_the_threshold_answers_the_budget_question(self):
+        site = SiteSettings.load()
+        site.partner_name = 'ТОВ Партнер'
+        site.save()
+        budget = LeadJournalSettings.get_solo().hot_budget_usd + Decimal('1')
+        lead = create_lead(user=None, data={'name': 'Тест', 'phone': '+380501234567', 'budget_usd': budget})
+        self.assertIs(lead.q_budget_ok, True)
+
+    def test_thresholds_given_by_the_caller_win_over_the_saved_ones(self):
+        answered = make_lead(**dict.fromkeys(Q_FIELDS, False))
+        self.assertEqual(compute_qualification(answered, LeadJournalSettings(hot_min_score=0)), Qualification.HOT)
+
+    def test_without_given_thresholds_the_saved_ones_apply(self):
+        answered = make_lead(**dict.fromkeys(Q_FIELDS, True))
+        self.assertEqual(compute_qualification(answered), Qualification.HOT)
+
+
+class JournalCarYearTests(TestCase):
+    def test_a_known_year_is_shown_when_the_car_has_no_name(self):
+        lead = make_lead(calculation_snapshot={'inputs_snapshot': {'year': 2019}})
+        self.assertIn('🚗 2019', journal_text(lead))
+
+
+class BrokerFilterLengthTests(TestCase):
+    def test_a_filter_of_exactly_the_longest_length_is_accepted(self):
+        response = auth_client(make_broker()).get('/api/v1/broker/leads/', {'search': 'x' * MAX_FILTER_LEN})
+        self.assertEqual(response.status_code, 200)

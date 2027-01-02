@@ -107,10 +107,11 @@ test.describe('Mobile smoke @mobile', () => {
     const items = menu.getByRole('link');
     const n = await items.count();
     expect(n).toBeGreaterThan(0);
+    // Rounded: the menu slides in, and a moving box is measured with a tiny error (43.99998).
     for (let i = 0; i < n; i++) {
       const box = await items.nth(i).boundingBox();
-      expect(box!.height).toBeGreaterThanOrEqual(44);
-      expect(box!.width).toBeGreaterThanOrEqual(44);
+      expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
+      expect(Math.round(box!.width)).toBeGreaterThanOrEqual(44);
     }
   });
 
@@ -145,6 +146,55 @@ test.describe('Mobile smoke @mobile', () => {
     await expect(menu).toBeHidden();
     await expect(burger).toHaveAttribute('aria-expanded', 'false');
   });
+
+  const bar = (page: Page) => page.getByTestId('menu-bar');
+  const car = (page: Page) => bar(page).locator('img');
+  const words = (page: Page) => page.getByTestId('header-row').getByText('forYOU');
+
+  for (const size of [{ width: 320, height: 640 }, { width: 812, height: 375 }]) {
+    test(`phone menu ${size.width}×${size.height}: its bar lies on the header, the car takes the place of the words`, async ({ page, header }) => {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      const row = page.getByTestId('header-row');
+      await page.evaluate(() => window.scrollTo(0, 10));
+      const before = (await row.boundingBox())!;
+
+      await header.openMenu();
+      const dialog = page.getByRole('dialog');
+      for (const key of ['x', 'y', 'width', 'height'] as const) {
+        await expect.poll(async () => Math.abs((await bar(page).boundingBox())![key] - before[key])).toBeLessThanOrEqual(1);
+      }
+      await expect(car(page)).toBeInViewport({ ratio: 1 });
+      for (const target of [dialog.getByRole('button', { name: 'Закрити' }), bar(page).getByRole('link', { name: /AUTO\s*forYOU/ })]) {
+        const box = (await target.boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+
+      await dialog.getByRole('button', { name: 'Закрити' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(words(page)).toBeInViewport({ ratio: 1 });
+      await expect(car(page)).toHaveCount(0);
+    });
+  }
+
+  test('phone menu: a tap on the dimmed page below a short menu closes it', async ({ page, header }) => {
+    await page.setViewportSize({ width: 375, height: 1000 });
+    await page.goto('/');
+    await header.openMenu();
+    await page.mouse.click(180, 990);
+    await expect(header.burger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  for (const [motion, duration] of [['reduce', '0s'], ['no-preference', '0.3s']] as const) {
+    test(`phone menu, motion ${motion}: transition ${duration}`, async ({ page, header }) => {
+      await page.emulateMedia({ reducedMotion: motion });
+      await page.goto('/');
+      const menu = await header.openMenu();
+      await expect(menu).toHaveCSS('transition-duration', duration);
+      await expect(page.getByRole('dialog')).toHaveCSS('animation-name', 'none');
+    });
+  }
 
   // /listings is not checked: in WAVE-1 lots are disabled (LOTS_ENABLED=false, task 2.8) and return 404.
   for (const path of ['/', '/calculator', '/login', '/register']) {

@@ -6,10 +6,12 @@ Pure calculator functions, no DB.
 """
 from copy import deepcopy
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal as D
 from types import SimpleNamespace
+from unittest.mock import patch
 
+from django.conf import settings
 from django.test import SimpleTestCase
 
 from pricing.calculator import (
@@ -24,9 +26,13 @@ from pricing.calculator import (
     lookup_tier,
     pick_exchange_rate,
     pick_pension_bracket,
+    rate_snapshot_to_dict,
     select_rates,
 )
+from pricing.models import Calculation
 from pricing.tests import _make_rates
+from pricing.tests_share import CALCULATE, PARAMS, SHARED, ShareCase, share_url
+from pricing.views import calculator_price_table
 
 ON = date(2026, 6, 1)
 OLD, NEW = date(2026, 1, 1), date(2026, 3, 1)
@@ -151,3 +157,52 @@ class SelectRatesTests(SimpleTestCase):
         self.assertIs(sel.us_land, land)
         self.assertIs(sel.ocean, ocean)
         self.assertIs(sel.eu_to_ua, eu_ua)
+
+
+class UaDeliverySnapshotTests(SimpleTestCase):
+    def test_the_snapshot_keeps_the_delivery_cost_or_its_absence(self):
+        stored = [rate_snapshot_to_dict(replace(_make_rates(), ua_delivery_cost_usd=cost))['ua_delivery_cost_usd']
+                  for cost in (D('300'), None)]
+        self.assertEqual(stored, ['300', None])
+
+
+def _table(is_demo):
+    return {'is_demo': is_demo, 'rows': [], 'rates_valid_from': None}
+
+
+@patch('pricing.views.pricing_cache.get_catalog', return_value=None)
+@patch('pricing.views.pricing_cache.get_calculator_settings', return_value=SimpleNamespace(
+    table_auction_price_usd=D('5000'), table_engine_volumes='2000', table_vehicle_ages='5'))
+class TwoFuelPriceTableTests(SimpleTestCase):
+    def test_without_diesel_rates_the_petrol_table_is_served_alone(self, *_):
+        with patch('pricing.views.build_price_table', side_effect=[_table(False), None]):
+            self.assertEqual(calculator_price_table(ON), _table(False))
+
+    def test_demo_diesel_rates_mark_the_whole_table_as_demo(self, *_):
+        with patch('pricing.views.build_price_table', side_effect=[_table(False), _table(True)]):
+            self.assertIs(calculator_price_table(ON)['is_demo'], True)
+
+
+class ShareExactExpiryTests(ShareCase):
+    def guest_calculation(self):
+        body = self.guest.post(CALCULATE, PARAMS).json()
+        created_at = Calculation.objects.get(pk=body['calculation_id']).created_at
+        expires_at = created_at + timedelta(days=settings.ANON_CALCULATION_TTL_DAYS)
+        return body['calculation_id'], {'calculation_token': body['calculation_token']}, expires_at
+
+    def test_no_link_is_created_at_the_moment_of_expiry(self):
+        pk, proof, expires_at = self.guest_calculation()
+        with patch('django.utils.timezone.now', return_value=expires_at):
+            response = self.guest.post(share_url(pk), proof)
+        self.assertEqual(response.status_code, 401)
+
+    def test_a_link_does_not_open_at_the_moment_of_expiry(self):
+        pk, proof, expires_at = self.guest_calculation()
+        token = self.guest.post(share_url(pk), proof).json()['share_token']
+        with patch('django.utils.timezone.now', return_value=expires_at):
+            response = self.guest.post(SHARED, {'share_token': token})
+        self.assertEqual(response.status_code, 404)
+
+    def test_an_oversized_guest_token_is_400(self):
+        response = self.guest.post(share_url(1), {'calculation_token': 'x' * 101})
+        self.assertEqual(response.status_code, 400)

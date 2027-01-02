@@ -1,4 +1,4 @@
-"""ROADMAP 9.14: confirmation of one's own completed payment."""
+"""task 9.14: confirmation of one's own completed payment."""
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient

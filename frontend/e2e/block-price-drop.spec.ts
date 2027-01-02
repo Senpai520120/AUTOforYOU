@@ -1,5 +1,5 @@
 /**
- * E2E: blocking the other person and a price drop in favorites (ROADMAP 9.14).
+ * E2E: blocking the other person and a price drop in favorites (task 9.14).
  * Stack: C2C_ENABLED=true. The block is between the seller and the dealer, a pair no other spec writes from.
  */
 import type { APIRequestContext } from '@playwright/test';

@@ -1,4 +1,4 @@
-"""ROADMAP 9.14: tabs of «Мої оголошення» with counters, computed on the server for the owner only."""
+"""task 9.14: tabs of «Мої оголошення» with counters, computed on the server for the owner only."""
 from rest_framework.test import APIClient
 
 from tests.base import CleanCacheTestCase

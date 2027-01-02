@@ -10,8 +10,18 @@ from rest_framework import serializers as drf
 
 from messaging import direct, safety, serializers, services
 from messaging.models import Conversation, Message
+from notifications.models import Notification
 from tests.base import CleanCacheTestCase
-from tests.factories import auth_client, make_broker, make_local_listing, make_user
+from tests.factories import (
+    auth_client,
+    make_broker,
+    make_listing,
+    make_local_listing,
+    make_photo,
+    make_pro,
+    make_user,
+    make_vehicle,
+)
 
 
 class ContentTests(SimpleTestCase):
@@ -97,3 +107,58 @@ class DialogueTests(CleanCacheTestCase):
             with self.subTest(answers=len(answers)), patch('messaging.services.find_recipient', side_effect=answers), patch('messaging.services.lock_users'), \
                     self.assertRaises(services.RecipientUnavailable):
                 services.start_direct_conversation(MagicMock(pk=9), 'x', master_id=1)
+
+
+def incoming(conversation, sender):
+    return Message.objects.create(conversation=conversation, sender=sender, text='Добрий день')
+
+
+class UnreadCountScopeTests(CleanCacheTestCase):
+    @override_settings(C2C_PUBLIC_POSTING_ENABLED=False)
+    def test_with_ads_closed_only_direct_dialogs_are_counted(self):
+        user, buyer = make_user(), make_user()
+        direct = Conversation.objects.create(initiator=buyer, direct_key=f'{buyer.pk}:{user.pk}')
+        ad = Conversation.objects.create(initiator=buyer, local_listing=make_local_listing(user))
+        for conversation in (direct, ad):
+            conversation.participants.set([user, buyer])
+        incoming(direct, buyer)
+        incoming(ad, buyer)
+        incoming(ad, buyer)
+        self.assertEqual(services.unread_count_for_user(user), 1)
+
+    @override_settings(C2C_PUBLIC_POSTING_ENABLED=True)
+    def test_a_broker_counts_imported_dialogs_without_being_in_them(self):
+        broker, buyer = make_broker(), make_user()
+        lot = make_listing(make_vehicle(), make_user())
+        imported = Conversation.objects.create(initiator=buyer, imported_listing=lot)
+        private = Conversation.objects.create(initiator=buyer, local_listing=make_local_listing(make_user()))
+        incoming(imported, buyer)
+        incoming(private, buyer)
+        incoming(private, buyer)
+        self.assertEqual(services.unread_count_for_user(broker), 1)
+
+
+@override_settings(C2C_PUBLIC_POSTING_ENABLED=True)
+class MessageRequestEdgeTests(CleanCacheTestCase):
+    def test_the_notice_about_a_private_ad_names_the_car(self):
+        seller, buyer = make_user(), make_user()
+        services.get_or_create_conversation(buyer, 'local', make_local_listing(seller).pk, 'Привіт')
+        notice = Notification.objects.get(user=seller, type='new_message')
+        self.assertIn('Toyota Camry 2020', f'{notice.title} {notice.text}')
+
+    def test_starting_a_dialog_with_bad_data_is_400(self):
+        response = auth_client(make_user()).post('/api/v1/messages/start/', {}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_asking_about_a_dialog_without_a_target_is_400(self):
+        self.assertEqual(auth_client(make_user()).get('/api/v1/messages/direct/').status_code, 400)
+
+    def test_a_photo_refused_in_a_direct_dialog_is_not_processed(self):
+        writer, master = make_user(), make_pro()
+        conversation, *_ = services.start_direct_conversation(writer, 'Добрий день', master_id=master.pk)
+        with patch('messaging.views.prepare_photo') as prepare:
+            response = auth_client(writer).post(
+                f'/api/v1/messages/conversations/{conversation.pk}/',
+                {'text': '', 'images': [make_photo()]}, format='multipart')
+        self.assertEqual(response.status_code, 400)
+        prepare.assert_not_called()

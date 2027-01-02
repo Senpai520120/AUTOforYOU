@@ -33,14 +33,15 @@ test('importer registers with regions, sees the next step and finds the types in
   const password = e2ePassword();
   await page.goto('/register');
 
-  const privatePerson = page.getByRole('checkbox', { name: 'Купити або продати авто' });
-  await expect(privatePerson).toBeChecked();
+  const privateRadio = page.getByRole('radio', { name: 'Купити або продати авто' });
+  await expect(privateRadio).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'США' })).toHaveCount(0);
-  // Keyboard only: the card's checkbox is reachable and toggles with Space.
-  const importer = page.getByRole('checkbox', { name: 'Приганяю авто з-за кордону' });
-  await importer.focus();
+  // Keyboard only: the card's radio is reachable and is chosen with Space.
+  const importerRadio = page.getByRole('radio', { name: 'Приганяю авто з-за кордону' });
+  await importerRadio.focus();
   await page.keyboard.press('Space');
-  await expect(importer).toBeChecked();
+  await expect(importerRadio).toBeChecked();
+  await expect(privateRadio).not.toBeChecked();
   await page.getByRole('checkbox', { name: 'США' }).check();
   await page.getByRole('checkbox', { name: 'Азія' }).check();
   await fillAccount(page, uniqueEmail, password);
@@ -50,7 +51,7 @@ test('importer registers with regions, sees the next step and finds the types in
     page.getByRole('button', { name: 'Зареєструватися' }).click(),
   ]);
   expect(request.postDataJSON()).toMatchObject({
-    account_types: ['private', 'importer'], import_regions: ['usa', 'asia'],
+    account_types: ['importer'], import_regions: ['usa', 'asia'],
   });
   await expect(page.getByRole('heading', { name: 'Перевірте пошту' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Подати заявку дилера' }))
@@ -60,10 +61,14 @@ test('importer registers with regions, sees the next step and finds the types in
   await loginPage.goto('/me/profile');
   await loginPage.login(uniqueEmail, password);
   await expect(page).toHaveURL(/\/me\/profile$/);
+  // The profile still takes several types.
+  const privatePerson = page.getByRole('checkbox', { name: 'Купити або продати авто' });
+  const importer = page.getByRole('checkbox', { name: 'Приганяю авто з-за кордону' });
   await expect(importer).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Азія' })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: 'Європа' })).not.toBeChecked();
 
+  await privatePerson.check();
   await importer.uncheck();
   await page.getByRole('button', { name: 'Зберегти' }).click();
   await expect(page).toHaveURL(/\/me$/);
@@ -75,7 +80,7 @@ test('importer registers with regions, sees the next step and finds the types in
 
 test('importer without a region is stopped before any request', async ({ page, uniqueEmail }) => {
   await page.goto('/register');
-  await page.getByRole('checkbox', { name: 'Приганяю авто з-за кордону' }).check();
+  await page.getByRole('radio', { name: 'Приганяю авто з-за кордону' }).check();
   await fillAccount(page, uniqueEmail, e2ePassword());
   await expectNoRequest(page, isRegisterPost, () => page.getByRole('button', { name: 'Зареєструватися' }).click());
   await expect(page.getByText('Оберіть хоча б один регіон.')).toBeVisible();
@@ -87,11 +92,11 @@ test('the master card follows the services module', async ({ page }) => {
   const settings = page.waitForResponse('**/api/v1/site-settings/');
   await page.goto('/register');
   await settings;
-  await expect(page.getByRole('checkbox', { name: 'Продаю авто як бізнес' })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'Надаю послуги (майстер)' })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Продаю авто як бізнес' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Надаю послуги (майстер)' })).toHaveCount(0);
 
   // The later route wins.
   await setModules(page, { services_enabled: true, dealers_enabled: false });
   await page.reload();
-  await expect(page.getByRole('checkbox', { name: 'Надаю послуги (майстер)' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Надаю послуги (майстер)' })).toBeVisible();
 });

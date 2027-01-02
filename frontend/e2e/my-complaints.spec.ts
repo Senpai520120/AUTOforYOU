@@ -1,5 +1,5 @@
 /**
- * E2E: «Мої скарги» (ROADMAP 9.40) and the reason «Підозра на розшук або заставу» (9.28).
+ * E2E: «Мої скарги» (task 9.40) and the reason «Підозра на розшук або заставу» (9.28).
  * Data - e2e_seed: active «[E2E] Skoda Octavia» of the seller seller; the dealer complains.
  */
 import { test, expect, storageStatePath } from './fixtures';

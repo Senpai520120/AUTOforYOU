@@ -1,5 +1,5 @@
 /**
- * E2E: the rest of ROADMAP 9.14: tabs of «Мої оголошення», photos in a dialog, payment confirmation.
+ * E2E: the rest of task 9.14: tabs of «Мої оголошення», photos in a dialog, payment confirmation.
  * Stack: C2C_ENABLED=true, PAYMENTS_ENABLED=true. Data: e2e_seed («[E2E] Skoda Octavia», payments E2E-PAY-*).
  */
 import type { APIRequestContext } from '@playwright/test';
@@ -81,6 +81,24 @@ test.describe('Photos in a dialog (9.14)', () => {
     expect((await sellerApi.get(url)).status()).toBe(200);
     expect((await (await api('dealer')).get(url)).status()).toBe(404);
     expect((await request.get(url, { headers: { Authorization: '' } })).status()).toBe(401);
+
+    // A second message: the viewer goes through the photos of the whole dialogue.
+    await input.setInputFiles([photo('three.png')]);
+    const sentAgain = page.waitForResponse(r => r.url().includes(`/conversations/${convId}/`) && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Надіслати' }).click();
+    const second = await (await sentAgain).json();
+    const last = page.getByRole('log').getByRole('link').filter({ has: page.locator(`img[src$="${second.images[0].thumbnail_url}"]`) });
+    await last.click();
+    const viewer = page.getByRole('dialog', { name: 'Фото з листування на весь екран' });
+    const shown = (path: string) => viewer.locator(`img[src$="${path}"]`);
+    await expect(shown(second.images[0].url)).toBeInViewport();
+    await expect.poll(() => shown(second.images[0].url).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await viewer.getByRole('button', { name: 'Попереднє фото' }).click();
+    await expect(shown(url)).toBeInViewport();
+    await viewer.getByRole('button', { name: 'Закрити' }).click();
+    await expect(viewer).toHaveCount(0);
+    await expect(last).toBeFocused();
+    expect(buyerCtx.pages()).toHaveLength(1);
     await buyerCtx.close();
   });
 });

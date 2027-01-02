@@ -14,7 +14,7 @@ One layer for all points where pictures enter the project: the API of C2C photos
 - `private_media_storage` / `private_file_response` — the private storage (tracking photos) and delivery via
   `X-Accel-Redirect` / `FileResponse` / a signed URL.
 
-`core` is not an application (see ARCHITECTURE.md), it is an ordinary module.
+`core` is not an application, it is an ordinary module.
 """
 import io
 import os

@@ -64,14 +64,20 @@ export function AccountTypeFields({ value, onChange, errors, inProfile = false }
       <fieldset aria-describedby={`${id}-note${errors.account_types ? ` ${id}-types-err` : ''}`}>
         <legend className="text-sm font-medium text-foreground mb-1">Що ви хочете робити?</legend>
         <p id={`${id}-note`} className="text-sm text-muted-foreground mb-2">
-          Можна обрати кілька. Інші користувачі цього не бачать{inProfile ? '.' : ', змінити можна в профілі.'}
+          {inProfile
+            ? 'Можна обрати кілька. Інші користувачі цього не бачать.'
+            : 'Оберіть одне. Купувати й продавати авто можна з будь-яким варіантом. Інші користувачі цього не бачать, змінити або додати ще можна в профілі.'}
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {TYPES.filter((t) => t.value !== 'master' || services).map((t) => (
             <label key={t.value} className={card}>
-              <input type="checkbox" className={checkbox} value={t.value}
+              {/* One type at registration; more can be added in the profile. */}
+              <input type={inProfile ? 'checkbox' : 'radio'} name={`${id}-type`} className={checkbox} value={t.value}
                 checked={value.account_types.includes(t.value)}
-                onChange={(e) => onChange({ ...value, account_types: toggle(value.account_types, t.value, e.target.checked) })}
+                onChange={(e) => onChange({
+                  ...value,
+                  account_types: inProfile ? toggle(value.account_types, t.value, e.target.checked) : [t.value],
+                })}
                 aria-invalid={errors.account_types ? true : undefined}
                 aria-labelledby={`${id}-${t.value}`} aria-describedby={`${id}-${t.value}-hint`} />
               <span>

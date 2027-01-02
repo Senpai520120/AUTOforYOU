@@ -6,16 +6,23 @@ from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 
 from deals.models import Deal
 from messaging.direct import messages_left
+from messaging.models import ContactBlock
 from messaging.safety import _is_own_link, _passes_luhn
+from notifications.models import Notification
 from reports.models import Report
 from services.contact_log import record_contact_view
 from services.filters import _int, _money, weighted_rating
-from services.models import ProContactView, ProProfile
-from tests.factories import make_pro, make_user
+from services.models import ProContactView, ProPhoto, ProProfile, RequestStatus, WorkCard
+from services.tests_reviews import make_request, review
+from services.tests_works import WorkTestCase, make_card, picture
+from services.workflow import end_accepted_between
+from tests.base import CleanCacheTestCase
+from tests.factories import auth_client, make_pro, make_user
 
 
 class ChatWarningTests(SimpleTestCase):
@@ -98,3 +105,88 @@ class FirstMessagesTests(SimpleTestCase):
         for options in ({'limit': 0}, {'answered': True}, {'key': None}, {'sender': 2}):
             with self.subTest(options=options):
                 self.assertIsNone(left(**options))
+
+
+class BlockEndsAcceptedJobTests(CleanCacheTestCase):
+    def setUp(self):
+        super().setUp()
+        self.master = make_pro()
+        self.client_user = make_user()
+        make_request(self.client_user, self.master, RequestStatus.ACCEPTED)
+
+    def told(self):
+        return list(Notification.objects.filter(type='service_request_status').values_list('user_id', flat=True))
+
+    def test_a_client_who_blocks_tells_the_master(self):
+        end_accepted_between(self.client_user.pk, self.master.user_id)
+        self.assertEqual(self.told(), [self.master.user_id])
+
+    def test_a_master_who_blocks_tells_the_client(self):
+        end_accepted_between(self.master.user_id, self.client_user.pk)
+        self.assertEqual(self.told(), [self.client_user.pk])
+        self.assertFalse(ContactBlock.objects.exists())
+
+
+class CabinetEditTests(WorkTestCase):
+    def test_a_form_patch_of_one_field_keeps_the_others(self):
+        self.master.works_on_site = True
+        self.master.save(update_fields=['works_on_site'])
+        response = auth_client(self.master.user).patch(
+            reverse('service-my-profile'), {'description': 'Електрика'}, format='multipart')
+        self.assertEqual(response.status_code, 200)
+        self.master.refresh_from_db()
+        self.assertIs(self.master.works_on_site, True)
+
+    def test_a_too_long_caption_of_a_new_photo_is_400(self):
+        response = auth_client(self.master.user).post(
+            reverse('service-my-photos'), {'image': picture(), 'caption': 'x' * 301}, format='multipart')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(ProPhoto.objects.exists())
+
+    def test_a_too_long_caption_in_an_edit_is_400(self):
+        photo = ProPhoto.objects.create(profile=self.master, image='a.jpg', thumbnail='t.jpg')
+        response = auth_client(self.master.user).patch(
+            reverse('service-my-photo', args=[photo.pk]), {'caption': 'x' * 301}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_a_new_text_of_a_work_card_is_stored(self):
+        card = make_card(self.master)
+        self.assertEqual(self.patch_card(card, {'text': 'Замінили генератор'}).status_code, 200)
+        self.assertEqual(WorkCard.objects.get(pk=card.pk).text, 'Замінили генератор')
+
+
+class ReviewFlowEdgeTests(CleanCacheTestCase):
+    def setUp(self):
+        super().setUp()
+        self.master = make_pro()
+        self.author = make_user()
+        self.job = make_request(self.author, self.master, RequestStatus.DONE)
+
+    def test_an_unknown_outcome_is_400(self):
+        response = auth_client(self.author).post(
+            reverse('service-request-outcome', args=[self.job.pk]), {'outcome': 'maybe'}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_only_the_first_reply_is_news_to_the_author(self):
+        left = review(self.job, 4)
+        master = auth_client(self.master.user)
+        news = Notification.objects.filter(user=self.author, type='service_review_new')
+        for text in ('Дякую', 'Дякую за відгук'):
+            response = master.post(reverse('service-review-reply', args=[left.pk]), {'reply': text}, format='json')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(news.count(), 1)
+
+    def test_a_report_with_an_unknown_reason_is_400(self):
+        left = review(self.job, 1)
+        response = auth_client(make_user()).post(
+            reverse('service-review-report', args=[left.pk]), {'reason': 'nonsense'}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Report.objects.exists())
+
+    def test_the_client_sees_the_review_left_on_the_request(self):
+        unreviewed = make_request(self.author, self.master, RequestStatus.DONE)
+        review(self.job, 4)
+        rows = auth_client(self.author).get(reverse('service-requests')).data
+        rows = rows['results'] if isinstance(rows, dict) else rows
+        by_id = {row['id']: row['review'] for row in rows}
+        self.assertEqual((by_id[self.job.pk]['quality'], by_id[unreviewed.pk]), (4, None))

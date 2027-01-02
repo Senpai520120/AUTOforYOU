@@ -31,7 +31,7 @@ export interface CabinetGroup {
   items: CabinetItem[];
 }
 
-export const CABINET_HOME = { href: '/me', icon: LayoutDashboard, title: 'Огляд' };
+export const CABINET_HOME = { href: '/me', icon: LayoutDashboard, title: ACCOUNT_MENU_LABELS.dashboard };
 
 /** Selling: everybody but a person who only offers services. */
 const SELLERS: AccountType[] = ['private', 'dealer', 'importer'];
@@ -141,6 +141,9 @@ const COLLAPSED = 'collapsed';
 const YEAR_SECONDS = 365 * 24 * 60 * 60;
 
 export const isCollapsedCookie = (value: string | undefined) => value === COLLAPSED;
+
+/** The same preference in the browser. */
+export const isSidebarCollapsed = () => document.cookie.split('; ').includes(`${SIDEBAR_COOKIE}=${COLLAPSED}`);
 
 /** Only the folded panel is remembered: expanded is the default and needs no cookie. */
 export function rememberSidebar(collapsed: boolean) {

@@ -24,6 +24,6 @@ Your IP: `curl https://checkip.amazonaws.com` (in tfvars — `1.2.3.4/32`).
 State is local (`terraform.tfstate`), not in git. It holds only the IP and ids, so losing it is not a disaster, but without it `destroy` would have to be done by hand in the console/CLI. `.terraform.lock.hcl` is committed.
 
 ## After apply
-Follow `docs/DEPLOY_EC2_CHECKLIST.md`. The `.env` is located at `C:\Users\kirit\.ssh\autoforyou-ec2.env`:
+Follow `DEPLOY_NOTES.md`. Keep the `.env` of the server outside the repository:
 update `DOMAIN`, `SITE_URL`, `ALLOWED_HOSTS` in it to the new address from the output `sslip_domain`.
 After `destroy` and a new `apply` the IP will be different, so the sslip domain will be too.
