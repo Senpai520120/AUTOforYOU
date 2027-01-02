@@ -33,14 +33,14 @@ test.describe('Catalog filters (9.8)', () => {
       && !url.searchParams.has('model_id'));
 
     await page.reload();
-    const picked = page.getByRole('list', { name: 'Обрані марки' });
-    await expect(picked.getByRole('button')).toHaveText(['Toyota', 'Skoda']);
+    const makes = page.getByRole('list', { name: 'Обрані фільтри' }).getByRole('button', { name: /^Прибрати марку/ });
+    await expect(makes).toHaveText(['Toyota', 'Skoda']);
     await expect(page.getByLabel('Двигун від, л')).toHaveValue('1,2');
     await expect(page.getByLabel('Фото', { exact: true })).toHaveValue('true');
 
-    await picked.getByRole('button', { name: 'Прибрати марку Toyota' }).click();
+    await page.getByRole('button', { name: 'Прибрати марку Toyota' }).click();
     // one make left: it is back in the field and its models can be chosen again
-    await expect(picked).toHaveCount(0);
+    await expect(makes).toHaveText(['Skoda']);
     await expect(make).toHaveValue('Skoda');
     await expect(page.getByLabel('Модель', { exact: true })).toBeEnabled();
 

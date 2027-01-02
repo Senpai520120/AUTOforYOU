@@ -59,7 +59,7 @@ export default function SavedMastersPage() {
                 {master ? (
                   <ProCard pro={master} actions={(
                     <>
-                      <MasterPhone proId={master.id} />
+                      {master.has_phone && <MasterPhone proId={master.id} />}
                       <Button asChild variant="outline">
                         <Link href={`/services/pro/${master.id}#pro-request`}>Залишити заявку</Link>
                       </Button>

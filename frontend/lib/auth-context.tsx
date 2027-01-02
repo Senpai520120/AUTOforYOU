@@ -36,6 +36,8 @@ interface AuthCtx {
   loading: boolean;
   /** The sign-in check failed (429, 5xx, network) and the session may be alive: SessionCheckNotice offers a retry. */
   checkFailed: boolean;
+  /** How long the server asked to wait before the next check (429); 0 — it did not. */
+  retryAfterMs: number;
 }
 
 const AuthContext = createContext<AuthActions | null>(null);
@@ -59,11 +61,11 @@ function purgeLegacyTokens() {
  * The session is an httpOnly cookie (task 1.4): the sign-in state is learned only from the response
  * of GET /auth/profile/. 200 → user, 401 (after a refresh attempt in api/client) → guest.
  */
-type AuthState = Pick<AuthCtx, 'user' | 'loading' | 'checkFailed'>;
+type AuthState = Pick<AuthCtx, 'user' | 'loading' | 'checkFailed' | 'retryAfterMs'>;
 
 /** What the server renders and what hydration starts from: nobody known yet. */
-const SERVER_STATE: AuthState = { user: null, loading: true, checkFailed: false };
-const GUEST: AuthState = { user: null, loading: false, checkFailed: false };
+const SERVER_STATE: AuthState = { user: null, loading: true, checkFailed: false, retryAfterMs: 0 };
+const GUEST: AuthState = { user: null, loading: false, checkFailed: false, retryAfterMs: 0 };
 const getServerState = () => SERVER_STATE;
 
 /**
@@ -106,12 +108,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const user = await apiGet<User>(PROFILE_PATH);
       // Another account may have left a draft here, e.g. its session expired without a logout.
       clearListingDrafts(user.id);
-      store.set({ user, loading: false, checkFailed: false });
-    } catch {
+      store.set({ user, loading: false, checkFailed: false, retryAfterMs: 0 });
+    } catch (err) {
+      const asked = err instanceof ApiError && err.status === 429
+        ? Number((err.data as { retry_after?: unknown } | null)?.retry_after) : 0;
       // The server drops the hint together with the session. A 401 alone proves nothing: the access token
       // may have expired while the refresh request itself failed.
       if (!hasSessionHint()) store.set(GUEST);
-      else if (!store.get().user) store.set({ loading: true, checkFailed: true });
+      else if (!store.get().user) store.set({ loading: true, checkFailed: true, retryAfterMs: asked > 0 ? asked * 1000 : 0 });
     }
   }, [store]);
 

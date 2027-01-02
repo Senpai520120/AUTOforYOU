@@ -14,7 +14,7 @@ import { useSingleFlight } from '@/lib/use-single-flight';
 import { useSiteConfig } from '@/lib/use-site-config';
 
 /** Free time of a master on his page; the server decides who may see it. */
-export default function BookingPicker({ proId }: { proId: number }) {
+export default function BookingPicker({ proId, hasPhone }: { proId: number; hasPhone: boolean }) {
   const enabled = useSiteConfig()?.service_booking_enabled === true;
   const signedIn = useSignedInAction({ returnHere: true });
   const [slots, setSlots] = useState<BookingSlot[] | null>(null);
@@ -29,7 +29,7 @@ export default function BookingPicker({ proId }: { proId: number }) {
     if (isEmailNotVerified(e)) return setNotVerified(true);
     // The other 403 explains who may book, so its own text is shown instead of the general one.
     setError(e instanceof ApiError && e.status === 403
-      ? 'Записатися можна після того, як ви обрали майстра в стрічці або відкрили його телефон.'
+      ? `Записатися можна після того, як ви обрали майстра в стрічці${hasPhone ? ' або відкрили його телефон' : ''}.`
       : apiErrorText(e, 'Не вдалося виконати дію.'));
   };
 

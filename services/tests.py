@@ -133,6 +133,12 @@ class PublicCatalogueTests(CleanCacheTestCase):
         self.assertEqual(sorted(rows[0]['categories']), ['avtoelektryk', 'malyarni-roboty'])
 
     @override_settings(C2C_ENABLED=False)
+    def test_city_search_of_the_wizard_does_not_depend_on_the_c2c_flag(self):
+        response = APIClient().get(f'{API}places/', {'q': self.pro.city.name})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn(self.pro.city_id, [row['id'] for row in response.data])
+
+    @override_settings(C2C_ENABLED=False)
     def test_regions_do_not_depend_on_the_c2c_flag(self):
         self.assertEqual(APIClient().get(f'{API}regions/').status_code, status.HTTP_200_OK)
 
@@ -204,7 +210,7 @@ class MyProfileTests(MediaTestCase):
 
     def test_steps_are_saved_and_missing_shrinks(self):
         data = self._patch({'display_name': 'Петро'})
-        self.assertEqual(data['missing'], ['services', 'city', 'kind', 'phone'])
+        self.assertEqual(data['missing'], ['services', 'city', 'kind'])
         pro = make_pro()
         data = self._patch({
             'kind': 'sto', 'phone': '050 123 45 67', 'city': pro.city_id,
@@ -337,12 +343,37 @@ class ConfirmedPhoneTests(CleanCacheTestCase):
         self.assertEqual((data['phone'], data['phone_locked'], data['status']), (self.CONFIRMED, True, 'published'))
         self.assertEqual(ProProfile.objects.get(user=self.master).phone, self.CONFIRMED)
 
-    def test_submit_without_a_confirmed_number_is_refused(self):
+    def test_profile_without_a_number_is_submitted_and_the_typed_one_is_dropped(self):
         user = make_user()
-        make_pro(user, status='draft')
+        make_pro(user, status='draft', phone=PHONE)
         response = auth_client(user).post(f'{API}me/profile/submit/')
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(ProProfile.objects.get(user=user).status, 'draft')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        profile = ProProfile.objects.get(user=user)
+        self.assertEqual((profile.status, profile.phone), ('moderation', ''))
+
+    def test_unconfirmed_number_is_in_no_public_answer(self):
+        # a number left in the row (typed earlier, or the confirmation removed since)
+        profile = make_pro(phone=PHONE)
+        for url in ('pros/', f'pros/{profile.pk}/'):
+            response = APIClient().get(API + url)
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertNotIn(PHONE, response.content.decode())
+        self.assertFalse(APIClient().get(f'{API}pros/{profile.pk}/').data['has_phone'])
+        self.assertIsNone(self._reveal(profile))
+        self.assertEqual(auth_client(profile.user).get(f'{API}me/profile/').data['phone'], '')
+
+    def test_card_says_that_there_is_a_number_without_showing_it(self):
+        profile = make_pro(self.master, phone=self.CONFIRMED)
+        response = APIClient().get(f'{API}pros/{profile.pk}/')
+        self.assertTrue(response.data['has_phone'])
+        self.assertNotIn(self.CONFIRMED, response.content.decode())
+
+    def test_master_without_a_number_takes_requests(self):
+        profile = make_pro(phone='')
+        response = auth_client(make_user()).post(f'{API}requests/', request_payload(profile), format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        incoming = auth_client(profile.user).get(f'{API}requests/incoming/').data['results']
+        self.assertEqual([row['id'] for row in incoming], [response.data['id']])
 
     def test_submit_with_another_confirmed_number_voids_the_verified_mark(self):
         make_pro(self.master, status='draft', phone=PHONE, is_verified=True)
@@ -603,11 +634,14 @@ class AdminModerationTests(CleanCacheTestCase):
         self.assertEqual(self.profile.status, 'published')
 
     @override_settings(PHONE_VERIFICATION_REQUIRED=True)
-    def test_unconfirmed_phone_cannot_be_published(self):
+    def test_master_without_a_confirmed_phone_is_published_without_it(self):
         self._open()
         self._act('publish')
         self.profile.refresh_from_db()
-        self.assertEqual(self.profile.status, 'moderation')
+        self.assertEqual(self.profile.status, 'published')
+        response = auth_client(make_user()).get(f'{API}pros/{self.profile.pk}/contact/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data['phone'])
 
     def test_group_can_publish_and_verify(self):
         self._open()

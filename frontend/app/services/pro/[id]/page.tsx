@@ -76,7 +76,7 @@ export default async function ProPage({ params }: Props) {
         {pro.schedule && <p className="text-sm text-muted-foreground">{pro.schedule}</p>}
         <div className="mt-3 flex flex-wrap items-start gap-2">
           {pro.accepts_messages && <DirectMessageButton target={{ master: pro.id }} name={pro.display_name} />}
-          <MasterPhone proId={pro.id} />
+          {pro.has_phone && <MasterPhone proId={pro.id} />}
           <SaveMasterButton proId={pro.id} />
         </div>
         </SavedMastersProvider>
@@ -128,7 +128,7 @@ export default async function ProPage({ params }: Props) {
         </section>
       )}
 
-      <BookingPicker proId={pro.id} />
+      <BookingPicker proId={pro.id} hasPhone={pro.has_phone} />
 
       <section aria-labelledby="pro-request" className="rounded-xl border border-border bg-card p-4">
         <h2 id="pro-request" className="mb-3 text-lg font-medium text-foreground">Залишити заявку</h2>

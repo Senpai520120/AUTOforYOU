@@ -102,7 +102,6 @@ test.describe('Catalog filter (8.2) @mobile', () => {
     test.fixme(testInfo.project.name === 'mobile-safari', '8.2-safari-tap → перевірити CityAutocomplete на реальному iOS');
     await page.goto('/ua');
     await openMobileFilters(page);
-    await page.getByRole('button', { name: /^Більше фільтрів/ }).click();
     const filters = page.getByRole('combobox', { name: 'Населений пункт', exact: true });
     await filters.fill('Вінниц');
     await page.getByRole('option', { name: /^Вінниця/ }).tap();

@@ -536,6 +536,11 @@ The full status table — `docs/audit/42_REVIEW_STATUS_2026-12-15.md`. Without a
 
 On question 1, the auction fee (2.19 is closed, the code is ready for both answers): the flag `customs_value_includes_auction_fees` is currently off by default. For enabling it: CarSpy counts the fee in its base; bill 15450 includes it directly (proposed date 2028-07-01, not yet adopted). Against: calcify.cc with a reference to art. 58. With a fee of $1,140 the difference is about $365. Sources — `docs/audit/43_COMPETITORS_2026-12-15.md`.
 
+## Tester's remarks of 2027-01-02
+- [x] Search by make, city and the filters on a phone; master's profile; optional phone of a master; «updating» page; lost refresh answer.
+- [ ] Header: do not show «Увійти» while the sign-in check has failed (`components/layout`).
+- [ ] A master without a phone: booking is reachable only through the feed (owner's decision whether an accepted request is enough).
+
 ## Notes
 
 - **The source of truth for dependencies, estimates and waves is this table.** If "Depends on" in a task file differs from the table, the ROADMAP prevails. Changes of step 14 relative to the task files: 1.12 no longer depends on 1.8 (the other way round, 1.8 → 1.12); 2.14 does not depend on 4.2 (the transfer of the field from the ad form is done by 4.2); 6.6 does not depend on 4.5 (the guest display of the phone is added by 4.5 into the common component); 3.4a and 2.12 depend on 8.9; 7.5 depends on 6.7; 6.7 depends on 1.12 (the flag `c2c_enabled` is passed to the frontend via `GET /api/v1/site-settings/`, without a rebuild); 7.7 is split into 7.7a/7.7b.

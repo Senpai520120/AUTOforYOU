@@ -113,6 +113,8 @@ class PublicProSerializer(serializers.ModelSerializer):
     cover = serializers.SerializerMethodField()
     saves_count = serializers.IntegerField(read_only=True)
     accepts_messages = serializers.SerializerMethodField()
+    # Only whether there is a number to ask for: the number itself stays behind the reveal endpoint.
+    has_phone = serializers.SerializerMethodField()
     # A day, not a moment: the exact time of a client's confirmation is nobody else's business.
     last_job_done_on = serializers.SerializerMethodField()
 
@@ -121,8 +123,11 @@ class PublicProSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'display_name', 'kind', 'city', 'city_name', 'region_name', 'works_on_site', 'services',
             'is_verified', 'rating_avg', 'rating_count', 'saves_count', 'cover', 'jobs_done_count',
-            'last_job_done_on', 'accepts_messages',
+            'last_job_done_on', 'accepts_messages', 'has_phone',
         ]
+
+    def get_has_phone(self, obj) -> bool:
+        return bool(workflow.contact_phone(obj))
 
     def get_accepts_messages(self, obj) -> bool:
         return master_page_accepts(obj.user)

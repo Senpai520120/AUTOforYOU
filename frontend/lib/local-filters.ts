@@ -21,3 +21,6 @@ export function countActiveFilters(get: (key: string) => string | string[] | nul
     return v !== undefined && v !== null && v !== '';
   }).length;
 }
+
+/** A year still being typed («20»): it must not be applied on the way. */
+export const isIncompleteYear = (text: string) => text !== '' && !/^\d{4}$/.test(text);

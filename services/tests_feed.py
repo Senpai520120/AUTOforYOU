@@ -527,7 +527,17 @@ class MasterNoticeTests(FeedTestCase):
         self.assertEqual(types_of(self.master.user), [])
 
 
+def confirm_phone(user):
+    """Jobs of a master count only with a confirmed phone."""
+    user.verified_phone, user.phone_verified_at = f'+38093{next(_phones):07d}', timezone.now()
+    user.save(update_fields=['verified_phone', 'phone_verified_at'])
+
+
 class OutcomeHelpers:
+    def setUp(self):
+        super().setUp()
+        confirm_phone(self.master.user)
+
     def job(self, author=None, status_='done', master=None):
         return ServiceRequest.objects.create(
             author=author or verified_client(), master=master or self.master, status=status_,
@@ -559,6 +569,12 @@ class OutcomeTests(OutcomeHelpers, FeedTestCase):
         self.assertEqual(self.card()[0], 2)
         self.report(self.job(verified_client()))
         self.assertEqual(self.card()[0], 3)
+
+    def test_nothing_counts_while_the_master_has_no_confirmed_phone(self):
+        self.master.user.phone_verified_at = None
+        self.master.user.save(update_fields=['phone_verified_at'])
+        self.report(self.job())
+        self.assertEqual(self.card(), (0, None))
 
     def test_a_client_without_a_verified_phone_does_not_count(self):
         self.report(self.job(make_user()))
@@ -851,6 +867,7 @@ class ModerationTests(FeedTestCase):
         self.assertEqual(AuditLog.objects.filter(action='open_request.unhide').count(), 1)
 
     def test_a_false_confirmation_is_cancelled_and_cannot_be_repeated_at_once(self):
+        confirm_phone(self.master.user)
         author = verified_client()
         category = ServiceCategory.objects.get(slug='avtoelektryk')
         jobs = [ServiceRequest.objects.create(
