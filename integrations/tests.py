@@ -1505,14 +1505,15 @@ class OpendatabotModeOffTests(APITestCase):
 
 
 class AnalyticsRegistryTests(TestCase):
-    """Task 3.5: ga4 and cloudflare_analytics rows, the ID in the status is masked."""
+    """Task 3.5: ga4, posthog and cloudflare_analytics rows, the ID in the status is masked."""
 
     def _status(self, key):
         return next(s for s in registry.get_statuses(with_health=False) if s.key == key)
 
-    @override_settings(**{**EMPTY_ENV, 'GA4_MEASUREMENT_ID': '', 'CLOUDFLARE_ANALYTICS_TOKEN': ''})
+    @override_settings(**{**EMPTY_ENV, 'GA4_MEASUREMENT_ID': '', 'CLOUDFLARE_ANALYTICS_TOKEN': '',
+                          'POSTHOG_PROJECT_KEY': ''})
     def test_not_configured(self):
-        for key in ('ga4', 'cloudflare_analytics'):
+        for key in ('ga4', 'posthog', 'cloudflare_analytics'):
             st = self._status(key)
             self.assertFalse(st.configured)
             self.assertEqual(st.reason, 'не налаштовано')
@@ -1528,6 +1529,13 @@ class AnalyticsRegistryTests(TestCase):
         blob = repr(registry.get_statuses(with_health=False))
         self.assertNotIn('G-TEST000000', blob)
         self.assertNotIn('CFTEST0000000000', blob)
+
+    @override_settings(**{**EMPTY_ENV, 'POSTHOG_PROJECT_KEY': 'phc_TEST0000000000000000'})
+    def test_posthog_configured_and_masked(self):
+        st = self._status('posthog')
+        self.assertTrue(st.configured)
+        self.assertEqual(st.reason, 'налаштовано (вмикається лише після згоди)')
+        self.assertNotIn('phc_TEST0000000000000000', repr(registry.get_statuses(with_health=False)))
 
     @override_settings(**{**EMPTY_ENV, 'GA4_MEASUREMENT_ID': 'G-"><script>'})
     def test_invalid_id_not_configured(self):

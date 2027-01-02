@@ -91,6 +91,12 @@ describe('Google Analytics', () => {
     expect(w['ga-disable-G-TEST1234']).toBe(false);
   });
 
+  it('without the consent the cookies of an earlier visit go, though nothing was loaded', () => {
+    document.cookie = '_ga=1; path=/';
+    analytics.syncProviders(null);
+    expect(document.cookie.split('; ')).not.toContain('_ga=1');
+  });
+
   it('another id replaces the first one; a wrong or removed id switches it off', () => {
     consent.setConsent('all');
     analytics.syncProviders(GA);

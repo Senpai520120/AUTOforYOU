@@ -1,5 +1,5 @@
 /**
- * E2E: GA4 analytics and Cloudflare Web Analytics (task 3.5, 🔒).
+ * E2E: GA4, PostHog and Cloudflare Web Analytics (task 3.5, 🔒).
  *
  * IDs are not set in the e2e stack, so the public settings are replaced via page.route (analytics field),
  * and the provider scripts are stubs: the tests do not go out to the network. The IDs set on the client,
@@ -9,6 +9,7 @@
  * step
  * "nginx -t for every TLS_MODE". Test IDs are deliberately not like real keys (gitleaks).
  */
+import { gunzipSync } from 'node:zlib';
 import type { Page, Request } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { expectNoRequest } from './helpers/network';
@@ -18,12 +19,14 @@ test.use({ cookieBanner: true, storageState: { cookies: [], origins: [] }, bypas
 
 const GA_ID = 'G-TEST000000';
 const CF_TOKEN = 'CFTEST0000000000';
+const POSTHOG_KEY = 'phc_TEST0000000000000000';
 const BANNER = 'Налаштування файлів cookie';
 
 const isGa = (r: Request) => /googletagmanager\.com|google-analytics\.com/.test(r.url());
+const isPosthog = (r: Request) => /posthog\.com/.test(r.url());
 const isCf = (r: Request) => /cloudflareinsights\.com/.test(r.url());
 
-type Analytics = { ga4_id?: string; cloudflare_token?: string };
+type Analytics = { ga4_id?: string; cloudflare_token?: string; posthog_key?: string };
 
 async function mockProviders(
   page: Page,
@@ -56,6 +59,52 @@ async function calculate(page: Page) {
   await page.getByRole('button', { name: 'Розрахувати' }).click();
   await expect(page.getByRole('heading', { name: 'Залишити заявку брокеру' })).toBeVisible();
 }
+
+test.describe('PostHog: only after consent', () => {
+  // The SDK sends nothing for an automated browser.
+  test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' });
+
+  test('nothing before the choice; then visits and clicks without the query and the text; nothing after withdrawal', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => false });
+      Object.defineProperty(navigator, 'userAgentData', { get: () => undefined }); // names HeadlessChrome
+    });
+    await mockProviders(page, { analytics: { posthog_key: POSTHOG_KEY } });
+    let sent = '';
+    await page.route('https://*.posthog.com/**', async (route) => {
+      const body = route.request().postDataBuffer();
+      if (body) sent += (body[0] === 0x1f ? gunzipSync(body) : body).toString();
+      await route.fulfill({ json: {}, headers: { 'access-control-allow-origin': '*' } });
+    });
+    const stored = () => page.evaluate(() => [...Object.keys(localStorage), ...Object.keys(sessionStorage), document.cookie].join(' '));
+
+    await expectNoRequest(page, isPosthog, async () => {
+      await page.goto('/calculator?secret=query-value&utm_source=utm-value&gclid=gclid-value');
+      await expect(page.getByRole('dialog', { name: BANNER })).toBeVisible();
+    });
+    expect(await stored()).not.toContain('ph_');
+
+    await choose(page, 'Прийняти всі');
+    await expect.poll(() => sent).toContain('$pageview');
+    await page.getByRole('heading', { level: 1 }).click();
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Контакти' }).click();
+    await expect.poll(() => sent).toContain('$autocapture');
+    await expect.poll(() => sent).toContain('/contacts');
+    for (const secret of ['query-value', 'utm-value', 'gclid-value', 'Контакти', 'Калькулятор']) expect(sent).not.toContain(secret);
+    expect(await page.evaluate(() => document.cookie)).not.toContain('ph_');
+
+    await page.goto('/cookies');
+    await expect.poll(() => sent).toContain('/cookies');
+    expect(await stored()).toContain('ph_');
+    await page.getByRole('button', { name: 'Відкликати згоду' }).click();
+    await expect.poll(stored).not.toContain('ph_');
+    await expectNoRequest(page, isPosthog, async () => {
+      await page.getByRole('heading', { level: 1 }).click();
+      await page.getByRole('contentinfo').getByRole('link', { name: 'Контакти' }).click();
+      await expect(page).toHaveURL(/\/contacts$/);
+    });
+  });
+});
 
 test.describe('GA4: only after consent', () => {
   test('before the choice and after «Лише необхідні» there are no GA requests or scripts', async ({ page }) => {

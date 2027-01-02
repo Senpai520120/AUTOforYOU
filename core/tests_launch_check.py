@@ -389,13 +389,15 @@ class CaptchaTests(LaunchCheckTestCase):
 class IntegrationsTests(LaunchCheckTestCase):
     def test_registry_statuses_are_listed(self):
         _code, out = self.run_check()
-        for key in ('nbu', 'email', 'telegram', 'liqpay', 'ga4', 'cloudflare_analytics'):
+        for key in ('nbu', 'email', 'telegram', 'liqpay', 'ga4', 'posthog', 'cloudflare_analytics'):
             self.assertIn(f'({key}): режим', out)
 
     def test_disabled_analytics_is_info_not_warning(self):
-        _code, out = self.run_check(GA4_MEASUREMENT_ID='', CLOUDFLARE_ANALYTICS_TOKEN='')
+        _code, out = self.run_check(GA4_MEASUREMENT_ID='', CLOUDFLARE_ANALYTICS_TOKEN='', POSTHOG_PROJECT_KEY='')
         self.assertIn('[ІНФО   ] Google Analytics 4 (ga4)', out)
         self.assertNotIn('[УВАГА  ] Google Analytics 4', out)
+        self.assertIn('[ІНФО   ] PostHog (posthog)', out)
+        self.assertNotIn('[УВАГА  ] PostHog', out)
 
     def test_unconfigured_telegram_is_warning(self):
         code, out = self.run_check(TELEGRAM_BOT_TOKEN='')

@@ -918,10 +918,10 @@ export interface SiteSettings {
   /** The partner link carVertical (3.2a); an empty string — there is no link. */
   carvertical_partner_url: string;
   /**
-   * The public IDs of analytics (3.5): only non-empty ones. GA4 — after consent; Cloudflare WA — without a
+   * The public IDs of analytics (3.5): only non-empty ones. GA4 and PostHog — after consent; Cloudflare WA — without a
    * cookie.
    */
-  analytics?: { ga4_id?: string; cloudflare_token?: string };
+  analytics?: { ga4_id?: string; cloudflare_token?: string; posthog_key?: string };
   /** Public configuration (task 6.4): the listing limits and the bot name from the backend .env. */
   local_listing_max_active: number;
   local_listing_expiry_days: number;

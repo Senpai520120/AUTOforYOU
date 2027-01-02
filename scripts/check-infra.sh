@@ -94,11 +94,16 @@ check_nginx() {
     # CAPTCHA_PROVIDER=turnstile: the Turnstile domain gets into the CSP by itself (else the captcha fails).
     nginx_run TLS_MODE=off CAPTCHA_PROVIDER=turnstile 'grep -rq challenges.cloudflare.com /etc/nginx/' \
         || { echo "Turnstile is not in CSP" >&2; bad=1; }
-    # Analytics (3.5): GA4 and Cloudflare WA domains are in the CSP only when IDs are set and correct.
+    # Analytics (3.5): GA4, Cloudflare WA and PostHog domains are in the CSP only when IDs are set and correct.
     nginx_run TLS_MODE=off GA4_MEASUREMENT_ID=G-TEST000000 CLOUDFLARE_ANALYTICS_TOKEN=CFTEST0000000000 \
         'nginx -t && grep -rq www.googletagmanager.com /etc/nginx/ && grep -rq static.cloudflareinsights.com /etc/nginx/' \
         || { echo "GA4/Cloudflare WA are not in CSP" >&2; bad=1; }
-    nginx_run TLS_MODE=off '! grep -rqE "googletagmanager|google-analytics|cloudflareinsights" /etc/nginx/' \
+    nginx_run TLS_MODE=off POSTHOG_PROJECT_KEY=phc_TEST0000000000000000 \
+        'nginx -t && grep -rq "https://eu.i.posthog.com" /etc/nginx/' \
+        || { echo "PostHog is not in CSP" >&2; bad=1; }
+    nginx_run TLS_MODE=off 'POSTHOG_PROJECT_KEY=phc_"><script>' '! grep -rq posthog.com /etc/nginx/' \
+        || { echo "invalid POSTHOG_PROJECT_KEY got into CSP" >&2; bad=1; }
+    nginx_run TLS_MODE=off '! grep -rqE "googletagmanager|google-analytics|cloudflareinsights|posthog" /etc/nginx/' \
         || { echo "analytics domains in CSP without IDs" >&2; bad=1; }
     nginx_run TLS_MODE=off 'GA4_MEASUREMENT_ID=G-"><script>' '! grep -rqE "googletagmanager|google-analytics" /etc/nginx/' \
         || { echo "invalid GA4_MEASUREMENT_ID got into CSP" >&2; bad=1; }

@@ -72,6 +72,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {/* Before the header: a slow phone must get it in the first paint (it is the LCP element of short
               pages), and the keyboard reaches the choice early. It is position: fixed, so the look is the same. */}
           <CookieBanner initialHasGa4={Boolean(settings?.analytics?.ga4_id)}
+            initialHasPostHog={Boolean(settings?.analytics?.posthog_key)}
             initialHasCf={Boolean(settings?.analytics?.cloudflare_token)} />
           <AnnouncementBar settings={settings} />
           <UnreadCountsPoller sections={sections} />

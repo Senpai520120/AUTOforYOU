@@ -269,7 +269,7 @@ class PublicAnalyticsTests(CleanCacheTestCase):
     def _analytics(self):
         return APIClient().get(URL).json()['analytics']
 
-    @override_settings(GA4_MEASUREMENT_ID='', CLOUDFLARE_ANALYTICS_TOKEN='')
+    @override_settings(GA4_MEASUREMENT_ID='', CLOUDFLARE_ANALYTICS_TOKEN='', POSTHOG_PROJECT_KEY='')
     def test_empty_by_default(self):
         self.assertEqual(self._analytics(), {})
 
@@ -281,7 +281,13 @@ class PublicAnalyticsTests(CleanCacheTestCase):
     def test_only_cloudflare(self):
         self.assertEqual(self._analytics(), {'cloudflare_token': 'CFTEST0000000000'})
 
-    @override_settings(GA4_MEASUREMENT_ID='G-"><script>', CLOUDFLARE_ANALYTICS_TOKEN='bad token"')
+    @override_settings(GA4_MEASUREMENT_ID='', CLOUDFLARE_ANALYTICS_TOKEN='',
+                       POSTHOG_PROJECT_KEY='phc_TEST0000000000000000')
+    def test_only_posthog(self):
+        self.assertEqual(self._analytics(), {'posthog_key': 'phc_TEST0000000000000000'})
+
+    @override_settings(GA4_MEASUREMENT_ID='G-"><script>', CLOUDFLARE_ANALYTICS_TOKEN='bad token"',
+                       POSTHOG_PROJECT_KEY='phx_TEST0000000000000000')
     def test_invalid_format_is_dropped(self):
         self.assertEqual(self._analytics(), {})
 

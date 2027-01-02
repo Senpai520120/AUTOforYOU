@@ -8,11 +8,12 @@ import { syncProviders, trackPageView, type PublicAnalytics } from '@/lib/analyt
 /**
  * Analytics loader (task 3.5). Renders nothing.
  * IDs are taken from the public settings (backend, .env): changing an ID does not need a frontend rebuild.
- * GA4 starts only when hasAnalyticsConsent() is true; revoking consent removes the script and the cookie.
+ * GA4 and PostHog start only when hasAnalyticsConsent() is true; revoking consent stops them and removes
+ * their cookies and storage keys.
  * Cloudflare Web Analytics works without cookies and without consent.
  *
  * Scripts are inserted via the DOM, not <Script>: next/script cannot unload a script
- * after consent is revoked.
+ * after consent is revoked. PostHog is an npm package, imported only when it is switched on.
  */
 export default function AnalyticsLoader() {
   const pathname = usePathname();
@@ -22,6 +23,8 @@ export default function AnalyticsLoader() {
     let alive = true;
     let analytics: PublicAnalytics | null = null;
     const unsubscribe = subscribeConsent(() => syncProviders(analytics));
+    // Before the settings: without the consent the traces of an earlier visit go even if the request fails.
+    syncProviders(analytics);
     fetchSiteSettings()
       .then((s) => {
         if (!alive) return;

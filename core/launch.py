@@ -93,7 +93,7 @@ METRICS_STALE_DAYS = 3
 
 # Integrations that may be "off" at launch (analytics is off until its IDs are set; payments and frozen
 # modules follow their own flags). Other unconfigured ones are warnings.
-OPTIONAL_PROVIDERS = {'ga4', 'cloudflare_analytics'}
+OPTIONAL_PROVIDERS = {'ga4', 'posthog', 'cloudflare_analytics'}
 
 
 @dataclass

@@ -36,6 +36,15 @@ describe('CookieBanner in the first HTML', () => {
     expect(disabled(container)).toEqual([true, true]);
   });
 
+  it('offers the analytics choice when either analytics is on, and names what is on', () => {
+    const text = (props: React.ComponentProps<typeof CookieBanner>) => renderToString(<CookieBanner {...props} />);
+    expect(text({ initialHasPostHog: true })).toContain('Аналітику PostHog ми вмикаємо лише з вашої згоди');
+    expect(text({ initialHasPostHog: true })).not.toContain('не використовуємо');
+    expect(text({ initialHasGa4: true, initialHasPostHog: true })).toContain('Аналітику Google Analytics і PostHog ми');
+    expect(text({})).toContain('не використовуємо');
+    expect(text({})).not.toContain('ми вмикаємо');
+  });
+
   it('hydrates into a working banner when there is no choice', async () => {
     const container = serverRender();
     const errors = await hydrate(container);

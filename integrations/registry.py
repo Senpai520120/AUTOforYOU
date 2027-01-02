@@ -226,6 +226,13 @@ def _ga4():
                              'налаштовано (вмикається лише після згоди)')
 
 
+def _posthog():
+    from core.analytics import posthog_project_key
+
+    return _analytics_status('posthog', 'PostHog', posthog_project_key(), 'POSTHOG_PROJECT_KEY',
+                             'налаштовано (вмикається лише після згоди)')
+
+
 def _cloudflare_analytics():
     from core.analytics import cloudflare_analytics_token
 
@@ -246,5 +253,6 @@ def register_builtin_providers():
     register_provider('telegram', 'Telegram', _telegram, ('TELEGRAM_BOT_TOKEN',), '2.7')
     register_provider('instagram', 'Instagram', _instagram, ('INSTAGRAM_ACCESS_TOKEN', 'IG_USER_ID'), '2.7a')
     register_provider('ga4', 'Google Analytics 4', _ga4, ('GA4_MEASUREMENT_ID',), '3.5')
+    register_provider('posthog', 'PostHog', _posthog, ('POSTHOG_PROJECT_KEY',), '3.5')
     register_provider('cloudflare_analytics', 'Cloudflare Web Analytics', _cloudflare_analytics,
                       ('CLOUDFLARE_ANALYTICS_TOKEN',), '3.5')
