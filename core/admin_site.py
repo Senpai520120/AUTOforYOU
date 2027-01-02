@@ -23,7 +23,8 @@ GROUPS = (
         'local_listings.ModerationThresholds', 'local_listings.SoldWhereOption',
     )),
     ('masters', 'Майстри', 'Анкети майстрів, заявки до них та відгуки.', (
-        'services.ProProfile', 'services.ServiceRequest', 'services.OpenRequest', 'services.ProReview',
+        'services.ProProfile', 'services.ServiceRequest', 'services.OpenRequest', 'services.Booking',
+        'services.ProReview',
         'services.ServiceCategory', 'services.ProContactView',
     )),
     ('users', 'Користувачі та доступ', 'Акаунти, права, згоди та дії користувачів на сайті.', (

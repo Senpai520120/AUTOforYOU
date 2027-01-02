@@ -1,0 +1,6 @@
+{% extends "admin/actions.html" %}
+
+{# This Django version has no Ukrainian text for the button and shows «Run». #}
+{% block actions-submit %}
+  <button type="submit" class="button" title="Виконати вибрану дію" name="index" value="{{ action_index|default:0 }}">Виконати</button>
+{% endblock %}

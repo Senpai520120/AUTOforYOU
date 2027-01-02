@@ -10,8 +10,9 @@ class NotificationAdmin(admin.ModelAdmin):
     search_fields = ['user__email', 'title', 'text']
     readonly_fields = ['created_at']
     actions = ['mark_all_read']
+    autocomplete_fields = ['user']
 
-    @admin.action(description='Позначити прочитаними')
+    @admin.action(permissions=['change'], description='Позначити прочитаними')
     def mark_all_read(self, request, queryset):
         queryset.update(is_read=True)
 

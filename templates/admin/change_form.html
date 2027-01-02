@@ -1,0 +1,7 @@
+{% extends "admin/change_form.html" %}
+{% load admin_object_actions %}
+
+{% block object-tools %}
+  {% object_action_buttons %}
+  {{ block.super }}
+{% endblock %}

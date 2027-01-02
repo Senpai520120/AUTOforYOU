@@ -17,11 +17,13 @@ from django.utils.html import format_html, format_html_join
 
 from audit.models import AuditAction
 from audit.services import log_action
+from core.admin_actions import has_own_page
 from local_listings.dealer_limits import DealerGrantError, end_plans, grant_plan, set_partner
 from local_listings.models import DealerPlan
 from reports.services import remove_reported_avatar
 from telegram_bot.models import unlink_telegram
 
+from .admin_holdings import MasterFilter, holdings_of
 from .email_change import drop_email_changes
 from .models import ConsentRecord, CustomUser, DealerApplication, TrustedShop, UserBlock
 from .services import (
@@ -177,6 +179,7 @@ def already_blocked_text(results) -> str:
 BLOCK_PROMPT = 'Вкажіть причину блокування. Її побачить користувач, тож не називайте, хто скаржився'
 
 
+@has_own_page
 @admin.action(permissions=['change'], description='Заблокувати вибраних користувачів (з причиною)')
 def ban_users(modeladmin, request, queryset):
     data, response = ask_form(
@@ -200,6 +203,7 @@ def ban_users(modeladmin, request, queryset):
     )
 
 
+@has_own_page
 @admin.action(permissions=['change'], description='Змінити строк блокування (продовжити або скоротити)')
 def change_ban_term(modeladmin, request, queryset):
     data, response = ask_form(
@@ -230,6 +234,7 @@ def keep_disabled(modeladmin, request, queryset):
     )
 
 
+@has_own_page
 @admin.action(permissions=['change'], description='Розблокувати вибраних користувачів (з причиною)')
 def unban_users(modeladmin, request, queryset):
     reason, response = ask_reason(
@@ -281,8 +286,8 @@ class CustomUserAdmin(UserAdmin):
     model = CustomUser
     form = AccountChangeForm
     add_form = AccountAddForm
-    list_display = ('email', 'role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'is_email_verified', 'is_staff', 'created_at')
-    list_filter = ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'is_email_verified', 'is_staff', DeletedFilter)
+    list_display = ('email', 'phone', 'role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'is_email_verified', 'is_staff', 'created_at')
+    list_filter = ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'is_email_verified', 'is_staff', MasterFilter, DeletedFilter)
     search_fields = ('email', 'phone')
     ordering = ('-created_at',)
     actions = [
@@ -292,7 +297,7 @@ class CustomUserAdmin(UserAdmin):
     # role and is_verified_dealer change only via actions/the service, not via the form.
     # is_banned - only via actions/block_user (UserBlock, journal, session revocation, hiding of listings).
     readonly_fields = ('role', 'is_verified_dealer', 'is_partner_dealer', 'is_banned', 'block_history', 'deletion_scheduled_at', 'deleted_at',
-                       'verified_phone', 'phone_verified_at', 'account_types', 'import_regions', 'photo')
+                       'verified_phone', 'phone_verified_at', 'account_types', 'import_regions', 'photo', 'holdings')
 
     PRIVILEGE_FIELDS = PRIVILEGE_FIELDS
     ATTRIBUTION_FIELDS = ('first_touch_utm', 'first_touch_referrer', 'first_touch_entry_url')
@@ -303,8 +308,50 @@ class CustomUserAdmin(UserAdmin):
         # migration).
         return bool(user.is_active and user.has_perm('users.view_attribution'))
 
+    def get_object(self, request, object_id, from_field=None):
+        user = super().get_object(request, object_id, from_field)
+        if user is not None:
+            user.admin_request = request  # «holdings» shows only what this staff member may open
+        return user
+
+    @admin.display(description='Що є в користувача')
+    def holdings(self, obj):
+        return holdings_of(obj.admin_request, obj)
+
+    def object_actions(self, request, obj):
+        # The actions do not check the account one by one: a card that may not be edited offers none.
+        if obj.deleted_at is not None or not self.has_change_permission(request, obj):
+            return []
+        superuser, admin_role = request.user.is_superuser, request.user.is_admin_role
+        other = obj.pk != request.user.pk
+        bannable = other and not obj.is_staff and not obj.is_superuser
+        assignable = other and not obj.is_superuser
+        roles = CustomUser.Role
+        allowed = {
+            'ban_users': bannable and not obj.is_banned,
+            'change_ban_term': obj.is_banned,
+            'keep_disabled': obj.is_banned,
+            'unban_users': obj.is_banned,
+            'remove_photos': bool(obj.avatar_thumbnail),
+            'assign_broker': superuser and assignable and obj.role != roles.BROKER,
+            'revoke_broker': superuser and obj.role == roles.BROKER,
+            'assign_moderator': superuser and assignable and obj.role != roles.MODERATOR,
+            'revoke_moderator': superuser and obj.role == roles.MODERATOR,
+            'anonymize': superuser and other and not obj.is_superuser,
+            'reset_phone_verification': obj.phone_verified_at is not None,
+            'assign_partner': admin_role and assignable and obj.is_verified_dealer and not obj.is_partner_dealer,
+            'revoke_partner': admin_role and obj.is_partner_dealer,
+            'end_dealer_plans': admin_role and obj.dealer_subscriptions.filter(ends_at__gt=timezone.now()).exists(),
+        }
+        names = [name for name, fits in allowed.items() if fits]
+        if obj.is_verified_dealer:
+            names += [name for name in self.get_actions(request) if name.startswith('grant_dealer_plan_')]
+        return names
+
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
+        if obj is not None:
+            fieldsets = (*fieldsets, ('Що є в користувача', {'fields': ('holdings',)}))
         if obj is not None and self.has_change_permission(request, obj):
             fieldsets = (*fieldsets, (None, {'fields': ('seen_state',)}))
         if obj is not None and self._can_see_attribution(request):
@@ -332,6 +379,7 @@ class CustomUserAdmin(UserAdmin):
     def photo(self, obj):
         return avatar_preview(obj)
 
+    @has_own_page
     @admin.action(permissions=['change'], description='Прибрати фото профілю (з причиною)')
     def remove_photos(self, request, queryset):
         if not request.user.has_perm('local_listings.moderate_locallisting'):
@@ -375,6 +423,7 @@ class CustomUserAdmin(UserAdmin):
         # instead — the action «Анонімізувати» (the same service as the API).
         return False
 
+    @has_own_page
     @admin.action(permissions=['change'], description='Анонімізувати (видалити акаунт)')
     def anonymize(self, request, queryset):
         if not request.user.is_superuser:
@@ -477,7 +526,14 @@ class CustomUserAdmin(UserAdmin):
     @admin.action(permissions=['change'], description='Скинути підтвердження телефону')
     def reset_phone_verification(self, request, queryset):
         # 4.10: support frees the number (e.g. "the number is already confirmed on another account").
-        n = queryset.exclude(phone_verified_at=None).update(verified_phone=None, phone_verified_at=None)
+        if not request.user.is_superuser:
+            queryset = queryset.exclude(is_staff=True).exclude(is_superuser=True)
+        n = 0
+        for user in queryset.exclude(phone_verified_at=None):
+            with transaction.atomic():
+                CustomUser.objects.filter(pk=user.pk).update(verified_phone=None, phone_verified_at=None)
+                log_action(request.user, AuditAction.USER_PHONE_RESET, user, request=request)
+            n += 1
         self.message_user(request, f'Підтвердження телефону скинуто: {n}.', messages.SUCCESS)
 
     def _refuse_non_admin(self, request) -> bool:
@@ -508,6 +564,7 @@ class CustomUserAdmin(UserAdmin):
     def revoke_partner(self, request, queryset):
         self._dealer_action(request, queryset, lambda u: set_partner(u, False, request.user, request), 'Знято позначок')
 
+    @has_own_page
     @admin.action(permissions=['change'], description='Завершити пакет дилера (з причиною)')
     def end_dealer_plans(self, request, queryset):
         if self._refuse_non_admin(request):
@@ -596,6 +653,7 @@ def _approve(modeladmin, request, queryset):
         modeladmin.message_user(request, ' '.join(refused), messages.ERROR)
 
 
+@has_own_page
 @admin.action(permissions=['change'], description='Відхилити вибрані заявки (з причиною)')
 def _reject(modeladmin, request, queryset):
     pending = queryset.filter(status=DealerApplication.Status.PENDING)
@@ -616,6 +674,7 @@ def _reject(modeladmin, request, queryset):
 class DealerApplicationAdmin(admin.ModelAdmin):
     list_display = ('user', 'company_name', 'status', 'reviewed_by', 'created_at', 'reviewed_at')
     list_filter = ('status',)
+    list_select_related = ('user', 'reviewed_by')  # reviewed_by is nullable, skipped by the default
     search_fields = ('user__email', 'company_name', 'full_name')
     raw_id_fields = ('user', 'reviewed_by')
     # status changes only through actions via the service: an edit in the form would bypass
@@ -623,6 +682,9 @@ class DealerApplicationAdmin(admin.ModelAdmin):
     # review_notes: the applicant reads it, so it is written only together with a rejection.
     readonly_fields = ('status', 'review_notes', 'agreed_to_processing_at', 'created_at', 'reviewed_at', 'reviewed_by')
     actions = [_approve, _reject]
+
+    def object_actions(self, request, obj):
+        return ['_approve', '_reject'] if obj.status == DealerApplication.Status.PENDING else []
 
     fieldsets = (
         (None, {'fields': (

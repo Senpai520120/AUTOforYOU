@@ -5,6 +5,8 @@ from django.contrib.admin import helpers
 from django.template.response import TemplateResponse
 from kombu.exceptions import OperationalError
 
+from core.admin_actions import has_own_page
+
 from . import retry
 from .models import FailedTask
 
@@ -43,6 +45,7 @@ class FailedTaskAdmin(admin.ModelAdmin):
     def has_retry_permission(self, request):
         return self._is_admin(request) and request.user.has_perm('task_ledger.retry_failedtask')
 
+    @has_own_page
     @admin.action(permissions=['retry'], description='Повторити вибрані завдання')
     def retry_tasks(self, request, queryset):
         if 'apply' not in request.POST:

@@ -23,6 +23,20 @@ class ListingAdmin(admin.ModelAdmin):
         latest = ChannelPost.objects.filter(listing=OuterRef('pk')).order_by('-updated_at', '-pk')
         return super().get_queryset(request).annotate(_tg_status=Subquery(latest.values('status')[:1]))
 
+    def object_actions(self, request, obj):
+        active = obj.availability == Listing.Availability.ACTIVE
+        offer = active and not obj.is_demo and not obj.is_hidden
+        allowed = {
+            'mark_not_actual': active,
+            'mark_actual_again': obj.availability == Listing.Availability.REMOVED,
+            'hide_lots': not obj.is_hidden,
+            'show_lots': obj.is_hidden,
+            'publish_to_telegram': offer,
+            'republish_to_telegram': offer,
+            'remove_from_telegram': getattr(obj, '_tg_status', None) is not None,
+        }
+        return [name for name, fits in allowed.items() if fits]
+
     def has_publish_permission(self, request):
         # A separate right (admins group), not «change listing»: brokers/moderators cannot post (07-S1).
         return request.user.has_perm('telegram_bot.publish_channelpost')

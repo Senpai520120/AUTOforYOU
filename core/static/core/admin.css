@@ -270,7 +270,34 @@ select,
 /* ─── Home page ─── */
 .dashboard #content {
   width: auto;
-  max-width: 1200px;
+  max-width: 1600px;
+}
+
+/* Up to three columns of menu groups, one on a phone: CSS columns pack groups of very different height. */
+.afy-groups {
+  columns: 3 280px;
+  column-gap: 12px;
+}
+
+.afy-groups .module {
+  break-inside: avoid;
+  margin-bottom: 12px;
+}
+
+.afy-groups th,
+.afy-groups td {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+/* «+» is big enough to hit with a finger. */
+.afy-groups a.afy-add {
+  display: inline-block;
+  min-width: 24px;
+  padding: 0;
+  font-size: 1.125rem;
+  line-height: 24px;
+  text-align: center;
 }
 
 .afy-home h2 {
@@ -508,4 +535,12 @@ a.afy-card-alert {
   justify-content: space-between;
   gap: 8px;
   margin-top: 16px;
+}
+
+/* Actions of the object page, above the card. */
+.afy-object-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
 }
