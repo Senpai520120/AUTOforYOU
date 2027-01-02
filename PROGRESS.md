@@ -1,5 +1,10 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-02 — sources of current data on the running site, branch `fix/recalls-no-match`
+- Loaded on the test site: the open MVS register (2026, 993 261 records), makes and models from it (77 and 946), all settlements of the ministry's KATOTTG edition of 2026-07-07 without Crimea and Sevastopol (28 652), the NBU rate.
+- NHTSA answers 400 with an empty list for a car it does not know: no longer counted as a failure. Prices are recounted right after the rate is fetched.
+- Weekly fee comparison: the service no longer adds the IAA environmental fee; our IAA fees match it and the official page.
+
 ## 2027-01-02 — fixes after a check of the running site, branch `fix/server-hardening`
 - A daily job that had never run was skipped if the machine was off at its hour: the exchange rate stayed a demo one and the night jobs never started. `core/celery.py` gives a new job its starting point when beat starts.
 - `launch_check`: the sender address with a name is not a placeholder. nginx opens the admin only at its plain address (`check-infra.sh nginx` checks it with requests). gunicorn without the unused control socket.

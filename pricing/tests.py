@@ -974,6 +974,22 @@ class TestFetchNbuRatesTask(CleanCacheTestCase):
         self.assertIsInstance(result, list)
         self.assertTrue(any('USD/UAH' in r for r in result))
 
+    def test_ads_are_recounted_at_the_new_rate_after_the_fetch(self):
+        from unittest.mock import patch
+
+        from pricing.models import ExchangeRate
+        from pricing.tasks import fetch_nbu_rates_task
+
+        seen = []
+
+        def recount():
+            seen.append(ExchangeRate.objects.get(from_currency='USD', to_currency='UAH', source='nbu').rate)
+
+        with patch('pricing.rates_provider.urlopen', side_effect=self._nbu_side_effect), \
+                patch('local_listings.tasks.recount_price_usd.delay', side_effect=recount):
+            fetch_nbu_rates_task()
+        self.assertEqual(seen, [D('41.5')])
+
     def test_task_retries_on_url_error(self):
         from unittest.mock import patch
         from urllib.error import URLError

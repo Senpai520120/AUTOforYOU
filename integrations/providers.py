@@ -172,6 +172,14 @@ def _short(text, limit: int) -> str:
 RECALLS_TIMEOUT = 4  # seconds: every ad page asks, a visitor must not hold a server thread for longer
 
 
+def _is_empty_result(resp) -> bool:
+    try:
+        body = resp.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get('results') == []
+
+
 class NHTSARecallsProvider(BaseProvider):
     """Recall campaigns by make/model/year (`NHTSA_RECALLS_MODE`). The answer is about the model, not a VIN."""
     key = 'nhtsa_recalls'
@@ -192,7 +200,9 @@ class NHTSARecallsProvider(BaseProvider):
             params={'make': make, 'model': model, 'modelYear': year},
             timeout=min(http_timeout(), RECALLS_TIMEOUT),
         )
-        resp.raise_for_status()
+        # A car NHTSA does not know (most European models) is answered with 400 and a normal empty list.
+        if resp.status_code != 400 or not _is_empty_result(resp):
+            resp.raise_for_status()
         body = resp.json()
         rows = body.get('results') if isinstance(body, dict) else None
         if not isinstance(rows, list):

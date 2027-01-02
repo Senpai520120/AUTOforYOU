@@ -35,14 +35,14 @@ class Grid:
     payment_type: str
     service_payment: str
     service_vehicle: str
-    # Charged by the service and absent from our tables: mailing of the title (Copart), environmental fee (IAA).
+    # Charged by the service and absent from our tables: mailing of the title (Copart).
     known_extra: Decimal
 
 
 GRIDS = (
     Grid('copart', 'secured', 'secured', 'standard', Decimal('20')),
     Grid('copart', 'unsecured', 'unsecured', 'standard', Decimal('20')),
-    Grid('iaai', 'secured', 'standard', 'non-licensed', Decimal('15')),
+    Grid('iaai', 'secured', 'standard', 'non-licensed', Decimal('0')),
 )
 SOURCE_PAGES = {
     'copart': 'https://www.copart.com/content/us/en/member-fees-us-non-licensed',
