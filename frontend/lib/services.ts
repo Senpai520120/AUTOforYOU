@@ -84,6 +84,8 @@ export interface ProCardData {
   /** Jobs confirmed by clients. */
   jobs_done_count: number;
   last_job_done_on: string | null;
+  /** Whether to show «Показати телефон»: there is a number that may be shown (the number itself is not here). */
+  has_phone: boolean;
   /** Whether to show «Написати»: the flag is on and the master accepts personal messages. */
   accepts_messages: boolean;
 }
@@ -113,7 +115,7 @@ export interface SavedMaster {
   master: ProCardData | null;
 }
 
-export type ProfileField = 'services' | 'city' | 'kind' | 'display_name' | 'phone';
+export type ProfileField = 'services' | 'city' | 'kind' | 'display_name';
 
 export interface MyProfile {
   id: number;

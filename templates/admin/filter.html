@@ -1,0 +1,13 @@
+{% load i18n %}
+{# Django's template, except that «open» is not set on every filter (see admin_filter_state). #}
+<details data-filter-title="{{ title }}"{% if spec.is_open %} open{% endif %}>
+  <summary>
+    {% blocktranslate with filter_title=title %} By {{ filter_title }} {% endblocktranslate %}
+  </summary>
+  <ul>
+    {% for choice in choices %}
+      <li{% if choice.selected %} class="selected"{% endif %}>
+        <a href="{{ choice.query_string|iriencode }}">{{ choice.display }}</a></li>
+    {% endfor %}
+  </ul>
+</details>

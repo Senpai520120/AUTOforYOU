@@ -18,6 +18,23 @@ export async function getSiteSettings(): Promise<SiteSettings | null> {
 export type ModuleName = 'lots' | 'b2b' | 'dealers' | 'shipments' | 'services' | 'service_feed' | 'service_booking'
   | 'buy_vs_import' | 'mvs_registry';
 
+let lastKnown: SiteSettings | null = null;
+
+/**
+ * For links, menus and texts only: while the API restarts they keep the last answer instead of dropping
+ * sections. Whether a page opens is decided by getSiteSettings, which stays closed by default.
+ */
+export async function getShownSettings(): Promise<SiteSettings | null> {
+  const settings = await getSiteSettings();
+  if (settings) lastKnown = settings;
+  return settings ?? lastKnown;
+}
+
+/** Before saying «switched off»: settings that did not load are not that, they are the «updating» page. */
+export async function failIfSettingsUnknown(): Promise<void> {
+  if ((await getSiteSettings()) === null) throw new ApiUnavailableError();
+}
+
 /**
  * Whether a frozen module is enabled. Settings unavailable = disabled:
  * the module's page must not be revealed if the API did not respond.
@@ -37,7 +54,7 @@ export async function requireModule(name: ModuleName): Promise<void> {
 
 /** For a page that the settings close: 404, or the error page when the settings themselves did not load. */
 export async function notFoundOrDown(): Promise<never> {
-  if ((await getSiteSettings()) === null) throw new ApiUnavailableError();
+  await failIfSettingsUnknown();
   notFound();
 }
 

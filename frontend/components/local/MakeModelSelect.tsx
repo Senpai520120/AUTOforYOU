@@ -2,7 +2,8 @@
 import { useEffect, useId, useState } from 'react';
 import { localApi } from '@/api/local';
 import type { CatalogItem } from '@/lib/types';
-import { Input } from '@/components/shadcn/input';
+import Combobox from '@/components/ui/Combobox';
+import { findItem, suggest } from '@/lib/catalog-search';
 
 /** Make and model as typed text plus the catalogue ids found for it ('' — not recognised). */
 export interface MakeModel {
@@ -10,13 +11,6 @@ export interface MakeModel {
   makeId: string;
   model: string;
   modelId: string;
-}
-
-const normalize = (text: string) => text.replace(/\s+/g, '').toLocaleLowerCase('uk');
-
-function findItem(items: CatalogItem[], text: string): CatalogItem | undefined {
-  const key = normalize(text);
-  return key ? items.find((i) => normalize(i.name) === key || i.aliases.includes(key)) : undefined;
 }
 
 /** `makes === null` while loading or when the request failed. */
@@ -58,43 +52,30 @@ interface FieldProps {
   value: string;
   items: CatalogItem[];
   onChange: (text: string) => void;
-  placeholder: string;
-  labelClassName: string;
+  placeholder?: string;
+  labelClassName?: string;
   inputClassName?: string;
   required?: boolean;
   disabled?: boolean;
   error?: string;
   name?: string;
+  id?: string;
+  maxLength?: number;
 }
 
-/** The list shows names. Another spelling is added only when it is what has been typed: else the browser hides the option. */
-export function otherSpelling(item: CatalogItem, value: string): string | undefined {
-  const typed = normalize(value);
-  return typed && !normalize(item.name).includes(typed) ? item.aliases.find((a) => a.includes(typed)) : undefined;
-}
-
-/** Text input with a native suggestion list: searchable by the name and by other spellings. */
-function CatalogField({ label, value, items, onChange, labelClassName, inputClassName, error, ...rest }: FieldProps) {
-  const id = useId();
+/** A catalogue name as free text with suggestions, searchable by the name and by other spellings. */
+export function CatalogField({ value, items, onChange, id, ...rest }: FieldProps) {
+  const generated = useId();
   return (
-    <div>
-      <label htmlFor={id} className={labelClassName}>{label}</label>
-      <Input
-        id={id}
-        list={`${id}-options`}
-        className={inputClassName}
-        value={value}
-        autoComplete="off"
-        aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : undefined}
-        onChange={(e) => onChange(e.target.value)}
-        {...rest}
-      />
-      <datalist id={`${id}-options`}>
-        {items.map((i) => <option key={i.id} value={i.name}>{otherSpelling(i, value)}</option>)}
-      </datalist>
-      {error && <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
-    </div>
+    <Combobox
+      {...rest}
+      id={id ?? generated}
+      value={value}
+      onType={onChange}
+      options={suggest(items, value).map((i) => ({ key: i.id, label: i.name }))}
+      onPick={(option) => onChange(option.label)}
+      autoHighlight={value !== ''}
+    />
   );
 }
 
@@ -112,10 +93,12 @@ interface Props {
   names?: { make: string; model: string };
   /** Several makes are picked, so there is no single list of models to offer. */
   modelDisabled?: boolean;
+  /** Only what the person types or picks, not what is completed from the lists. */
+  onTyped?: (value: MakeModel, field: 'make' | 'model') => void;
 }
 
 /** Two fields that share one grid with their neighbours, hence the fragment. */
-export default function MakeModelSelect({ value, onChange, makes, models: given, required, errors, modelDisabled, names, ...classes }: Props) {
+export default function MakeModelSelect({ value, onChange, makes, models: given, required, errors, modelDisabled, names, onTyped, ...classes }: Props) {
   const own = useModels(given ? '' : value.makeId);
   const models = given ?? own;
 
@@ -126,6 +109,11 @@ export default function MakeModelSelect({ value, onChange, makes, models: given,
       onChange({ make, makeId, model, modelId });
     }
   }, [value, onChange, makes, models]);
+
+  const type = (next: MakeModel, field: 'make' | 'model') => {
+    onChange(next);
+    onTyped?.(next, field);
+  };
 
   return (
     <>
@@ -141,7 +129,7 @@ export default function MakeModelSelect({ value, onChange, makes, models: given,
         onChange={(make) => {
           const makeId = findItem(makes ?? [], make)?.id.toString() ?? '';
           const sameMake = makeId !== '' && makeId === value.makeId;
-          onChange({ make, makeId, model: sameMake ? value.model : '', modelId: sameMake ? value.modelId : '' });
+          type({ make, makeId, model: sameMake ? value.model : '', modelId: sameMake ? value.modelId : '' }, 'make');
         }}
       />
       <CatalogField
@@ -154,7 +142,7 @@ export default function MakeModelSelect({ value, onChange, makes, models: given,
         error={errors?.model}
         value={value.model}
         items={models}
-        onChange={(model) => onChange({ ...value, model, modelId: findItem(models, model)?.id.toString() ?? '' })}
+        onChange={(model) => type({ ...value, model, modelId: findItem(models, model)?.id.toString() ?? '' }, 'model')}
       />
     </>
   );

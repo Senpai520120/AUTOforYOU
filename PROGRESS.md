@@ -1,5 +1,16 @@
 # PROGRESS.md — Live progress log
 
+## 2027-01-02 — deploy without an outage, admin review fixes, branch `feat/admin-complete`
+- `deploy.sh`: the new backend and frontend start next to the old ones, nginx reloads; `--recreate` is the old way (incompatible migration). On a throwaway compose project under load: about 576 errors of 2 400 requests the old way, 0–2 of 3 500 with the switch.
+- Admin: phone reset skips staff (migration `audit/0025`), no role buttons on own card and superusers, booking list without e-mails, bad `?person=` gives an empty list, master filter needs the right.
+- Not checked: the switch on the real server and with the real images.
+
+## 2027-01-02 — fixes after a tester on a phone, branch `feat/admin-complete`
+- Ads search: own suggestion list instead of `datalist` (in-app browsers do not show it), filter button at the bottom of the screen, chips of the applied filters, city next to the region, an unfinished year is not applied.
+- Master's profile: 4 steps, one city field, optional block; a phone is no longer required to be published (only a confirmed number is shown).
+- While the backend restarts: «Сайт оновлюється» with its own retry instead of «незабаром»; a just-rotated refresh token is accepted once more for 120 s.
+- Checked: 147 Playwright tests of the changed screens (4 skipped), the build, a walk through the pages as guest, buyer, seller, dealer and broker at 360 and 1366 px. Not checked: a real phone.
+
 ## 2027-01-02 — sources of current data on the running site, branch `fix/recalls-no-match`
 - Loaded on the test site: the open MVS register (2026, 993 261 records), makes and models from it (77 and 946), all settlements of the ministry's KATOTTG edition of 2026-07-07 without Crimea and Sevastopol (28 652), the NBU rate.
 - NHTSA answers 400 with an empty list for a car it does not know: no longer counted as a failure. Prices are recounted right after the rate is fetched.

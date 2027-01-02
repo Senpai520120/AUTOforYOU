@@ -37,6 +37,7 @@ class ConversationAdmin(admin.ModelAdmin):
     search_fields = ['initiator__email']
     readonly_fields = ['recipient_role', 'created_at', 'last_message_at']
     raw_id_fields = ['participants']  # a list of all the accounts would not open
+    autocomplete_fields = ['initiator', 'local_listing', 'imported_listing']
     inlines = [MessageInline]
 
 

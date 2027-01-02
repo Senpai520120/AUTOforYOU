@@ -1,5 +1,5 @@
-import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from './client';
-import type { PaginatedResponse } from '@/lib/types';
+import { apiDelete, apiFetch, apiGet, apiPatch, apiPost, apiUpload } from './client';
+import type { CityOption, PaginatedResponse } from '@/lib/types';
 import type {
   BookingSlot, MasterSlot, MyBooking, ClientOffer, ClientOutcome, ClientServiceRequest, FeedItem, FeedSettings, IncomingServiceRequest, MyOffer,
   MyOpenRequest, MyProfile, MyProfilePatch, NewOffer, NewOpenRequest, NewReview, NewServiceRequest, ProPhoto,
@@ -14,6 +14,12 @@ export const servicesApi = {
   cities: (region: number, q = '') =>
     apiGet<{ id: number; name: string; district_name: string }[]>(
       `${BASE}/regions/${region}/cities/${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  /** The same autocomplete of localities as in the catalog, under a prefix the C2C flag does not close. */
+  searchCities: (params: { q: string; limit?: number }, signal?: AbortSignal) => {
+    const qs = new URLSearchParams({ q: params.q });
+    if (params.limit) qs.set('limit', String(params.limit));
+    return apiFetch<CityOption[]>(`${BASE}/places/?${qs.toString()}`, { signal });
+  },
   phone: (pro: number) => apiGet<{ phone: string | null }>(`${BASE}/pros/${pro}/contact/`),
 
   save: (pro: number) => apiPost<SaveState>(`${BASE}/pros/${pro}/save/`),

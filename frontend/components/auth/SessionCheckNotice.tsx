@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
+import { useAutoRetry } from '@/lib/auto-retry';
 import { useAuth } from '@/lib/auth-context';
 import { ICON_STROKE } from '@/lib/utils';
 
 /** The sign-in check failed for a moment: says so in place of a redirect to /login and offers a retry. */
 export default function SessionCheckNotice() {
-  const { checkFailed, refreshUser } = useAuth();
+  const { checkFailed, retryAfterMs, refreshUser } = useAuth();
   const [checking, setChecking] = useState(false);
 
   const retry = useCallback(async () => {
@@ -21,6 +22,8 @@ export default function SessionCheckNotice() {
     window.addEventListener('online', retry);
     return () => window.removeEventListener('online', retry);
   }, [checkFailed, retry]);
+
+  useAutoRetry(checkFailed, refreshUser, retryAfterMs);
 
   if (!checkFailed) return null;
   return (

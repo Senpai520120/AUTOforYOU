@@ -14,6 +14,7 @@ from django.utils.html import format_html
 from rest_framework.throttling import ScopedRateThrottle
 
 from content.admin import AdminOnlyMixin
+from core.admin_actions import has_own_page
 from metrics.reports import unanswered_lead_queryset
 
 from . import commission, deal_actual, exports, funnel
@@ -239,6 +240,7 @@ class LeadAdmin(admin.ModelAdmin):
     def has_erase_permission(self, request):
         return can_reopen(request.user) and self.has_change_permission(request)
 
+    @has_own_page
     @admin.action(description='Стерти дані заявки', permissions=['erase'])
     def erase_data(self, request, queryset):
         # Requests of a live account go with the account: its owner still sees them in the cabinet.

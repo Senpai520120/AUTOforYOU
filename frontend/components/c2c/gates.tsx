@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import ComingSoon from '@/components/c2c/ComingSoon';
 import { getC2CFlags } from '@/lib/c2c';
 import { serverGetAuthed } from '@/lib/server-api';
+import { failIfSettingsUnknown } from '@/lib/site-settings';
 import type { User } from '@/lib/types';
 
 /**
@@ -32,6 +33,8 @@ export async function C2CGate({
 }: { level: C2CLevel; children: React.ReactNode; loginNext?: string }) {
   const { open, variant, flags } = await isOpen(level);
   if (open) return children;
+  // Closed because nobody answered is not «not launched yet».
+  await failIfSettingsUnknown();
   // The section is disabled: the stub is shown by the parent layout /local, the redirect is not duplicated
   // here.
   if (flags.enabled && loginNext) {

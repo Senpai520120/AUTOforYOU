@@ -6057,6 +6057,41 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/services/places/:
+    get:
+      operationId: v1_services_places_list
+      description: GET /api/v1/local/cities/?q=&region=&limit= — autocomplete of a
+        locality (8.2).
+      summary: Locality search
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: Part of the name (not shorter than CITY_SEARCH_MIN_CHARS)
+      - in: query
+        name: region
+        schema:
+          type: integer
+      tags:
+      - local
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CitySearch'
+          description: ''
   /api/v1/services/pros/:
     get:
       operationId: v1_services_pros_list
@@ -13472,10 +13507,14 @@ components:
         accepts_messages:
           type: boolean
           readOnly: true
+        has_phone:
+          type: boolean
+          readOnly: true
       required:
       - accepts_messages
       - city_name
       - cover
+      - has_phone
       - id
       - last_job_done_on
       - region_name
@@ -13552,6 +13591,9 @@ components:
         accepts_messages:
           type: boolean
           readOnly: true
+        has_phone:
+          type: boolean
+          readOnly: true
         description:
           type: string
           title: Про себе
@@ -13583,6 +13625,7 @@ components:
       - accepts_messages
       - city_name
       - cover
+      - has_phone
       - id
       - last_job_done_on
       - photos

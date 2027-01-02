@@ -1,6 +1,5 @@
 'use client';
-import Image from 'next/image';
-import { isLocalMediaUrl } from '@/lib/media';
+import MediaImage from '@/components/ui/MediaImage';
 import Link from 'next/link';
 import BackLink from '@/components/ui/BackLink';
 import { useEffect, useRef, useState, ViewTransition } from 'react';
@@ -200,14 +199,13 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
                 // A click on the photo opens the gallery too; the keyboard has the button in the corner.
                 <div className={`absolute inset-0 ${listing.images.length > 0 ? 'cursor-zoom-in' : ''}`}
                   onClick={listing.images.length > 0 ? () => setViewerOpen(true) : undefined}>
-                  <Image
+                  <MediaImage
                     src={viewerPhotos[i].src}
                     alt={current ? `${listing.make} ${listing.model} ${listing.year}` : ''}
                     fill
                     className="object-cover"
                     sizes="(max-width: 1024px) 100vw, 60vw"
                     priority={i === 0}
-                    unoptimized={isLocalMediaUrl(viewerPhotos[i].src)}
                     onError={() => markFailed(images[i].image || images[i].source_url)}
                   />
                 </div>
@@ -249,13 +247,12 @@ export default function LocalListingDetail({ listing, similar = [], showImport =
                   aria-current={i === activeImg ? 'true' : undefined}
                   className={`relative aspect-[4/3] w-20 flex-shrink-0 overflow-hidden rounded-md border-2 transition-[border-color,opacity] ${i === activeImg ? 'border-foreground' : 'border-transparent opacity-80 hover:opacity-100'}`}
                 >
-                  <Image
+                  <MediaImage
                     src={failedSrcs.has(thumbSrc) ? PLACEHOLDER_SVG : thumbSrc}
                     alt={`Фото ${i + 1} з ${images.length} — ${listing.make} ${listing.model} ${listing.year}`}
                     fill
                     className="object-cover"
                     sizes="80px"
-                    unoptimized={isLocalMediaUrl(thumbSrc)}
                     onError={() => markFailed(thumbSrc)}
                   />
                 </button>

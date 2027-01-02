@@ -67,8 +67,6 @@ def missing_fields(profile) -> list:
         missing.append('kind')
     if not profile.display_name:
         missing.append('display_name')
-    if not contact_phone(profile):
-        missing.append('phone')
     return missing
 
 
@@ -112,8 +110,6 @@ def after_owner_edit(profile, changed: set):
 def publish_profile(profile):
     if profile.status != ProStatus.MODERATION:
         raise TransitionError('Опублікувати можна лише профіль на модерації.')
-    if not contact_phone(profile):
-        raise TransitionError('Майстер не підтвердив телефон через Telegram.')
     profile.status = ProStatus.PUBLISHED
     profile.moderation_comment = ''
     profile.save(update_fields=['status', 'moderation_comment', 'updated_at'])
@@ -237,14 +233,16 @@ def set_client_outcome(request_id, outcome) -> ServiceRequest:
 def _count_job(service_request):
     """Whether a confirmed job adds to the public counter.
 
-    The client needs a verified phone that is not the master's own, and neither the account nor the phone may
-    have added to this master within JOB_COUNT_PERIOD (a cancelled confirmation still occupies that place).
+    The master needs a confirmed phone, or their own number cannot be told from a client's. The client needs a
+    verified phone that is not the master's own, and neither the account nor the phone may have added to this
+    master within JOB_COUNT_PERIOD (a cancelled confirmation still occupies that place).
     """
     # Two confirmations for one master queue here, so both cannot find the place free.
     profile = ProProfile.objects.select_for_update(of=('self',)).select_related('user').get(
         pk=service_request.master_id)
     phone = verified_phone(service_request.author)
-    if not phone or phone in (profile.phone, verified_phone(profile.user)):
+    own_phone = verified_phone(profile.user)
+    if not phone or not own_phone or phone in (profile.phone, own_phone):
         return
     mark = salted_hmac('services.client_phone', phone, algorithm='sha256').hexdigest()
     if ServiceRequest.objects.filter(

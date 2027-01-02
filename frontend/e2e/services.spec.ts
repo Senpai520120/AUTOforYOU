@@ -126,10 +126,10 @@ test.describe('Masters: profile', () => {
   test('a draft is saved step by step; without the required fields it cannot be sent for moderation', async ({ page }) => {
     await page.goto('/me/master');
     await page.getByRole('checkbox', { name: 'Малярні роботи' }).check();
-    await page.getByRole('button', { name: 'Зберегти й далі' }).click();
-    await page.getByRole('button', { name: '5. Перевірка' }).click();
+    await page.getByRole('button', { name: 'Далі', exact: true }).click();
+    await page.getByRole('button', { name: '4. Перевірка' }).click();
     await expect(page.getByTestId('profile-preview')).toContainText('Малярні роботи');
-    await expect(page.getByRole('button', { name: 'Надіслати на модерацію' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Надіслати на перевірку' })).toHaveCount(0);
 
     await page.reload();
     await expect(page.getByRole('checkbox', { name: 'Малярні роботи' })).toBeChecked();
@@ -148,7 +148,12 @@ test.describe('Masters: work "before/after"', () => {
     const text = `[E2E] Відновили бампер ${Date.now()}`;
 
     await page.goto('/me/master');
-    await page.getByRole('button', { name: '4. Роботи' }).click();
+    await page.getByRole('button', { name: '3. Про себе' }).click();
+    // The photos are in the optional block of the step, closed while it is empty.
+    const works = page.getByTestId('work-form');
+    const extra = page.getByText('Додатково (можна пізніше)');
+    await expect(extra).toBeVisible();
+    if (!await works.isVisible()) await extra.click();
     const form = page.getByTestId('work-form');
     for (const label of ['Фото «до»', 'Фото «після»']) {
       await form.getByLabel(label).setInputFiles({ name: 'work.png', mimeType: 'image/png', buffer: PNG });

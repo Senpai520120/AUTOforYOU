@@ -16,6 +16,8 @@ from django.utils.html import format_html
 
 from audit.models import AuditAction
 from audit.services import log_action
+from core.admin_actions import has_own_page
+from core.admin_filters import PersonFilter
 from local_listings.models import BlockedSource, LocalListing
 from local_listings.moderation_notify import notify_listing_hidden
 from local_listings.services import BLOCKABLE_STATUSES, block_listing
@@ -68,6 +70,7 @@ def not_about_oneself(action):
     return guarded
 
 
+@has_own_page
 @admin.action(permissions=['change'], description='Сховати оголошення + закрити скаргу')
 @not_about_oneself
 def hide_listing(modeladmin, request, queryset):
@@ -121,6 +124,7 @@ the complaint's author gets the outcome."""
             request, f'Скарги не на оголошення лишилися відкритими: {without_ad}.', messages.WARNING)
 
 
+@has_own_page
 @admin.action(permissions=['change'], description='Заблокувати користувача + закрити скаргу (з причиною)')
 @not_about_oneself
 def ban_reported_user(modeladmin, request, queryset):
@@ -170,6 +174,7 @@ def ban_reported_user(modeladmin, request, queryset):
     )
 
 
+@has_own_page
 @admin.action(permissions=['change'], description='Попередити користувача + закрити всі скарги на нього (з причиною)')
 @not_about_oneself
 def warn_reported_user(modeladmin, request, queryset):
@@ -202,6 +207,7 @@ def warn_reported_user(modeladmin, request, queryset):
     )
 
 
+@has_own_page
 @admin.action(permissions=['change'], description='Прибрати фото профілю користувача (з причиною)')
 @not_about_oneself
 def remove_reported_photo(modeladmin, request, queryset):
@@ -243,6 +249,7 @@ def hide_pro_review(modeladmin, request, queryset):
     modeladmin.message_user(request, f'Відгуки приховано, скарги закриті: {count}.', messages.SUCCESS)
 
 
+@has_own_page
 @admin.action(permissions=['change'], description='Приховати заявку зі стрічки + закрити скаргу (з причиною)')
 @not_about_oneself
 def hide_reported_open_request(modeladmin, request, queryset):
@@ -305,11 +312,19 @@ class AwaitingDecisionFilter(admin.SimpleListFilter):
         return queryset.filter(waiting, status=Report.Status.NEW)
 
 
+class AgainstFilter(PersonFilter):
+    title = 'Скарги на користувача'
+    parameter_name = 'against'
+
+    def person_q(self, pk):
+        return against_q(pk)
+
+
 @admin.register(Report)
 class ReportAdmin(admin.ModelAdmin):
     list_display = ['id', 'reporter', 'listing', 'reported_user', 'pro_review', 'open_request', 'reason', 'status',
                     'decision', 'autohide_state', 'user_attention', 'dialogue_link', 'created_at']
-    list_filter = [AwaitingDecisionFilter, 'status', 'reason']
+    list_filter = [AwaitingDecisionFilter, AgainstFilter, 'status', 'reason']
     search_fields = ['reporter__email', 'listing__make', 'reported_user__email']
     raw_id_fields = ['reporter', 'listing', 'reported_user', 'pro_review', 'open_request', 'conversation']
     readonly_fields = ['created_at', 'reported_photo']
@@ -328,6 +343,21 @@ class ReportAdmin(admin.ModelAdmin):
         }),
         ('Дата', {'fields': ('created_at',), 'classes': ('collapse',)}),
     )
+
+    def object_actions(self, request, obj):
+        if obj.status != Report.Status.NEW:
+            return []
+        about_user = obj.reported_user is not None
+        allowed = {
+            'hide_listing': obj.listing is not None,
+            'warn_reported_user': about_user,
+            'ban_reported_user': True,  # the owner of the ad, the author of the review or request, or the person
+            'remove_reported_photo': about_user and bool(obj.reported_user.avatar_thumbnail),
+            'hide_pro_review': obj.pro_review is not None and obj.pro_review.is_published,
+            'hide_reported_open_request': obj.open_request is not None and obj.open_request.hidden_at is None,
+            'dismiss_report': True,
+        }
+        return [name for name, fits in allowed.items() if fits]
 
     @admin.display(description='Фото профілю')
     def reported_photo(self, obj):

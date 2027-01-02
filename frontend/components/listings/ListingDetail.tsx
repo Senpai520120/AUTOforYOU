@@ -1,7 +1,6 @@
 'use client';
 import { useState } from 'react';
-import Image from 'next/image';
-import { isLocalMediaUrl } from '@/lib/media';
+import MediaImage from '@/components/ui/MediaImage';
 import Link from 'next/link';
 import Breadcrumbs from '@/components/ui/Breadcrumbs';
 import { Listing } from '@/lib/types';
@@ -41,14 +40,14 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
         <div>
           <div className="relative h-80 bg-muted rounded-xl overflow-hidden">
             {imgSrc ? (
-              <Image
+              <MediaImage
                 src={imgSrc}
                 alt={`${v.make} ${v.model} ${v.year} — фото`}
                 fill
                 className="object-cover"
                 sizes="(max-width: 1024px) 100vw, 50vw"
                 priority
-                unoptimized={!currentImg?.image || isLocalMediaUrl(imgSrc)}
+                unoptimized={!currentImg?.image}
               />
             ) : (
               <div className="flex items-center justify-center h-full text-muted-foreground" aria-label="Фото відсутнє">
@@ -73,7 +72,7 @@ export default function ListingDetail({ listing }: { listing: Listing }) {
                     }`}
                   >
                     {src && (
-                      <Image src={src} alt={`Фото ${i + 1}`} fill className="object-cover" sizes="64px" unoptimized={!img.image || isLocalMediaUrl(src)} />
+                      <MediaImage src={src} alt={`Фото ${i + 1}`} fill className="object-cover" sizes="64px" unoptimized={!img.image} />
                     )}
                   </button>
                 );

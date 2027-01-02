@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import Image from 'next/image';
+import MediaImage from '@/components/ui/MediaImage';
 import Link from 'next/link';
 import { Wrench } from 'lucide-react';
 import { priceFromLabel, type ProCardData } from '@/lib/services';
@@ -19,7 +19,7 @@ export default function ProCard({ pro, actions, heading: Heading = 'h2' }: {
       <div className="flex gap-4 p-4">
         <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-secondary">
           {pro.cover ? (
-            <Image src={pro.cover} alt="" fill sizes="80px" className="object-cover" />
+            <MediaImage src={pro.cover} alt="" fill sizes="80px" className="object-cover" />
           ) : (
             <Wrench className="m-auto h-full size-7 text-muted-foreground" strokeWidth={ICON_STROKE} aria-hidden="true" />
           )}

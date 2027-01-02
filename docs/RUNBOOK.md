@@ -20,6 +20,16 @@ Before manual `docker compose up …`, take the tag of the working images, other
 export IMAGE_TAG=$(cat .deploy/current_tag)
 ```
 
+A deploy does not take the site down: the new backend and then the new frontend start next to the old ones, which are removed only when the new ones are healthy; nginx reloads. So for a minute the old code works with the new database schema. **Every migration must be backward compatible** (DEPLOY_NOTES.md, section 6). One that is not is deployed with a gap of a minute or two:
+
+```bash
+./scripts/auto-deploy.sh --pause   # otherwise the timer deploys it the usual way right after the merge
+./deploy.sh --pull --build --recreate
+./scripts/auto-deploy.sh --resume
+```
+
+A failed new container is removed and the old one keeps serving. If the script was killed halfway, two containers of one service can stay: run `./deploy.sh` again, it removes the extra one. «the new nginx config was not loaded» means nginx refused the templates: the site runs on the old config (the automatic rollback reports the same, as it does not return the files, see below).
+
 Code rollback: `./deploy.sh --rollback` brings up the images of the previous deploy. It does not roll back the database data.
 
 A rollback returns the images only: `docker-compose.yml` and `nginx/` stay as in the current checkout (the same is true for the automatic rollback after a failed deploy). If the broken release changed them, return the files too, then roll back:

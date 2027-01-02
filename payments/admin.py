@@ -8,6 +8,7 @@ from django.template.response import TemplateResponse
 from django.urls import path
 from django.utils import timezone
 
+from core.admin_actions import has_own_page
 from local_listings.admin import SoldReportPeriodForm
 
 from . import exports
@@ -82,6 +83,7 @@ class PaymentAdmin(admin.ModelAdmin):
                     request, f'{payment.order_id}: увімкнути не вдалося (оголошення закрите, ціну тарифу не '
                     'підтверджено або сплачено іншу суму). Поверніть гроші в кабінеті LiqPay.', messages.ERROR)
 
+    @has_own_page
     @admin.action(description='Гроші повернено вручну (вимкнути послугу)', permissions=['change'])
     def money_returned(self, request, queryset):
         if request.POST.get('confirm') != 'yes':

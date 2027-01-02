@@ -13,7 +13,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from services.account import anonymize_services_data, export_services_data
-from services.models import MAX_WORK_CARDS, ProPhoto, ProProfile, ProService, ProStatus, WorkCard
+from services.models import MAX_WORK_CARDS, ProPhoto, ProProfile, ProStatus, WorkCard
 from tests.base import CleanCacheTestCase
 from tests.factories import auth_client, make_pro, make_staff, make_user
 from tests.test_uploads import image_bytes
@@ -176,7 +176,9 @@ class AdminTests(WorkTestCase):
         page = self.client.get(reverse('admin:services_proprofile_change', args=[self.master.pk]))
         self.assertContains(page, 'services/p.jpg')
         shown = {formset.opts.model: len(formset.forms) for formset in page.context['inline_admin_formsets']}
-        self.assertEqual((shown[ProService], shown[ProPhoto]), (1, 1))
+        self.assertEqual(shown[ProPhoto], 1)
+        # The speciality is in the first block of the card, not in an inline.
+        self.assertContains(page, f'{self.master.services.get().category.name} — ціна від')
 
     def test_card_removed_by_a_moderator_takes_its_files(self):
         self.add()

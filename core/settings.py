@@ -850,6 +850,9 @@ SIMPLE_JWT = {
     'AUTH_HEADER_TYPES': ('Bearer',),
     'UPDATE_LAST_LOGIN': True,          # the admin shows the real last_login (01-Q7)
 }
+# A refresh token just replaced by a new one is accepted once more: the browser keeps the old cookie when the
+# answer is lost (reload, dropped connection, restart of the server). 0 — never.
+REFRESH_REUSE_GRACE_SECONDS = int(os.environ.get('REFRESH_REUSE_GRACE_SECONDS', '120'))
 
 # ─── Celery ───────────────────────────────────────────────────────────────────
 # No REDIS_URL or CELERY_EAGER=true → tasks run synchronously (eager).

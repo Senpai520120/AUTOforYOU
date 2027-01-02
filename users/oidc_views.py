@@ -23,12 +23,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import oidc
 from .authentication import enforce_csrf
 from .cookies import clear_auth_cookies, set_auth_cookies, set_sso_hint_cookie
-from .jwt import issue_refresh
+from .jwt import LogoutRefreshToken, issue_refresh
 from .sessions import end_session_of
 
 logger = logging.getLogger(__name__)
@@ -164,10 +163,10 @@ class OidcLogoutView(_OidcView):
         raw = request.COOKIES.get(settings.AUTH_COOKIE_REFRESH_NAME)
         if raw:
             try:
-                token = RefreshToken(raw)
+                token = LogoutRefreshToken(raw)
                 end_session_of(token)
                 token.blacklist()
             except TokenError:
-                pass  # expired or already in the blacklist
+                pass  # expired or invalid
         response = Response({'redirect_url': oidc.keycloak_logout_url()})
         return clear_auth_cookies(response)

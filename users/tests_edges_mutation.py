@@ -133,7 +133,7 @@ class FailingHelperTests(CleanCacheTestCase):
     def test_a_token_already_ended_is_a_sign_out_too(self):
         token = MagicMock()
         token.blacklist.side_effect = TokenError
-        with patch('users.views.RefreshToken', return_value=token), patch('users.views.end_session_of'), \
+        with patch('users.views.LogoutRefreshToken', return_value=token), patch('users.views.end_session_of'), \
                 patch('users.views._refresh_from_request', return_value='x'):
             self.assertEqual(APIClient().post('/api/v1/auth/token/logout/', {}, format='json').status_code, 200)
 

@@ -297,22 +297,21 @@ test.describe('9.66: new master', () => {
     const reason = '[E2E] Опишіть, що саме ви фарбуєте';
     const description = '[E2E] Фарбую бампери та двері';
     const { context, page } = await openAs(browser, 'lifecycle');
-    const next = page.getByRole('button', { name: 'Зберегти й далі' });
+    const next = page.getByRole('button', { name: 'Далі', exact: true });
     const status = page.getByTestId('profile-status');
 
     await page.goto('/me/master');
     await page.getByRole('checkbox', { name: 'Малярні роботи' }).check();
     await next.click();
-    await page.getByLabel('Область').selectOption({ index: 1 });
-    const city = page.getByRole('combobox', { name: 'Місто', exact: true });
-    await expect.poll(() => city.getByRole('option').count()).toBeGreaterThan(1);
-    await city.selectOption({ index: 1 });
+    const city = page.getByRole('combobox', { name: 'Місто *', exact: true });
+    await city.fill('Вінниц');
+    await page.getByRole('option', { name: /^Вінниця/ }).click();
+    await expect(city).toHaveValue(/^Вінниця/);
     await next.click();
     await page.getByLabel('Тип').selectOption({ label: 'Приватний майстер' });
     await page.getByLabel('Ім’я або назва').fill(name);
     await next.click();
-    await page.getByRole('button', { name: '5. Перевірка' }).click();
-    await page.getByRole('button', { name: 'Надіслати на модерацію' }).click();
+    await page.getByRole('button', { name: 'Надіслати на перевірку' }).click();
     await expect(status).toHaveText('Профіль на модерації.');
 
     await rejectMasterInAdmin(browser, name, reason);
@@ -322,9 +321,10 @@ test.describe('9.66: new master', () => {
     await expect(page.getByText(`Причина: ${reason}`)).toBeVisible();
 
     await page.getByRole('button', { name: '3. Про себе' }).click();
+    await page.getByText('Додатково (можна пізніше)').click();
     await page.getByLabel(/^Про себе/).fill(description);
-    await page.getByRole('button', { name: '5. Перевірка' }).click();
-    await page.getByRole('button', { name: 'Надіслати на модерацію' }).click();
+    await page.getByRole('button', { name: '4. Перевірка' }).click();
+    await page.getByRole('button', { name: 'Надіслати на перевірку' }).click();
     await expect(status).toHaveText('Профіль на модерації.');
 
     await publishMasterInAdmin(browser, name);

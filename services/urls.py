@@ -1,6 +1,6 @@
 from django.urls import path
 
-from local_listings.views import CityListView, RegionListView
+from local_listings.views import CityListView, CitySearchView, RegionListView
 
 from . import booking_views, feed_views, views
 
@@ -10,6 +10,7 @@ urlpatterns = [
     # The same reference lists as local listings, under a prefix that the C2C flag does not close.
     path('regions/', RegionListView.as_view(), name='service-regions'),
     path('regions/<int:region_id>/cities/', CityListView.as_view(), name='service-region-cities'),
+    path('places/', CitySearchView.as_view(), name='service-places'),
     path('pros/', views.ProListView.as_view(), name='service-pros'),
     path('pros/<int:pk>/', views.ProDetailView.as_view(), name='service-pro'),
     path('pros/<int:pk>/contact/', views.ProContactView.as_view(), name='service-pro-contact'),

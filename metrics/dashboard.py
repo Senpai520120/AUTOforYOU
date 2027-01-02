@@ -21,7 +21,7 @@ from local_listings.models import LocalListing, PendingLocalListingProxy
 from messaging.models import Conversation
 from payments.models import Payment
 from reports.models import Report
-from services.models import ProProfile, ProStatus
+from services.models import ProProfile, ProService, ProStatus
 from site_settings.models import SectionPause
 from task_ledger.models import FailedTask
 from users.models import DealerApplication
@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 PERIODS = (7, 30, 90)
 CENT = Decimal('0.01')
+SPECIALITIES_SHOWN = 5
 CHART_HEIGHT = 100
 
 COUNTER_SERIES = (
@@ -104,6 +105,22 @@ def _listing_queue() -> dict:
     return data
 
 
+def _waiting_specialities() -> str:
+    """What the masters in moderation apply as. Empty on a failure: a note must not take down the page."""
+    try:
+        rows = list(
+            ProService.objects.filter(profile__status=ProStatus.MODERATION)
+            .values('category__name').annotate(total=Count('pk'))
+            .order_by('-total', 'category__order', 'category__name'))
+    except Exception:
+        logger.exception('Admin queue note failed')
+        return ''
+    parts = [f'{row["category__name"]}: {row["total"]}' for row in rows[:SPECIALITIES_SHOWN]]
+    if len(rows) > SPECIALITIES_SHOWN:
+        parts.append(f'ще {len(rows) - SPECIALITIES_SHOWN}')
+    return ', '.join(parts)
+
+
 def action_items(now=None) -> list[dict]:
     """What waits for a person right now. `target` is (model, query string) of the filtered admin list."""
     now = now or timezone.now()
@@ -112,8 +129,8 @@ def action_items(now=None) -> list[dict]:
         count=Count('pk'), oldest=Min('created_at'), overdue=Count('pk', filter=Q(created_at__lte=warn_at))))
     listings = _safe(_listing_queue)
 
-    def item(label, data, model, query=''):
-        return {'label': label, 'target': (model, query), **data}
+    def item(label, data, model, query='', detail=''):
+        return {'label': label, 'target': (model, query), 'detail': detail, **data}
 
     return [
         item('Заявки без відповіді', leads, Lead, 'unanswered=all'),
@@ -122,7 +139,7 @@ def action_items(now=None) -> list[dict]:
         item('Оголошення на модерації', listings, PendingLocalListingProxy),
         item('Анкети майстрів на модерації',
              _queue(ProProfile.objects.filter(status=ProStatus.MODERATION), 'submitted_at'),
-             ProProfile, f'status__exact={ProStatus.MODERATION}'),
+             ProProfile, f'status__exact={ProStatus.MODERATION}', _waiting_specialities()),
         item('Заявки дилерів на розгляді',
              _queue(DealerApplication.objects.filter(status=DealerApplication.Status.PENDING), 'created_at'),
              DealerApplication, f'status__exact={DealerApplication.Status.PENDING}'),

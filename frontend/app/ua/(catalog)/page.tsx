@@ -87,7 +87,7 @@ export default async function UaCatalogPage({
           <h1 className="text-2xl font-medium text-foreground">{CATALOG_LABEL}</h1>
           <p className="text-sm text-muted-foreground mt-1">Місцеві оголошення від власників</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* «Засів» mode: searches and posting are closed (backend: 404 / 403) — there are no buttons for anyone. */}
           {flags.postingEnabled && (
             <>

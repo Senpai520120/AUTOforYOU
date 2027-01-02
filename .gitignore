@@ -13,6 +13,8 @@ env/
 # Django
 *.sqlite3
 media/
+# a page route of the site, not uploaded files
+!/frontend/app/media/
 staticfiles/
 *.log
 

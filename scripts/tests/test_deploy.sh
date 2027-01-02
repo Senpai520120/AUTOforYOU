@@ -22,8 +22,16 @@ mkdir -p "$BIN" "$STATE"
 cat > "$BIN/docker" <<'MOCK'
 #!/bin/sh
 echo "docker platform=${DOCKER_DEFAULT_PLATFORM:-} tag=${IMAGE_TAG:-} $*" >> "$STUB_LOG"
+# Containers are lines "<service>-<image tag>" in $STUB_STATE/svc_<service>.
 case "$1" in
     info) exit 0 ;;
+    inspect)
+        case " ${STUB_UNHEALTHY:-} " in *" $4 "*) echo unhealthy ;; *) echo healthy ;; esac; exit 0 ;;
+    stop | logs) exit 0 ;;
+    rm)
+        shift
+        for id in "$@"; do sed -i "/^$id\$/d" "$STUB_STATE/svc_${id%-*}"; done
+        exit 0 ;;
     pull)
         case "$2" in
             */autoforyou-"${STUB_PULL_FAIL:-none}":*)
@@ -69,10 +77,30 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 case "$sub" in
-    ps) [ "${STUB_DB_RUNNING:-0}" = 1 ] && echo abc123def; exit 0 ;;
+    ps)
+        for last in "$@"; do :; done
+        if [ "$last" = db ]; then [ "${STUB_DB_RUNNING:-0}" = 1 ] && echo abc123def; exit 0; fi
+        cat "$STUB_STATE/svc_$last" 2> /dev/null; exit 0 ;;
+    config)
+        case "$*" in *--services) printf '%s\n' volume_init db redis backend frontend nginx celery_worker celery_beat bot backup ;; esac
+        exit 0 ;;
     exec)
+        case "$*" in
+            *"nginx -t"*) [ "${STUB_NGINX_BAD:-0}" = 1 ] && exit 1; exit 0 ;;
+            *"-s reload"*) exit 0 ;;
+        esac
         [ "${STUB_NO_DUMMY:-0}" = 1 ] && exit 1; exit 0 ;;
     up)
+        for last in "$@"; do :; done
+        case "$*" in
+            *--dry-run*)
+                if [ "$last" = nginx ]; then [ "${STUB_NGINX_CHANGED:-0}" = 1 ] && echo " Container nginx Recreate"
+                else grep -qx "$last-${IMAGE_TAG:-}" "$STUB_STATE/svc_$last" || echo " Container $last Recreate"; fi
+                exit 0 ;;
+            *--scale*)
+                echo "$last-${IMAGE_TAG:-}" >> "$STUB_STATE/svc_$last"
+                [ "$last:${IMAGE_TAG:-}" = "${STUB_NEW_FAIL:-none}" ] && exit 1 ;;
+        esac
         case "$*" in *"--force-recreate"*) [ "${STUB_NGINX_FAIL:-0}" = 1 ] && exit 1; exit 0 ;; esac
         if [ "${IMAGE_TAG:-}" = "${STUB_UP_FAIL_TAG:-none}" ]; then exit 1; fi
         echo "${IMAGE_TAG:-}" > "$STUB_STATE/last_up_tag"
@@ -87,6 +115,9 @@ echo "curl $*" >> "$STUB_LOG"
 last=$(cat "$STUB_STATE/last_up_tag" 2> /dev/null || echo none)
 if [ "$last" = "${STUB_SMOKE_BAD_TAG:-none}" ]; then printf '503'; else printf '%s' "${STUB_CURL_CODE:-200}"; fi
 MOCK
+printf '#!/bin/sh\nexit 0\n' > "$BIN/sleep"
+echo 'MemAvailable:    4096000 kB' > "$TMP/meminfo"
+echo 'MemAvailable:     102400 kB' > "$TMP/meminfo_low"
 cat > "$BIN/uname" <<'MOCK'
 #!/bin/sh
 [ "$1" = "-m" ] && echo "${STUB_ARCH:-x86_64}" || echo Linux
@@ -115,7 +146,13 @@ new_project() {
     printf '#!/bin/sh\necho "update-cloudflare-ips.sh" >> "$STUB_LOG"\n' > "$P/scripts/update-cloudflare-ips.sh"
     chmod +x "$P/scripts/"*.sh "$P/deploy.sh"
     : > "$STUB_LOG"
-    rm -f "$STATE/last_up_tag" "$STATE/pull_failures"
+    rm -f "$STATE/last_up_tag" "$STATE/pull_failures" "$STATE"/svc_*
+}
+# running <tag> <service>...: containers of the previous deploy are serving.
+running() {
+    local tag=$1 s
+    shift
+    for s in "$@"; do echo "$s-$tag" > "$STATE/svc_$s"; done
 }
 STUB_LOG="$TMP/docker.log"
 export STUB_LOG STUB_STATE="$STATE"
@@ -146,7 +183,7 @@ run_deploy() {
     set +e
     # shellcheck disable=SC2086  # STUB_ENV - several assignments separated by spaces
     OUT=$(cd "$P" && env -i PATH="$BIN:/usr/bin:/bin" HOME="$TMP" STUB_LOG="$STUB_LOG" STUB_STATE="$STATE" \
-        DEPLOY_SMOKE_RETRIES=2 DEPLOY_SMOKE_SLEEP=0 ${STUB_ENV:-} bash ./deploy.sh "$@" 2>&1)
+        DEPLOY_SMOKE_RETRIES=2 DEPLOY_SMOKE_SLEEP=0 DEPLOY_MEMINFO="$TMP/meminfo" ${STUB_ENV:-} bash ./deploy.sh "$@" 2>&1)
     RC=$?
     set -e
 }
@@ -304,7 +341,7 @@ u_line=$(docker_log | grep -n ' up -d --wait' | head -1 | cut -d: -f1)
 if [ -n "$b_line" ] && [ -n "$u_line" ] && [ "$b_line" -lt "$u_line" ]; then ok "deploy: --build builds images before up (no race with pull)"; else bad "deploy: no compose build before up (build=$b_line up=$u_line)"; fi
 s_line=$(docker_log | grep -n ' stop celery_worker celery_beat$' | head -1 | cut -d: -f1)
 if [ -n "$s_line" ] && [ "$s_line" -lt "$u_line" ]; then ok "deploy: worker and beat stopped before up"; else bad "deploy: worker and beat not stopped before up (stop=$s_line up=$u_line)"; fi
-if docker_log | grep -qE ' up -d$'; then ok "deploy: other services (bot, backup) started without --wait"; else bad "deploy: no start of other services"; fi
+if docker_log | grep -qE ' up -d --no-deps volume_init bot backup$'; then ok "deploy: other services (bot, backup) started without --wait"; else bad "deploy: no start of other services"; fi
 contains "deploy: old backend tag removed" "$(docker_log)" "image rm autoforyou-backend:9f9f9f9"
 contains "deploy: old frontend tag removed" "$(docker_log)" "image rm autoforyou-frontend:9f9f9f9"
 lacks "deploy: current tag is not removed" "$(docker_log)" "image rm autoforyou-backend:b2b2b2b"
@@ -585,6 +622,113 @@ new_project; mkenv
 run_deploy --build
 lacks "--build path: no registry download" "$(docker_log)" " pull "
 lacks "--build path: no --no-build" "$(docker_log)" "--no-build"
+
+# ── 5c. The switch without a gap ─────────────────────────────────────────────
+serving_project() { # a1a1a1a is deployed and serving
+    new_project; mkenv
+    mkdir -p "$P/.deploy"; echo a1a1a1a > "$P/.deploy/current_tag"
+    running a1a1a1a backend frontend nginx
+}
+count() { docker_log | grep -cE -- "$1" || true; }
+in_order() { # $1 = case name, then patterns that must appear in this order
+    local name=$1 from=0 next pattern
+    shift
+    for pattern in "$@"; do
+        next=$(docker_log | awk -v from="$from" -v p="$pattern" 'NR > from && index($0, p) {print NR; exit}')
+        if [ -z "$next" ]; then bad "$name (no '$pattern' after line $from)"; return; fi
+        from=$next
+    done
+    ok "$name"
+}
+containers() { tr '\n' ' ' < "$STATE/svc_$1"; }
+
+serving_project
+run_deploy --build --skip-backup
+check "switch: code 0" 0 "$RC"
+in_order "switch: nginx first, then each new container starts before the old one stops" \
+    "nginx -t" "stop celery_worker celery_beat" "--wait-timeout 300 db redis" \
+    "--no-recreate --scale backend=2 backend" "nginx -s reload" " stop backend-a1a1a1a" "nginx -s reload" " rm backend-a1a1a1a" \
+    "--no-recreate --scale frontend=2 frontend" " stop frontend-a1a1a1a" " rm frontend-a1a1a1a" \
+    "--no-deps celery_worker celery_beat"
+check "switch: one backend of the new tag is left" "backend-b2b2b2b " "$(containers backend)"
+check "switch: one frontend of the new tag is left" "frontend-b2b2b2b " "$(containers frontend)"
+check "switch: nginx is not recreated" 0 "$(count 'force-recreate')"
+check "switch: no later up converges backend or frontend" "" \
+    "$(docker_log | awk '/ stop frontend-a1a1a1a/ {after=1} after && / up / && !/--no-deps/')"
+
+serving_project
+STUB_ENV="STUB_NEW_FAIL=backend:b2b2b2b" run_deploy --build --skip-backup
+check "new backend fails: code 1" 1 "$RC"
+check "new backend fails: the old one is still there, the new one is gone" "backend-a1a1a1a " "$(containers backend)"
+check "new backend fails: the old one was never stopped" 0 "$(count ' stop backend-a1a1a1a')"
+contains "new backend fails: its log is shown before removal" "$(docker_log)" "logs --tail 50 backend-b2b2b2b"
+check "new backend fails: the frontend is not touched" "frontend-a1a1a1a " "$(containers frontend)"
+check "new backend fails: the rollback starts no second container" 1 "$(count '--scale')"
+contains "new backend fails: rollback done" "$OUT" "Rollback to a1a1a1a done"
+in_order "new backend fails: worker and beat are started again" " rm backend-b2b2b2b" "tag=a1a1a1a" "--no-deps celery_worker celery_beat"
+
+serving_project
+STUB_ENV="STUB_NEW_FAIL=frontend:b2b2b2b" run_deploy --build --skip-backup
+check "new frontend fails: code 1" 1 "$RC"
+check "new frontend fails: backend is back on the old tag" "backend-a1a1a1a " "$(containers backend)"
+check "new frontend fails: the old frontend stays" "frontend-a1a1a1a " "$(containers frontend)"
+
+serving_project
+STUB_ENV="STUB_NGINX_BAD=1" run_deploy --build --skip-backup
+check "refused nginx config: code 1" 1 "$RC"
+contains "refused nginx config: message" "$OUT" "nginx keeps serving the old one"
+for forbidden in ' stop ' ' --scale ' 'force-recreate' '-s reload'; do
+    check "refused nginx config: no '$forbidden'" 0 "$(count "$forbidden")"
+done
+
+serving_project
+STUB_ENV="STUB_NGINX_CHANGED=1" run_deploy --build --skip-backup
+check "nginx changed by compose: code 0" 0 "$RC"
+check "nginx changed by compose: not rendered in the old container" 0 "$(count 'nginx -t')"
+check "nginx changed by compose: recreated once" 1 "$(count 'force-recreate .*nginx$')"
+
+serving_project
+STUB_ENV="STUB_UNHEALTHY=nginx-a1a1a1a" run_deploy --build --skip-backup
+check "unhealthy nginx: recreated" 1 "$(count 'force-recreate .*nginx$')"
+
+serving_project
+running b2b2b2b backend frontend
+run_deploy --skip-backup
+check "same images again: code 0" 0 "$RC"
+check "same images again: nothing is replaced" 0 "$(count ' --scale | stop (backend|frontend)-')"
+
+serving_project
+printf 'backend-a1a1a1a\nbackend-dead\n' > "$STATE/svc_backend"
+STUB_ENV="STUB_UNHEALTHY=backend-dead" run_deploy --build --skip-backup
+check "leftover of an interrupted deploy: code 0" 0 "$RC"
+in_order "leftover of an interrupted deploy: removed before the switch" " rm backend-dead" "--scale backend=2"
+check "leftover of an interrupted deploy: one backend is left" "backend-b2b2b2b " "$(containers backend)"
+
+serving_project
+STUB_ENV="DEPLOY_MEMINFO=$TMP/meminfo_low" run_deploy --build --skip-backup
+check "low memory: code 0" 0 "$RC"
+contains "low memory: message" "$OUT" "restarted with a gap"
+check "low memory: no second container" 0 "$(count ' --scale ')"
+for service in backend frontend; do
+    check "low memory: compose replaces $service" 1 "$(count "up -d --wait --wait-timeout 300 $service\$")"
+done
+serving_project
+STUB_ENV="DEPLOY_MEMINFO=$TMP/meminfo_low DEPLOY_OVERLAP_MIN_MB=50" run_deploy --build --skip-backup
+check "DEPLOY_OVERLAP_MIN_MB lowers the need: both switch" 2 "$(count ' --scale ')"
+
+serving_project
+run_deploy --build --skip-backup --recreate
+check "--recreate: code 0" 0 "$RC"
+check "--recreate: no second container and no reload" 0 "$(count ' --scale |-s reload|--dry-run')"
+in_order "--recreate: the old way" "stop celery_worker celery_beat" \
+    "db redis backend frontend celery_worker celery_beat" "force-recreate --wait --wait-timeout 300 nginx"
+
+new_project; mkenv
+run_deploy
+check "first deploy: no second container" 0 "$(count ' --scale ')"
+for service in backend frontend; do
+    check "first deploy: $service is started" 1 "$(count "up -d --wait --wait-timeout 300 $service\$")"
+done
 
 # ── 6. server-setup.sh: a repeated run does not create a second swap ─────────
 # Stubs of root commands; swap state and generated files live in the sandbox.

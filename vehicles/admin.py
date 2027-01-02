@@ -52,6 +52,9 @@ class VehicleMakeAdmin(admin.ModelAdmin):
     inlines = [VehicleMakeAliasInline, VehicleModelInline]
     actions = ['merge']
 
+    def object_actions(self, request, obj):
+        return []  # merging needs several makes, chosen in the list
+
     @admin.action(description="Об'єднати марки", permissions=['change'])
     def merge(self, request, queryset):
         makes = list(queryset)

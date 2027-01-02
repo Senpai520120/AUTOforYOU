@@ -2,9 +2,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { FIELD_CLASS } from '@/components/local/field-classes';
 import { Button } from '@/components/shadcn/button';
-import { Input } from '@/components/shadcn/input';
 import EngineVolumeSelect from '@/components/forms/EngineVolumeSelect';
-import { otherSpelling, useMakes } from '@/components/local/MakeModelSelect';
+import { CatalogField, useMakes } from '@/components/local/MakeModelSelect';
 import { POPULAR_MAKES, POPULAR_MAKES_FIRST } from '@/lib/popular-makes';
 import { Label } from '@/components/shadcn/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/shadcn/tabs';
@@ -129,14 +128,8 @@ function CatalogForm() {
   return (
     <form action="/ua" method="get" data-testid="hero-catalog-form"
       onSubmit={() => sendMetric('home_cta_hero')} className="grid gap-3 sm:grid-cols-2">
-      <div>
-        <Label htmlFor="hero-make" className="mb-1.5">{L.make}</Label>
-        <Input id="hero-make" name="make" maxLength={50} list="hero-make-options" autoComplete="off"
-          value={make} onChange={e => setMake(e.target.value)} />
-        <datalist id="hero-make-options">
-          {makes?.map(m => <option key={m.id} value={m.name}>{otherSpelling(m, make)}</option>)}
-        </datalist>
-      </div>
+      <CatalogField id="hero-make" name="make" maxLength={50} label={L.make} value={make} onChange={setMake}
+        items={makes ?? []} labelClassName="mb-1.5 block text-sm font-medium" />
       <div>
         <Label htmlFor="hero-price-max" className="mb-1.5">{L.priceMax}</Label>
         <NumberInput id="hero-price-max" name="price_max" integer min={1} />

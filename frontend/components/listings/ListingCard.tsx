@@ -1,6 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
-import { isLocalMediaUrl } from '@/lib/media';
+import MediaImage from '@/components/ui/MediaImage';
 import { Listing } from '@/lib/types';
 import { listingSlug } from '@/lib/utils';
 import Badge from '@/components/ui/Badge';
@@ -30,14 +29,14 @@ export default function ListingCard({ listing, priority = false }: { listing: Li
         <div className="relative h-48 bg-muted">
           <LinkPending />
           {imgSrc ? (
-            <Image
+            <MediaImage
               src={imgSrc}
               alt={altText}
               fill
               {...(priority ? { loading: 'eager', fetchPriority: 'high' } as const : {})}
               className="object-cover"
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-              unoptimized={!primaryImg?.image || isLocalMediaUrl(imgSrc)}
+              unoptimized={!primaryImg?.image}
             />
           ) : (
             <div className="flex items-center justify-center h-full text-muted-foreground" aria-label="Фото відсутнє">
