@@ -3,7 +3,7 @@
 ## 2027-01-02 — 9.99 side panel of the cabinet and profile photo, branch `feat/cabinet-sidebar`
 - Panel on `/me…` from lg, folds to icons (cookie `cabinet_sidebar`); one list of sections in `lib/cabinet-menu.ts`; the counters are asked once (`UnreadCountsPoller`).
 - Photo on the greeting card of `/me` and in the phone header; saving the profile leads to `/me` with a one-time message.
-- Checked: tsc, eslint, Vitest, `npm run build`. Not run: Playwright (`cabinet-sidebar.spec.ts` and the changed specs), the site in Docker, a real phone, security-reviewer.
+- Checked: tsc, eslint, Vitest (759), `npm run build`, Playwright of the changed screens in Chromium and mobile Chrome (23 specs, then the 9 affected by the last fixes: 158 passed), the site in Docker. Not run: `mobile-safari`, a real iPhone. Open: the `/cookies` page does not name `cabinet_sidebar` (owner).
 - Open: the `/cookies` page does not list `cabinet_sidebar`.
 
 ## 2027-01-02 — sources of current data on the running site, branch `fix/recalls-no-match`

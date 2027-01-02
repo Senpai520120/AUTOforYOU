@@ -37,6 +37,18 @@ test.describe('login check failure', () => {
     });
   }
 
+  test('the menus do not offer to sign in to a person who may be signed in', async ({ page, header }) => {
+    await page.route(PROFILE, answer(503));
+    await page.goto(PRIVATE_PAGE);
+    await expect(notice(page)).toBeVisible();
+    await expect(header.loginLink).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const menu = await header.openMenu();
+    await expect(menu.getByRole('group', { name: 'Каталог' })).toBeVisible();
+    await expect(menu.getByRole('link', { name: 'Увійти' })).toHaveCount(0);
+  });
+
   test('the access token expired, and the session refresh answered 503: this is not a logout', async ({ page }) => {
     await page.route(PROFILE, answer(401));
     await page.route(REFRESH, answer(503));

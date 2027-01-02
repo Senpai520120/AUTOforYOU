@@ -25,6 +25,8 @@ type Story = StoryObj<typeof meta>;
 
 export const Anonymous: Story = {};
 
+export const IdentityUnknown: Story = { args: { identityUnknown: true } };
+
 export const SignedIn: Story = { args: { user, unreadMessages: 2, unreadNotifications: 11 } };
 
 export const Broker: Story = { args: { user: { ...user, email: 'broker@example.test', role: 'broker' } } };

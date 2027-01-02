@@ -107,7 +107,7 @@ function Group({ group, currentHref, collapsed }: { group: SideNavGroup; current
 
 /**
  * A dark side panel that folds to its icons. It knows nothing about what it lists. The height leaves room for the
- * page header, so that the footer is on the screen before any scrolling.
+ * page header and the announcement bar, so that the footer is on the screen before any scrolling.
  */
 export default function SideNav({ title, icon: TitleIcon, groups, loading = false, currentHref, collapsed, onToggle, footer }: Props) {
   const toggleLabel = collapsed ? 'Розгорнути меню' : 'Згорнути меню';
@@ -115,7 +115,7 @@ export default function SideNav({ title, icon: TitleIcon, groups, loading = fals
   return (
     <div data-on-dark data-testid="side-nav"
       className={cn(
-        'flex max-h-[calc(100dvh-7rem)] flex-col rounded-3xl border border-header-foreground/15 bg-header text-header-foreground shadow-xl transition-[width] duration-200 motion-reduce:transition-none supports-[backdrop-filter]:bg-header/90 supports-[backdrop-filter]:backdrop-blur-md',
+        'flex max-h-[calc(100dvh-10rem)] flex-col rounded-3xl border border-header-foreground/15 bg-header text-header-foreground shadow-xl transition-[width] duration-200 motion-reduce:transition-none supports-[backdrop-filter]:bg-header/90 supports-[backdrop-filter]:backdrop-blur-md',
         collapsed ? 'w-18' : 'w-64',
       )}>
       <div className={cn('flex items-center gap-2 p-2', collapsed && 'justify-center')}>

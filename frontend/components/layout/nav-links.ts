@@ -11,8 +11,6 @@ export interface NavLink {
   label: string;
   /** Shown in the mobile menu; the desktop row is words only. */
   icon: LucideIcon;
-  /** Extra class, e.g. the accent on the catalog in the mobile menu. */
-  className?: string;
   /** Below xl the desktop row has no room: the section moves into "more" with its text. */
   foldable?: boolean;
 }
@@ -24,7 +22,7 @@ const importHref = (context: SectionContext) => ['/prigon', '/how-it-works'].fin
 export function mainLinks(context: SectionContext): NavLink[] {
   const imports = importHref(context);
   return visibleLinks([
-    { href: '/ua', label: NAV_MENU_LABELS.catalog, icon: CarFront, className: 'text-accent' },
+    { href: '/ua', label: NAV_MENU_LABELS.catalog, icon: CarFront },
     ...(imports ? [{ href: imports, label: NAV_MENU_LABELS.import, icon: Ship }] : []),
     { href: '/services', label: NAV_MENU_LABELS.masters, icon: Wrench },
     { href: '/calculator', label: NAV_MENU_LABELS.calculator, icon: cabinetIcon('/calculator'), foldable: true },

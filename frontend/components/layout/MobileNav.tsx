@@ -23,14 +23,15 @@ interface Props {
   infoLinks: NavLink[];
   /** Submitting a listing is open: the separate button. */
   sell: boolean;
-  /** null — a guest. */
+  /** null — a guest, unless `identityUnknown`. */
   user: User | null;
+  identityUnknown: boolean;
   accountLinks: AccountLink[];
   onLogout: () => void;
 }
 
 /** Burger menu below lg: a side sheet with the same items as the desktop header. */
-export default function MobileNav({ links, infoLinks, sell, user, accountLinks, onLogout }: Props) {
+export default function MobileNav({ links, infoLinks, sell, user, identityUnknown, accountLinks, onLogout }: Props) {
   const pathname = usePathname();
   // Open "on this route": a pathname change closes the menu without setState in an effect.
   const [openPath, setOpenPath] = useState<string | null>(null);
@@ -42,7 +43,7 @@ export default function MobileNav({ links, infoLinks, sell, user, accountLinks, 
   const isCurrent = (href: string) => pathname === href || (href !== '/me' && pathname.startsWith(`${href}/`));
   const navLink = (l: NavLink & Partial<Pick<AccountLink, 'unread' | 'unreadText'>>) => (
     <Link key={l.href} href={l.href} onClick={close} aria-current={isCurrent(l.href) ? 'page' : undefined}
-      className={cn(item, l.className)}>
+      className={item}>
       <RowContent icon={l.icon} label={l.label} />
       {!!l.unread && <CountBadge count={l.unread} text={l.unreadText} tone="accent" className="ml-auto" />}
     </Link>
@@ -64,7 +65,7 @@ export default function MobileNav({ links, infoLinks, sell, user, accountLinks, 
         </Button>
       </SheetTrigger>
       <SheetContent data-on-dark showCloseButton={false} aria-describedby={undefined}
-        className="inset-y-2 right-2 h-auto gap-0 overflow-y-auto rounded-3xl border border-header-foreground/15 bg-header text-header-foreground shadow-xl supports-[backdrop-filter]:bg-header/90 supports-[backdrop-filter]:backdrop-blur-md">
+        className="inset-y-auto top-2 right-2 h-[calc(100dvh-1rem)] gap-0 overflow-hidden rounded-3xl border border-header-foreground/15 bg-header text-header-foreground shadow-xl supports-[backdrop-filter]:bg-header/90 supports-[backdrop-filter]:backdrop-blur-md">
         <div className="flex items-center justify-between py-2 pr-2 pl-5">
           <SheetTitle className="text-header-foreground">Меню</SheetTitle>
           <SheetClose asChild>
@@ -74,31 +75,36 @@ export default function MobileNav({ links, infoLinks, sell, user, accountLinks, 
             </Button>
           </SheetClose>
         </div>
-        <nav aria-label="Мобільне меню" className="flex flex-1 flex-col px-2 py-1">
-          {/* One column, groups with captions; icons on every item (owner, 2027-01-02, replaces 10.36 item 6). */}
-          {user && (
-            <Link href="/me/profile" onClick={close} className={cn(item, 'min-h-14 px-2')}>
-              <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={44} eager />
-              <span className="min-w-0 truncate">{ownDisplayName(user) || user.email}</span>
-            </Link>
-          )}
-          {sell && (
-            <Link href="/local/new" onClick={close} className="mx-2 my-2 flex min-h-11 shrink-0 items-center justify-center rounded-full border border-header-foreground/40 px-4 text-sm font-medium hover:bg-header-foreground/10">
-              {SELL_LABEL}
-            </Link>
-          )}
-          {links.length > 0 && <MenuGroup title="Каталог">{links.map(navLink)}</MenuGroup>}
-          <MenuGroup title="Кабінет">
-            {user ? accountLinks.map(navLink) : (
-              <>
-                <Link href="/login" onClick={close} className={item}><RowContent icon={LogIn} label="Увійти" /></Link>
-                <Link href="/register" onClick={close} className={item}><RowContent icon={UserPlus} label="Реєстрація" /></Link>
-              </>
+        <nav aria-label="Мобільне меню" className="flex min-h-0 flex-1 flex-col">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-2 py-1">
+            {/* One column, groups with captions; icons on every item (owner, 2027-01-02, replaces 10.36 item 6). */}
+            {user && (
+              <Link href="/me/profile" onClick={close} className={cn(item, 'min-h-14 px-2')}>
+                <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={44} eager />
+                <span className="min-w-0 truncate">{ownDisplayName(user) || user.email}</span>
+              </Link>
             )}
-          </MenuGroup>
-          {infoLinks.length > 0 && <MenuGroup title="Інформація">{infoLinks.map(navLink)}</MenuGroup>}
+            {sell && (
+              <Link href="/local/new" onClick={close} className="mx-2 my-2 flex min-h-11 shrink-0 items-center justify-center rounded-full border border-header-foreground/40 px-4 text-sm font-medium hover:bg-header-foreground/10">
+                {SELL_LABEL}
+              </Link>
+            )}
+            {links.length > 0 && <MenuGroup title="Каталог">{links.map(navLink)}</MenuGroup>}
+            {!identityUnknown && (
+              <MenuGroup title="Кабінет">
+                {user ? accountLinks.map(navLink) : (
+                  <>
+                    <Link href="/login" onClick={close} className={item}><RowContent icon={LogIn} label="Увійти" /></Link>
+                    <Link href="/register" onClick={close} className={item}><RowContent icon={UserPlus} label="Реєстрація" /></Link>
+                  </>
+                )}
+              </MenuGroup>
+            )}
+            {infoLinks.length > 0 && <MenuGroup title="Інформація">{infoLinks.map(navLink)}</MenuGroup>}
+          </div>
+          {/* Outside the scrolled list: on the screen whatever the browser bar covers. */}
           {user && (
-            <div className="mt-auto shrink-0 border-t border-header-foreground/10 pt-2 pb-1">
+            <div className="shrink-0 border-t border-header-foreground/10 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
               <button type="button" onClick={() => { close(); onLogout(); }} className={item}>
                 <RowContent icon={LogOut} label={ACCOUNT_MENU_LABELS.logout} />
               </button>

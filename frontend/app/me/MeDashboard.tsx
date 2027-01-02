@@ -139,7 +139,7 @@ export default function MeDashboard({ sections }: { sections: SiteSections }) {
           <Link href="/me/profile" aria-label="Фото профілю" className="shrink-0 rounded-full">
             <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={56} eager />
           </Link>
-          <div>
+          <div className="min-w-0 wrap-anywhere">
             <h1 className="font-medium text-foreground text-lg">{accountName(user)}</h1>
             {user.email && <p className="text-muted-foreground text-sm">{user.email}</p>}
             {declared.length > 0 && (

@@ -106,6 +106,18 @@ test.describe('9.99 side panel of the cabinet', () => {
     await expect(panel(page)).toHaveCount(0);
   });
 
+  test('a long email does not squeeze the photo of the greeting @mobile', async ({ page }) => {
+    await page.route('**/api/v1/auth/profile/', async route => {
+      const json = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...json, email: `${'long'.repeat(12)}@e2e.test` } });
+    });
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.goto('/me');
+    const box = (await page.getByRole('main').getByRole('link', { name: 'Фото профілю' }).boundingBox())!;
+    expect(Math.round(box.width)).toBe(Math.round(box.height));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
   test('not on a phone @mobile', async ({ page }) => {
     await page.goto('/me');
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
@@ -126,6 +138,10 @@ test.describe('9.99 side panel of the cabinet', () => {
     await expect(items).not.toHaveCount(0);
     for (const item of await items.all()) await expect(item.locator('svg')).toHaveCount(1);
     await expect(menu.getByRole('button', { name: 'Вийти' }).locator('svg')).toHaveCount(1);
+
+    // One item is current, and signing out is on the screen without scrolling the list.
+    await expect(menu.locator('[aria-current="page"]')).toHaveText(['Кабінет']);
+    await expect(menu.getByRole('button', { name: 'Вийти' })).toBeInViewport({ ratio: 1 });
 
     await page.keyboard.press('Escape');
     await expect(header.burger).toHaveAttribute('aria-expanded', 'false');

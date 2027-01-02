@@ -22,6 +22,8 @@ import { ICON_STROKE } from '@/lib/utils';
 export interface HeaderViewProps {
   sections: SiteSections;
   user: User | null;
+  /** The sign-in check failed: this may be a signed-in person, so nothing offers to sign in. */
+  identityUnknown?: boolean;
   unreadMessages: number;
   unreadNotifications: number;
   feedUnseen?: number;
@@ -40,7 +42,7 @@ function IconLink({ href, label, icon: Icon, unread = 0 }: { href: string; label
 }
 
 /** Header markup without data fetching, so that Storybook can show every state. */
-export default function HeaderView({ sections, user, unreadMessages, unreadNotifications, feedUnseen = 0, onLogout }: HeaderViewProps) {
+export default function HeaderView({ sections, user, identityUnknown = false, unreadMessages, unreadNotifications, feedUnseen = 0, onLogout }: HeaderViewProps) {
   const context = { ...sections, user };
   const navLinks = mainLinks(context);
   const more = moreLinks(context);
@@ -108,13 +110,13 @@ export default function HeaderView({ sections, user, unreadMessages, unreadNotif
                 </DropdownMenuContent>
               </DropdownMenu>
             </>
-          ) : (
+          ) : !identityUnknown && (
             <>
               <Link href="/login" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Увійти</Link>
               <Link href="/register" className="hidden sm:inline-flex items-center min-h-11 px-1 hover:text-accent transition-colors">Реєстрація</Link>
             </>
           )}
-          <MobileNav links={navLinks} infoLinks={more} sell={sell} user={user} accountLinks={account} onLogout={onLogout} />
+          <MobileNav links={navLinks} infoLinks={more} sell={sell} user={user} identityUnknown={identityUnknown} accountLinks={account} onLogout={onLogout} />
         </div>
       </div>
     </header>
