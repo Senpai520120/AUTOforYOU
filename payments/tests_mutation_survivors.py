@@ -7,15 +7,20 @@ providers: the LiqPay mode matrix (LIQPAY_MODE x keys x LIQPAY_SANDBOX), countin
 from datetime import datetime, timedelta
 from datetime import timezone as dt_timezone
 from decimal import Decimal
+from unittest import mock
 from unittest.mock import patch
 
+from celery.exceptions import Retry
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 
 from integrations.base import MODE_DEMO, MODE_OFF, MODE_REAL
 from local_listings.models import LocalListing, PromotionTariff
 from payments.models import Payment
 from payments.providers import LiqPayProvider, unavailable_response
-from payments.services import _apply_local_listing_promote, apply_payment_effect
+from payments.services import _apply_local_listing_promote, apply_payment_effect, mark_refunded
+from payments.tasks import alert_not_applied, remind_not_applied
+from payments.tests_not_applied import NotAppliedTestCase
 from tests.factories import make_listing, make_local_listing, make_user, make_vehicle
 
 NOW = datetime(2026, 6, 1, 12, 0, tzinfo=dt_timezone.utc)
@@ -198,3 +203,30 @@ class LiqPayModeMatrixTests(SimpleTestCase):
         response = unavailable_response()
         self.assertEqual(response.status_code, 503)
         self.assertIs(response.data['configured'], False)
+
+
+@override_settings(FAILED_TASK_ALERT_CHAT_ID='', FAILED_TASK_ALERT_EMAIL='owner@test.com')
+class UndeliveredAlertTests(NotAppliedTestCase):
+    """The letter is delivered inside the task: a queued one would count as sent while the mail server is down."""
+
+    def run_with_dead_mail(self, task, *args):
+        with mock.patch('integrations.email.deliver_email', side_effect=OSError), \
+                mock.patch('integrations.tasks.send_email_task.delay'), \
+                mock.patch.object(task, 'retry', side_effect=Retry), \
+                self.assertRaises(Retry):
+            task(*args)
+
+    def paid(self):
+        payment = self.order(status=Payment.Status.COMPLETED)
+        Payment.objects.filter(pk=payment.pk).update(updated_at=timezone.now() - timedelta(days=2))
+        return payment
+
+    def test_an_alert_that_did_not_leave_is_retried(self):
+        self.run_with_dead_mail(alert_not_applied, self.paid().pk)
+
+    def test_a_reminder_that_did_not_leave_is_retried(self):
+        self.paid()
+        self.run_with_dead_mail(remind_not_applied)
+
+    def test_a_manual_refund_of_a_paid_order_reports_success(self):
+        self.assertIs(mark_refunded(self.paid()), True)

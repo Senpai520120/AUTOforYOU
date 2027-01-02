@@ -2,6 +2,7 @@
 import io
 import os
 import tempfile
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -9,14 +10,16 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, override_settings
 from PIL import Image
+from PIL.JpegImagePlugin import JpegImageFile
 
 from core import monitoring, safe_download, watchdog
 from core.analytics import mask
 from core.attribution import _clean_page, _clean_referrer
 from core.phones import normalize_phone
+from core.safe_download import make_client
 from core.secret_key import check_debug_hosts
 from core.throttles import PageDataThrottle
-from core.uploads import ImageUploadError, sanitize_image
+from core.uploads import ImageUploadError, private_media_storage, sanitize_image
 
 # Code, the shortest and the longest number, may it begin with zero. Written out by hand: comparing the table of the
 # code with itself would prove nothing.
@@ -184,3 +187,49 @@ class DownloadEdgeTests(SimpleTestCase):
             with self.subTest(options=options), self.assertRaises(safe_download.DownloadRejected):
                 self.body(*chunks, **options)
         self.assertEqual(self.body(b'a', declared='x'), b'a')
+
+
+def _upload(img, fmt='PNG'):
+    buf = BytesIO()
+    img.save(buf, format=fmt)
+    return SimpleUploadedFile(f'p.{fmt.lower()}', buf.getvalue())
+
+
+def _stripes(size, horizontal):
+    """Red, green and blue thirds: the middle square of it is green only."""
+    width, height = size
+    img = Image.new('RGB', size)
+    for index, colour in enumerate(('red', 'lime', 'blue')):
+        box = ((index * width // 3, 0, (index + 1) * width // 3, height) if horizontal
+               else (0, index * height // 3, width, (index + 1) * height // 3))
+        img.paste(colour, box)
+    return img
+
+
+class UploadGeometryTests(SimpleTestCase):
+    def test_the_square_is_cut_from_the_middle(self):
+        for size, horizontal in (((300, 100), True), ((100, 300), False)):
+            with self.subTest(size=size):
+                result = sanitize_image(_upload(_stripes(size, horizontal)), square=True)
+                with Image.open(result) as square:
+                    self.assertEqual((square.size, square.getcolors()), ((100, 100), [(10000, (0, 255, 0))]))
+
+    def test_a_picture_of_exactly_the_smallest_side_is_accepted(self):
+        result = sanitize_image(_upload(Image.new('RGB', (64, 80))), min_side=64)
+        with Image.open(result) as img:
+            self.assertEqual(img.size, (64, 80))
+
+    def test_a_large_jpeg_is_decoded_already_reduced(self):
+        with patch.object(JpegImageFile, 'draft', autospec=True, side_effect=JpegImageFile.draft) as draft:
+            sanitize_image(_upload(Image.new('RGB', (800, 600)), 'JPEG'), max_side=100)
+        self.assertEqual(draft.call_args_list[0].args[1:], (None, (100, 100)))
+
+
+class OutboundSafetyTests(SimpleTestCase):
+    def test_the_download_client_ignores_proxy_and_netrc_settings_of_the_machine(self):
+        with make_client() as client:
+            self.assertIs(client.trust_env, False)
+
+    @override_settings(USE_S3=True)
+    def test_private_files_in_the_bucket_are_never_overwritten(self):
+        self.assertIs(private_media_storage().file_overwrite, False)

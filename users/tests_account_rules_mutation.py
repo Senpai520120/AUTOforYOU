@@ -1,17 +1,44 @@
 """Account rules that the mutation run found untested: what a ban gives back, whose session it is, where a sign-in leads."""
+import os
+import shutil
+import tempfile
+import time
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from asgiref.sync import async_to_sync
+from django.conf import settings
+from django.core import mail
+from django.core.files.base import ContentFile
+from django.core.files.storage import FileSystemStorage, default_storage
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from audit.models import AuditLog
 from integrations.captcha import HoneypotVerifier, issue_form_token
+from local_listings.models import DealerPage
+from messaging.models import Conversation
+from services.models import RequestOffer
 from telegram_bot.phone_verify import NOT_LINKED, OK, TelegramContactVerifier, mask_phone
 from tests.base import CleanCacheTestCase
-from tests.factories import make_broker, make_staff, make_user
-from users.models import UserBlock, UserSession
+from tests.factories import (
+    TEST_PASSWORD,
+    auth_client,
+    make_broker,
+    make_offer,
+    make_open_request,
+    make_pro,
+    make_region_city,
+    make_staff,
+    make_user,
+)
+from users.avatars import delete_orphan_files
+from users.emails import send_email_change_confirmation
+from users.export import build_user_export
+from users.jwt import VersionedRefreshToken
+from users.models import CustomUser, EmailChangeUndo, UserBlock, UserSession
 from users.new_account import (
     NewAccountLimit,
     _refuse_if_full,
@@ -28,9 +55,12 @@ from users.services import (
     block_user,
     change_block_term,
     keep_disabled_after_block,
+    schedule_account_deletion,
     unblock_user,
 )
 from users.social import current_session_id
+from users.tasks import anonymize_due_accounts
+from users.tests_email_change import THIEF, UndoTestCase
 from users.tokens import email_verification_token
 
 
@@ -228,3 +258,192 @@ class NewAccountEdgeTests(TestCase):
                         patch('users.new_account._refuse_if_full') as refuse:
                     check(user)
                     self.assertEqual(refuse.called, bool(limit))
+
+
+LOGIN_URL = '/api/v1/auth/token/'
+REFRESH_URL = '/api/v1/auth/token/refresh/'
+
+
+class DeletionScheduleTests(CleanCacheTestCase):
+    def scheduled(self, since, days=30):
+        user = make_user()
+        CustomUser.objects.filter(pk=user.pk).update(deletion_scheduled_at=since, deletion_grace_days=days)
+        return user
+
+    def test_an_account_still_inside_its_term_does_not_stop_the_later_ones(self):
+        waiting = self.scheduled(timezone.now())
+        due = self.scheduled(timezone.now() - timedelta(days=31))
+        self.assertEqual(anonymize_due_accounts(), 1)
+        self.assertIsNotNone(CustomUser.objects.get(pk=due.pk).deleted_at)
+        self.assertIsNone(CustomUser.objects.get(pk=waiting.pk).deleted_at)
+
+    def test_the_term_is_over_at_its_exact_end(self):
+        now = timezone.now()
+        self.scheduled(now - timedelta(days=30))
+        with patch('django.utils.timezone.now', return_value=now):
+            self.assertEqual(anonymize_due_accounts(), 1)
+
+    def test_a_repeated_request_sends_no_second_letter(self):
+        user = make_user()
+        for _ in range(2):
+            with self.captureOnCommitCallbacks(execute=True):
+                schedule_account_deletion(user)
+        self.assertEqual(len(mail.outbox), 1)
+
+
+class OrphanPhotoCleanUpTests(CleanCacheTestCase):
+    def setUp(self):
+        super().setUp()
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        self.enterContext(override_settings(MEDIA_ROOT=media))
+
+    def old_file(self, name):
+        default_storage.save(name, ContentFile(b'x'))
+        moment = time.time() - timedelta(days=2).total_seconds()
+        os.utime(default_storage.path(name), (moment, moment))
+        return name
+
+    def test_a_missing_first_folder_does_not_hide_the_second(self):
+        orphan = self.old_file('avatars/thumbs/lost.jpg')
+        listdir = FileSystemStorage.listdir
+
+        def only_thumbs_exist(storage, path):
+            if path == 'avatars':
+                raise FileNotFoundError(path)
+            return listdir(storage, path)
+
+        with patch.object(FileSystemStorage, 'listdir', only_thumbs_exist):
+            self.assertEqual(delete_orphan_files(), 1)
+        self.assertFalse(default_storage.exists(orphan))
+
+    def test_a_photo_in_use_does_not_stop_the_files_listed_after_it(self):
+        used, orphan = self.old_file('avatars/used.jpg'), self.old_file('avatars/lost.jpg')
+        CustomUser.objects.filter(pk=make_user().pk).update(avatar=used)
+
+        def used_first(storage, path):
+            return [], ['used.jpg', 'lost.jpg'] if path == 'avatars' else []
+
+        with patch.object(FileSystemStorage, 'listdir', used_first):
+            self.assertEqual(delete_orphan_files(), 1)
+        self.assertFalse(default_storage.exists(orphan))
+        self.assertTrue(default_storage.exists(used))
+
+
+class SessionEdgeTests(CleanCacheTestCase):
+    def sign_in(self):
+        user = make_user()
+        client = APIClient()
+        response = client.post(LOGIN_URL, {'email': user.email, 'password': TEST_PASSWORD}, format='json')
+        self.assertEqual(response.status_code, 200)
+        return client.cookies[settings.AUTH_COOKIE_REFRESH_NAME].value
+
+    def refresh(self, token):
+        return APIClient().post(REFRESH_URL, {'refresh': token}, format='json')
+
+    @override_settings(SID_REQUIRED_FROM=timezone.localdate().max)
+    def test_the_first_refresh_of_an_old_token_records_the_rotation_of_its_new_session(self):
+        user = make_user()
+        response = self.refresh(str(VersionedRefreshToken.for_user(user)))
+        self.assertEqual(response.status_code, 200)
+        issued = VersionedRefreshToken(response.cookies[settings.AUTH_COOKIE_REFRESH_NAME].value)
+        self.assertEqual(UserSession.objects.get(user=user).refresh_jti, issued['jti'])
+
+    def test_no_second_chance_when_the_replacing_token_is_revoked_too(self):
+        first = self.sign_in()
+        second = self.refresh(first).cookies[settings.AUTH_COOKIE_REFRESH_NAME].value
+        VersionedRefreshToken(second).blacklist()
+        self.assertEqual(self.refresh(first).status_code, 401)
+
+    def test_a_refresh_without_any_token_is_401(self):
+        self.assertEqual(APIClient().post(REFRESH_URL, {}, format='json').status_code, 401)
+
+    @override_settings(CAPTCHA_LOGIN_AFTER_FAILURES=1)
+    def test_captcha_stays_required_after_the_threshold_is_passed(self):
+        body = {'email': 'nobody@test.com', 'password': 'wrong'}
+        APIClient().post(LOGIN_URL, body, format='json')
+        response = APIClient().post(LOGIN_URL, body, format='json')
+        self.assertIs(response.json()['captcha_required'], True)
+
+
+class RehashFlagTests(CleanCacheTestCase):
+    def test_an_account_created_without_a_password_starts_with_no_revocation(self):
+        user = CustomUser.objects.create_user_without_email()
+        self.assertEqual(user.session_version, 0)
+
+    def test_a_password_change_after_an_async_check_still_ends_sessions(self):
+        user = make_user()
+        async_to_sync(user.acheck_password)(TEST_PASSWORD)
+        user.set_password('another-pass-123')
+        user.save()
+        user.refresh_from_db()
+        self.assertEqual(user.session_version, 1)
+
+
+class NewAccountBoundaryTests(CleanCacheTestCase):
+    @override_settings(NEW_ACCOUNT_DAYS=7)
+    def test_the_account_is_not_new_at_the_exact_end_of_the_period(self):
+        user = make_user()
+        with patch('django.utils.timezone.now', return_value=user.created_at + timedelta(days=7)):
+            self.assertIs(is_restricted(user), False)
+
+    def started_direct(self):
+        user = make_user()
+        Conversation.objects.create(initiator=user, direct_key=f'{user.pk}:999999')
+        return user
+
+    @override_settings(DIRECT_DIALOGS_PER_DAY=1, NEW_ACCOUNT_DIRECT_DIALOGS_PER_DAY=-1)
+    def test_a_negative_new_account_limit_keeps_the_common_one(self):
+        with self.assertRaises(NewAccountLimit):
+            check_new_direct_dialog(self.started_direct())
+
+    @override_settings(DIRECT_DIALOGS_PER_DAY=1, NEW_ACCOUNT_DIRECT_DIALOGS_PER_DAY=3)
+    def test_a_new_account_never_gets_more_than_the_common_limit(self):
+        with self.assertRaises(NewAccountLimit):
+            check_new_direct_dialog(self.started_direct())
+
+    @override_settings(DIRECT_DIALOGS_PER_DAY=-1, NEW_ACCOUNT_DIRECT_DIALOGS_PER_DAY=1)
+    def test_the_new_account_limit_works_when_the_common_one_is_off(self):
+        with self.assertRaises(NewAccountLimit):
+            check_new_direct_dialog(self.started_direct())
+
+    @override_settings(NEW_ACCOUNT_DIALOGS_PER_DAY=1)
+    def test_offers_made_today_count_against_the_daily_limit(self):
+        master = make_pro()
+        make_offer(make_open_request(), master)
+        self.assertEqual(RequestOffer.objects.count(), 1)
+        with self.assertRaises(NewAccountLimit):
+            check_new_offer(master.user)
+
+
+class EmailLetterAndExportTests(CleanCacheTestCase):
+    def test_the_first_address_is_not_called_a_new_one(self):
+        send_email_change_confirmation('first@test.com', 'token', first_email=True)
+        self.assertEqual(mail.outbox[0].subject, 'AUTOforYOU: підтвердіть email')
+
+    def test_the_export_names_the_city_of_the_dealer_page(self):
+        user = make_user()
+        city = make_region_city()[1]
+        DealerPage.objects.create(user=user, name='Салон', slug='salon', city=city)
+        self.assertEqual(build_user_export(user)['dealer_page']['city'], city.name)
+
+
+@override_settings(GOOGLE_LOGIN_ENABLED=True, GOOGLE_CLIENT_ID='google-client', GOOGLE_CLIENT_SECRET='google-secret')
+class ConnectedSignInProofTests(CleanCacheTestCase):
+    def test_connecting_without_a_password_field_is_400(self):
+        response = auth_client(make_user()).post('/api/v1/auth/me/identities/google/connect/', {}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+
+class UndoEdgeTests(UndoTestCase):
+    def test_the_restored_address_counts_as_verified(self):
+        token = self.change(THIEF)
+        self.assertEqual(self.undo(token).status_code, 200)
+        self.assertIs(self.fresh_user().is_email_verified, True)
+
+    def test_a_phone_verified_at_the_moment_of_the_change_is_dropped(self):
+        token = self.change(THIEF)
+        CustomUser.objects.filter(pk=self.user.pk).update(
+            verified_phone='+380501234567', phone_verified_at=EmailChangeUndo.objects.get().created_at)
+        self.assertEqual(self.undo(token).status_code, 200)
+        self.assertIsNone(self.fresh_user().phone_verified_at)
