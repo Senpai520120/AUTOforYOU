@@ -113,6 +113,18 @@ location /api/ {
     include /etc/nginx/generated/security-headers.conf;
 }
 
+# ─── Next.js build files ─────────────────────────────────────────────────────
+# During a deploy the old and the new frontend run side by side, and each has only its own chunks: a 404 of one
+# is asked from the other. No limit_req: these files are free in the limits of location / as well.
+location ^~ /_next/static/ {
+    set $frontend_upstream http://frontend:3000;
+    proxy_pass $frontend_upstream;
+    proxy_next_upstream error timeout http_404;
+    include /nginx-src/snippets/proxy-common.conf;
+    error_page 502 503 504 =503 /50x.html;
+    include /etc/nginx/generated/security-headers.conf;
+}
+
 # ─── Next.js frontend (everything else) ──────────────────────────────────────
 location / {
     # 12.4: common page limit (SSR is not limited in the backend). Prefetch is counted separately (9.84).

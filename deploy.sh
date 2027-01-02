@@ -3,11 +3,14 @@
 #
 # Order: checks -> git pull (--pull) -> DB backup -> build and start with tag IMAGE_TAG=<git short sha>
 #          -> smoke (/healthz and / via local nginx) -> result.
+#          Visitors are served throughout: the new backend and frontend start next to the old ones, which are
+#          removed only when the new ones are healthy; nginx reloads instead of restarting. So a DB migration must
+#          work with the old code too; for one that does not, use --recreate (docs/RUNBOOK.md).
 #          With --pull-images the images of this commit are downloaded from a registry (built by CI, job
 #          `images`) and checked BEFORE the backup; nothing is built on the server. If start or smoke fails,
 #          images of the previous deploy are brought up automatically (.deploy/previous_tag).
 #
-# Usage: ./deploy.sh [--pull] [--build | --pull-images] [--skip-backup] [--rollback] [--smoke-e2e] [--help]
+# Usage: ./deploy.sh [--pull] [--build | --pull-images] [--skip-backup] [--recreate] [--rollback] [--smoke-e2e] [--help]
 #
 # Environment variables (all optional):
 #   DEPLOY_ENV_FILE       settings file (default: .env in the script directory)
@@ -16,6 +19,8 @@
 #   EXPECTED_SHA          full sha of the commit that must be on the server after --pull (set by CI)
 #   DEPLOY_WAIT_TIMEOUT   seconds for `up --wait` (default 300)
 #   DEPLOY_SEQUENTIAL_BUILD  1 = build images one after another, for a weak machine that must keep serving
+#   DEPLOY_OVERLAP_MIN_MB  free memory needed to run a second backend or frontend (default 600); below it the
+#                          service is stopped before the new one starts
 #   IMAGE_REGISTRY        required with --pull-images: where CI publishes the images, e.g. ghcr.io/<owner>
 #   DEPLOY_PULL_RETRIES, DEPLOY_PULL_SLEEP  number and pause (s) of download attempts (3 and 20)
 #
@@ -35,9 +40,10 @@ export IMAGE_TAG_LIB_NO_AUTO=1
 WAIT_TIMEOUT="${DEPLOY_WAIT_TIMEOUT:-300}"
 SMOKE_RETRIES="${DEPLOY_SMOKE_RETRIES:-15}"
 SMOKE_SLEEP="${DEPLOY_SMOKE_SLEEP:-2}"
-# Services we wait for (healthy). bot exits with 0 without a token, so bot and backup are not waited for:
-# they are started by a second call without --wait.
-WAIT_SERVICES=(db redis backend frontend nginx celery_worker celery_beat)
+# Services we wait for (healthy), besides nginx. bot exits with 0 without a token, so bot and backup are not
+# waited for: they are started by a second call without --wait.
+APP_SERVICES=(db redis backend frontend celery_worker celery_beat)
+OVERLAP_MIN_MB="${DEPLOY_OVERLAP_MIN_MB:-600}"
 # Services with a `build:` section in docker-compose.yml; bot and celery use the backend image.
 BUILD_SERVICES=(backend frontend backup)
 PULL_RETRIES="${DEPLOY_PULL_RETRIES:-3}"
@@ -56,6 +62,8 @@ Usage: ./deploy.sh [options]
   --build        rebuild images (usually needed on the server after --pull)
   --pull-images  download the images of this commit from IMAGE_REGISTRY instead of building them
   --skip-backup  do not back up the DB before the deploy (only deliberately)
+  --recreate     stop the old containers before starting the new ones (the site is down for a minute or two):
+                 for a DB migration that the old code cannot work with
   --rollback     bring up images of the previous deploy (.deploy/previous_tag); DB data is not rolled back
   --smoke-e2e    run Playwright @smoke after the deploy (needs node/npx and `npm ci` in frontend/)
   --help         this help
@@ -70,6 +78,7 @@ DO_PULL_IMAGES=0
 SKIP_BACKUP=0
 DO_ROLLBACK=0
 DO_E2E=0
+RECREATE=0
 for arg in "$@"; do
     case "$arg" in
         --pull) DO_PULL=1 ;;
@@ -77,6 +86,7 @@ for arg in "$@"; do
         --pull-images) DO_PULL_IMAGES=1 ;;
         --skip-backup) SKIP_BACKUP=1 ;;
         --rollback) DO_ROLLBACK=1 ;;
+        --recreate) RECREATE=1 ;;
         --smoke-e2e) DO_E2E=1 ;;
         --help | -h) usage; exit 0 ;;
         *) usage >&2; die "unknown argument: $arg" ;;
@@ -337,6 +347,101 @@ pull_images() { # $1 = full sha, $2 = local tag
     done
 }
 
+# Health of a container; "stopped" if it does not run.
+health_of() { # $1 = id
+    docker inspect -f '{{if .State.Running}}{{.State.Health.Status}}{{else}}stopped{{end}}' "$1"
+}
+
+# True if compose would leave the container of a service as it is. Compose is asked itself: `config --hash` does
+# not give the hash it writes to a container of a service with a `build:` section.
+is_unchanged() { # $1 = tag, $2 = service, then --no-build or nothing
+    local tag="$1" service="$2" plan
+    shift 2
+    plan="$(IMAGE_TAG="$tag" dc up -d "$@" --no-deps --dry-run "$service" 2>&1)" || return 1
+    ! grep -q Recreate <<< "$plan"
+}
+
+free_memory_mb() {
+    awk '/^MemAvailable:/ {print int($2 / 1024)}' "${DEPLOY_MEMINFO:-/proc/meminfo}"
+}
+
+nginx_reload() {
+    # The pause lets the new workers take over before the caller goes on.
+    dc exec -T nginx nginx -s reload > /dev/null 2>&1 && sleep 1
+}
+
+# True if the running nginx can take the new templates by a reload: it serves, and compose would not change it.
+nginx_is_current() { # $1 = tag, then --no-build or nothing
+    local tag="$1" id
+    shift
+    id="$(dc ps -aq nginx)"
+    [ -n "$id" ] && [ "$(health_of "$id")" = healthy ] && is_unchanged "$tag" nginx "$@"
+}
+
+# The templates are rendered when the container starts: render them again in the running one. A config that
+# nginx refuses is not loaded, and recreating the container with it would take the site down.
+nginx_render_and_reload() {
+    dc exec -T -e NGINX_RENDER_ONLY=1 nginx sh -c '. /nginx-src/docker-entrypoint.d/15-afy-nginx-setup.sh && nginx -t' &&
+        nginx_reload
+}
+
+# Removes containers that are replaced. nginx keeps resolved addresses for 10 s: the first reload makes it
+# learn the address of the new container before the old one stops, the second makes it forget the old one.
+retire() { # container ids
+    [ "$#" -gt 0 ] || return 0
+    nginx_reload || true
+    docker stop "$@" > /dev/null || return 1
+    nginx_reload || true
+    docker rm "$@" > /dev/null || return 1
+}
+
+# Brings a service to the image of tag $1 without a gap: the new container starts next to the old one, which is
+# removed only after the new one is healthy. Until the new one listens, nginx and Node get "connection refused"
+# from its address and take the other. With nothing serving, or not enough memory for two, compose replaces the
+# container as usual.
+switch_service() { # $1 = tag, $2 = service, then --no-build or nothing
+    local tag="$1" service="$2" id free=""
+    shift 2
+    local -a ids=() serving=() leftover=() failed=()
+    local -a wait_up=(up -d "$@" --wait --wait-timeout "$WAIT_TIMEOUT")
+    mapfile -t ids < <(dc ps -aq "$service")
+    for id in "${ids[@]}"; do
+        if [ "$(health_of "$id")" = healthy ]; then serving+=("$id"); else leftover+=("$id"); fi
+    done
+    if [ "${#serving[@]}" -gt 0 ]; then
+        # Nothing to replace: a rollback after the new one failed to start.
+        if [ "${#serving[@]}" = 1 ] && is_unchanged "$tag" "$service" "$@"; then
+            retire "${leftover[@]}"
+            return
+        fi
+        free="$(free_memory_mb)"
+        if [ "${free:-0}" -lt "$OVERLAP_MIN_MB" ]; then
+            warn "only ${free:-0} MB of memory is free (need $OVERLAP_MIN_MB): $service is restarted with a gap."
+            serving=()
+        fi
+    fi
+    if [ "${#serving[@]}" = 0 ]; then
+        IMAGE_TAG="$tag" dc "${wait_up[@]}" "$service"
+        return
+    fi
+    retire "${leftover[@]}" || return 1
+    log "Starting the new $service next to the old one"
+    if ! IMAGE_TAG="$tag" dc "${wait_up[@]}" --no-recreate --scale "$service=$((${#serving[@]} + 1))" "$service"; then
+        warn "the new $service did not become healthy: removing it, the old one keeps serving."
+        mapfile -t ids < <(dc ps -aq "$service")
+        for id in "${ids[@]}"; do
+            if [[ " ${serving[*]} " != *" $id "* ]]; then
+                docker logs --tail 50 "$id" >&2 || true
+                failed+=("$id")
+            fi
+        done
+        retire "${failed[@]}" || warn "could not remove the failed $service container"
+        return 1
+    fi
+    log "Removing the old $service"
+    retire "${serving[@]}"
+}
+
 up_stack() { # $1 = tag; $2 = --build, --no-build (the images must be there already) or empty
     local tag="$1" build="${2:-}" service
     local -a no_build=()
@@ -355,16 +460,49 @@ up_stack() { # $1 = tag; $2 = --build, --no-build (the images must be there alre
             IMAGE_TAG="$tag" dc build || return 1
         fi
     fi
-    # Worker and beat stop before the backend of another version starts, so an old worker takes no task of the new
-    # code. The reverse is not covered: on a rollback see docs/RUNBOOK.md.
+    if [ "$RECREATE" = 1 ]; then
+        # Worker and beat stop before the backend of another version starts, so an old worker takes no task of the
+        # new code. The reverse is not covered: on a rollback see docs/RUNBOOK.md.
+        IMAGE_TAG="$tag" dc stop celery_worker celery_beat || return 1
+        IMAGE_TAG="$tag" dc "${args[@]}" "${APP_SERVICES[@]}" || return 1
+        recreate_nginx "$tag" "${no_build[@]}" || return 1
+        IMAGE_TAG="$tag" dc up -d "${no_build[@]}" || return 1
+        return 0
+    fi
+    local reload_nginx=0
+    if nginx_is_current "$tag" "${no_build[@]}"; then
+        # First of all: a refused config stops the deploy before anything is touched, and the new one makes
+        # nginx try the second container during the switch.
+        log "Reloading nginx with the new templates"
+        nginx_render_and_reload || { warn "the new nginx config was not loaded: nginx keeps serving the old one."; return 1; }
+        reload_nginx=1
+    fi
+    # See above about worker and beat. bot keeps working until its turn at the end.
     IMAGE_TAG="$tag" dc stop celery_worker celery_beat || return 1
-    IMAGE_TAG="$tag" dc "${args[@]}" "${WAIT_SERVICES[@]}" || return 1
+    IMAGE_TAG="$tag" dc "${args[@]}" db redis || return 1
+    switch_service "$tag" backend "${no_build[@]}" || return 1
+    switch_service "$tag" frontend "${no_build[@]}" || return 1
+    # From here on --no-deps: compose must not touch the containers just switched.
+    IMAGE_TAG="$tag" dc "${args[@]}" --no-deps celery_worker celery_beat || return 1
+    if [ "$reload_nginx" = 1 ]; then
+        # A container replaced with a gap has a new address.
+        nginx_reload || return 1
+    else
+        recreate_nginx "$tag" "${no_build[@]}" || return 1
+    fi
     # The other services (bot, backup, mailpit in e2e): without --wait.
-    IMAGE_TAG="$tag" dc up -d "${no_build[@]}" || return 1
-    # The templates are rendered when the container starts, and Compose does not see that they changed: a reload
-    # would keep the old limits and headers. The new container also resolves the new backend/frontend addresses.
-    log "Recreating nginx: new templates and upstream addresses"
-    IMAGE_TAG="$tag" dc up -d "${no_build[@]}" --no-deps --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" nginx || return 1
+    local -a others=()
+    mapfile -t others < <(IMAGE_TAG="$tag" dc config --services |
+        grep -vxE 'db|redis|backend|frontend|nginx|celery_worker|celery_beat')
+    [ "${#others[@]}" = 0 ] || IMAGE_TAG="$tag" dc up -d "${no_build[@]}" --no-deps "${others[@]}" || return 1
+}
+
+# Compose changes the container itself (ports, environment, image), or there is none that serves.
+recreate_nginx() { # $1 = tag, then --no-build or nothing
+    local tag="$1"
+    shift
+    log "Recreating nginx"
+    IMAGE_TAG="$tag" dc up -d "$@" --no-deps --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" nginx
 }
 
 # Each deploy leaves images with its tag (~1.5 GB each): keep only the current and previous tag
@@ -490,13 +628,10 @@ if [ "$DO_PULL_IMAGES" = 1 ]; then
     pull_images "$FULL_SHA" "$TAG"
 fi
 
-# Cloudflare: update the IP ranges before the start; nginx rereads the file on restart.
-CF_CHANGED=0
+# Cloudflare: update the IP ranges before the start; nginx reads them when its templates are rendered.
 if is_true "${CLOUDFLARE_PROXY:-false}"; then
-    before="$(cksum nginx/cloudflare-ips.conf 2> /dev/null || true)"
     log "CLOUDFLARE_PROXY=true: scripts/update-cloudflare-ips.sh"
     ./scripts/update-cloudflare-ips.sh
-    [ "$(cksum nginx/cloudflare-ips.conf 2> /dev/null || true)" != "$before" ] && CF_CHANGED=1
 fi
 
 do_backup
@@ -524,8 +659,7 @@ fail_deploy() {
     exit 1
 }
 
-up_stack "$TAG" "$BUILD_ARG" || fail_deploy "docker compose up --wait did not get healthy services."
-[ "$CF_CHANGED" = 1 ] && { log "Cloudflare ranges changed - restarting nginx."; dc restart nginx; }
+up_stack "$TAG" "$BUILD_ARG" || fail_deploy "the new version was not started (see above)."
 smoke || fail_deploy "smoke check failed."
 if [ "$DO_E2E" = 1 ]; then
     smoke_e2e || fail_deploy "Playwright @smoke failed."

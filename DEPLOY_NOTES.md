@@ -82,13 +82,14 @@ Until then nginx works with a temporary certificate — the browser will show a 
 ./deploy.sh --pull --build
 ```
 Order: checks → `git pull --ff-only` → DB backup (`scripts/backup.sh --now`, the path to the dump is printed) → building images with the tag
-`IMAGE_TAG=<git short sha>` → `docker compose up -d --wait` → smoke test (`/healthz` and `/` via the local nginx) → result.
+`IMAGE_TAG=<git short sha>` → nginx reloads the new templates → the new backend, then the new frontend, starts next to the old one, which is removed once the new one is healthy → celery, bot, backup → smoke test (`/healthz` and `/` via the local nginx) → result.
 
 | Flag | What it does |
 |------|-----------|
 | `--pull` | `git pull --ff-only` before deployment |
 | `--build` | rebuild the images (after `--pull` it is almost always needed) |
 | `--skip-backup` | do not make a backup (only consciously) |
+| `--recreate` | stop the old containers before starting the new ones (the site is down for a minute or two): for a migration that the old code cannot work with |
 | `--rollback` | return to the previous images |
 | `--smoke-e2e` | after deployment run Playwright `@smoke` (requires node and `npm ci` in `frontend/`) |
 
@@ -97,6 +98,7 @@ Order: checks → `git pull --ff-only` → DB backup (`scripts/backup.sh --now`,
 The frozen modules (`LOTS_ENABLED`, `B2B_ENABLED`, `DEALERS_ENABLED`, `SHIPMENTS_ENABLED`, `VIN_REPORTS_ENABLED`) with `DEBUG=false`
 trigger a warning, but not a stop. The permissions of the volumes `media`, `private_media`, `static` for the unprivileged user are set by the
 `volume_init` service on every start — `chown` by hand is not needed.
+The switch needs room for a second backend or frontend: with less than `DEPLOY_OVERLAP_MIN_MB` (default 600) of free memory that service is restarted with a gap, and the log says so. A change of nginx in `docker-compose.yml` or of its variables in `.env` recreates nginx (a few seconds without the site), as does a change of `db`/`redis`. The first deploy with this script is the old way if it was run with `--pull` by the previous version of `deploy.sh` (bash keeps reading the old file); the automatic deploy pulls first and runs the new one.
 On a weak machine (HDD, little memory) set `DEPLOY_SEQUENTIAL_BUILD=1`: images are built one after another instead of in parallel, which keeps the running site reachable.
 
 ## 6. Rollback

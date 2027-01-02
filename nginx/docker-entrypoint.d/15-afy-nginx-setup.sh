@@ -214,7 +214,10 @@ case "$TLS_MODE" in
             : > "$SSL_CERT_DIR/.dummy"   # marker of the temporary certificate for scripts/init-letsencrypt.sh
         fi
         # nginx reads the certificate once: we reread it every 6 hours (certbot renews every 12).
-        ( while :; do sleep 21600; nginx -s reload >/dev/null 2>&1 || true; done ) &
+        # deploy.sh renders the templates again in the running container: one such loop is enough.
+        if [ "${NGINX_RENDER_ONLY:-0}" != 1 ]; then
+            ( while :; do sleep 21600; nginx -s reload >/dev/null 2>&1 || true; done ) &
+        fi
         ;;
 esac
 
