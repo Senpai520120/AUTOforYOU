@@ -125,7 +125,7 @@
   --color-footer-muted: var(--footer-muted);
 }
 
-/* Motion tokens (docs/design/UNSLOP_REDESIGN.md): one easing curve for the whole site, 120-500 ms. */
+/* Motion tokens: one easing curve for the whole site, 120-500 ms. */
 @theme {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.22, 1, 0.36, 1);

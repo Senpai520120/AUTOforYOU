@@ -1,4 +1,4 @@
-"""List of signed-in devices (ROADMAP 9.15)."""
+"""List of signed-in devices (task 9.15)."""
 import re
 from datetime import timedelta
 from unittest import mock

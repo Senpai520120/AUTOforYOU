@@ -1,4 +1,4 @@
-"""ROADMAP 9.14: "price reduced" in the favorites list."""
+"""task 9.14: "price reduced" in the favorites list."""
 from datetime import timedelta
 from decimal import Decimal
 

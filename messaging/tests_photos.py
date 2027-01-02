@@ -1,4 +1,4 @@
-"""ROADMAP 9.14: photos in a dialog. The files are private: only those who can read the dialog get them."""
+"""task 9.14: photos in a dialog. The files are private: only those who can read the dialog get them."""
 import io
 from pathlib import Path
 from unittest.mock import patch

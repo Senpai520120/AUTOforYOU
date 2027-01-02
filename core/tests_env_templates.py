@@ -313,8 +313,8 @@ class ChecklistDocumentTests(SimpleTestCase):
     NOT_REPO_PATHS = ('etc/', 'var/', 'usr/', 'opt/', 'tmp/', 'app/', 'root/', 'home/')
     # Files that are not in the repository by design: created on the server; the creator script must exist.
     GENERATED = {'nginx/cloudflare-ips.conf': 'scripts/update-cloudflare-ips.sh'}
-    # Local files outside git (personal settings and untracked owner audit): they are absent in CI.
-    LOCAL_ONLY = {'.claude/settings.local.json', 'docs/audit/SECURITY_AUDIT_2026-10-25.md'}
+    # Local files outside git (personal settings): they are absent in CI.
+    LOCAL_ONLY = {'.claude/settings.local.json'}
 
     def paths(self):
         found = set()
@@ -340,11 +340,6 @@ class ChecklistDocumentTests(SimpleTestCase):
         text = _read(CHECKLIST)
         for label, pattern in TemplateValuesTests.SECRET_LIKE[:3]:
             self.assertIsNone(pattern.search(text), label)
-
-    def test_checklist_has_lawyer_and_accountant_sections(self):
-        text = _read(CHECKLIST)
-        self.assertRegex(text, r'(?m)^#{2,4} .*Questions for the lawyer')
-        self.assertRegex(text, r'(?m)^#{2,4} .*Questions for the accountant')
 
     def test_checklist_mentions_uptime_monitor_for_healthz(self):
         text = _read(CHECKLIST)

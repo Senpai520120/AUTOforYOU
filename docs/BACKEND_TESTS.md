@@ -147,7 +147,7 @@ One `Case` row = one (url_name, method) pair. Separate test methods are generate
 
 The completeness test (`AuthzMatrixCompletenessTests`) walks `get_resolver()`: every named route `api/...` that is not in the `PUBLIC` allow-list must have a row for each handler (get/post/put/patch/delete). A new private endpoint without a row fails the test with the URL name; the allow-list is checked (the view in it must be `AllowAny`, without `get_permissions`). `test_detects_endpoint_missing_from_matrix` and `test_detects_missing_method_row` check the detector itself. The Django admin is not covered by this: it has its own rights (`AdminRolesTests`: moderator/broker/staff/buyer on payments, site settings, leads, the moderation queue).
 
-Status of the 36 endpoints of the matrix from `docs/audit/23_TESTS.md` (section 3; the audit itself is frozen) and of the new endpoints of stage 1:
+Status of the 36 endpoints of the matrix and of the new endpoints of stage 1:
 
 | Endpoint | Status |
 |---|---|
@@ -168,7 +168,7 @@ Status of the 36 endpoints of the matrix from `docs/audit/23_TESTS.md` (section 
 | `pricing/rates/` (amounts only for staff/broker, 23-D47) | public, **waiting for task 2.6** |
 | `auth/profile/` DELETE, `auth/me/export/`, `auth/profile/cancel-deletion/` (1.8) | in the matrix; details — `users.tests_account_data` |
 
-### Table "brief §3 requirement → test" (items 1–36 from `docs/audit/21_SECURITY.md`)
+### Table "brief §3 requirement → test" (items 1–36)
 
 | # | Requirement | Test | Task | Status |
 |---|---|---|---|---|

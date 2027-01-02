@@ -105,3 +105,19 @@ infra/terraform/terraform.tfvars
 .mutation/
 coverage.xml
 .scannerwork/
+
+# Plans, business notes, decisions and work logs live outside the repository (CLAUDE.md, "Plans").
+/ROADMAP.md
+/PROGRESS.md
+/AUDIT.md
+/ARCHITECTURE.md
+/docs/*.md
+!/docs/BACKEND_TESTS.md
+!/docs/LAUNCH_CHECKLIST.md
+!/docs/RUNBOOK.md
+!/docs/TEST_CASES.md
+/docs/tasks/
+/docs/audit/
+/docs/archive/
+/docs/design/*
+!/docs/design/DESIGN_SYSTEM.md

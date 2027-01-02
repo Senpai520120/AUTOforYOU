@@ -1,5 +1,5 @@
 /**
- * E2E: the rest of ROADMAP 9.14: tabs of «Мої оголошення», photos in a dialog, payment confirmation.
+ * E2E: the rest of task 9.14: tabs of «Мої оголошення», photos in a dialog, payment confirmation.
  * Stack: C2C_ENABLED=true, PAYMENTS_ENABLED=true. Data: e2e_seed («[E2E] Skoda Octavia», payments E2E-PAY-*).
  */
 import type { APIRequestContext } from '@playwright/test';

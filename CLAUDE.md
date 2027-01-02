@@ -62,7 +62,7 @@ Clear commit messages after each logical step.
 
 ## Autonomy and results
 Owner's decision 2026-12-22: in this project the agent works on its own, without approval of the plan and intermediate steps.
-- The benchmark is the end result for the site's user, not the letter of the request. Before the code, state what should work at the end and how to check it; for tasks from `docs/tasks/` these are the "Goal" and checks sections.
+- The benchmark is the end result for the site's user, not the letter of the request. Before the code, state what should work at the end and how to check it; for task files these are the "Goal" and checks sections.
 - For a fork with a reasonable default option, decide yourself and state the choice and the reason in the report.
 - Stop and ask if: data is deleted or changed irreversibly; a key, a price, or legal text is needed; the question is marked as an owner's decision; access rights, payments or personal data protection are being weakened; tests are red after two attempts.
 - Clean code: repeat neighbouring patterns and reuse what exists; names say what they mean; a function does one thing; no dead code, duplicates or abstractions "for the future"; a comment explains "why". Incidental refactoring of someone else's code — as a separate task.
@@ -144,28 +144,27 @@ The calculator result always returns the flag `is_estimate: true`.
 - Sections and features are switched on by flags from `core/modules.py`, all disabled by default. `LINK_IMPORT_ENABLED` (ad by link, 9.46) must not be enabled until the lawyer's answer.
 - Downloading from an external address — only via `core/safe_download.py` (protection against access to the internal network, limits).
 - `main` is technically not protected (a private repository on the free plan): a push there would go through, so only via PR.
-- `docs/HISTORY.md` — which options there were, what was decided and why. When a new owner's decision is accepted — add a line there.
-- `ARCHITECTURE.md`, `AUDIT.md`, `docs/audit/`, `docs/archive/` — history, not a description of the current code.
 - `main` in Actions may be red because of the deploy job without SSH secrets (12-Q2), while the checks are green — do not confuse them.
 - `cars/` — legacy, do not touch without the owner's decision.
 
-## Stage 11 (spec 2026-11-21)
-Catalog of import from the USA/Europe, parsers and freshness checks, publication to the channel, site+bot subscriptions, redesign — `docs/SPEC_IMPORT_CATALOG_2026-11.md`, tasks 11.1–11.15 in `ROADMAP.md`, research on design resources — `docs/design/research/`. Do not start the parsers before 11.1 (owner's and lawyer's decision on the sources: Copart/IAAI ToS, photo rights).
+## Plans
+Owner's decision 2027-01-02: the repository holds only what the service is for, how to run it and the working rules. Plans, business notes, prices, decisions and work logs are kept on the owner's disk in `D:/pyCharm/AUTOforYOU-docs/` and never committed.
+- `ПЛАН.md` there is the one current plan: what is done, what to fix, what is still needed. Read it before a task, tick it after each change.
+- Older documents lie there under their former paths (`ROADMAP.md`, `PROGRESS.md`, `docs/BRIEF.md`, `docs/tasks/`, `docs/HISTORY.md`, `docs/audit/`). A new owner's decision is a line in `docs/HISTORY.md` there.
+- The folder is absent (cloud session) - say so and work from the request.
 
-## Stage 12 (AEO, 2026-11-22)
-Visibility for search engines and AI agents — tasks 12.1–12.6 in `ROADMAP.md`. The main rule: structured data (JSON-LD, `llms.txt`) — without personal data (seller, phone, EDRPOU code, VIN only if it is public). The policy for AI bots in `robots.ts` (12.3) and the fate of Swagger `/api/docs/` (12.5) — owner's decisions, do not change them without these.
-
-## Definition of "done"
-See `docs/BRIEF.md` §5.
+## Sources and visibility
+- No parsers of Copart/IAAI before the decision of the owner and the lawyer on the sources.
+- Structured data (JSON-LD, `llms.txt`) is without personal data (seller, phone, EDRPOU code; VIN only if it is public). The policy for AI bots in `robots.ts` and the access to `/api/docs/` are the owner's decisions.
 
 ## Agents and models
 Agents are in .claude/agents/. The main session plans and makes decisions; it hands to agents what splits into independent pieces:
 - code-scout (Haiku) — broad search across many files, to get path:lines. Pointwise search the main session does itself. Do not read whole files in the main session.
 - test-runner (Haiku) — full run, build, Playwright. Tests of one app with `| tail -40` the main session runs itself. Do not pull long output into the main context.
-- implementer (Sonnet) — carrying out a regular task from docs/tasks/.
+- implementer (Sonnet) — carrying out a regular task.
 - security-reviewer (Opus) — mandatory check after stage-1 tasks, task 4.1 and any changes to payments, access rights or personal data. "Critical" and "important" findings are fixed before the task is closed.
 - task-writer (Sonnet) — creating and editing task files.
-- parity-auditor (Sonnet) — comparison with the standard `docs/MARKETPLACE_STANDARD.md`; the initial comparison is closed (reports in docs/audit/), call only on explicit request.
+- parity-auditor (Sonnet) — comparison with the standard of a mature marketplace, call only on explicit request.
 
 Models (owner's decision 2026-12-29, replaces 2026-12-11):
 - Opus 5.6 — only the orchestrator (main session): plans, makes decisions, hands out the work, checks the results. It does not write code and does not run broad searches itself.

@@ -1,4 +1,4 @@
-"""Email change with double confirmation (ROADMAP 9.15).
+"""Email change with double confirmation (task 9.15).
 
 The new address gets a one-time confirmation link, the old one a notice with a cancel link. Only
 hashes of the two tokens are stored, one pending request per user: a newer request replaces both.

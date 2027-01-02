@@ -1,5 +1,5 @@
 /**
- * E2E: email change with double confirmation and session list (ROADMAP 9.15).
+ * E2E: email change with double confirmation and session list (task 9.15).
  *
  * Emails are intercepted by the Mailpit of the e2e stack (as in password.spec.ts). Each test registers its
  * own

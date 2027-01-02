@@ -324,7 +324,7 @@ VIN_REPORTS_ENABLED = os.environ.get('VIN_REPORTS_ENABLED', 'false').strip().low
 # 9.62: registrations of a car by the open MVS register (data.gov.ua): the block on an ad and the weekly import.
 # 9.22: ads of a verified dealer follow a CSV file at the address the dealer gives.
 DEALER_FEED_ENABLED = os.environ.get('DEALER_FEED_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
-# 9.46: one public page is read at the request of its owner. Off until the lawyer has answered (ROADMAP 9.46).
+# 9.46: one public page is read at the request of its owner. Off until the lawyer has answered (task 9.46).
 LINK_IMPORT_ENABLED = os.environ.get('LINK_IMPORT_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 MVS_REGISTRY_ENABLED = os.environ.get('MVS_REGISTRY_ENABLED', 'false').strip().lower() in ('true', '1', 'yes')
 MVS_REGISTRY_MAX_ARCHIVE_MB = int(os.environ.get('MVS_REGISTRY_MAX_ARCHIVE_MB', '300'))

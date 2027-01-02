@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check_upgrade.sh - a database of an earlier version, filled with data, takes the current migrations (ROADMAP 10.38).
+# check_upgrade.sh - a database of an earlier version, filled with data, takes the current migrations (task 10.38).
 #
 # Needs DATABASE_URL of an empty, throwaway database and the variables Django needs (readiness.yml, job
 # "migrations"). PYTHON: interpreter with the current requirements. OLD_PYTHON: one with the requirements of
