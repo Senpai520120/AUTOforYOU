@@ -26,6 +26,8 @@ test.describe('9.99 side panel of the cabinet', () => {
     await page.goto('/me');
     await expect(sections(page).getByRole('link', { name: 'Огляд' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('main').getByTestId('side-nav')).toHaveCount(0);
+    // On the right, like the sheet «Меню».
+    expect((await panel(page).boundingBox())!.x).toBeGreaterThan((await page.getByRole('main').boundingBox())!.x);
 
     await sections(page).getByRole('link', { name: 'Мої розрахунки' }).click();
     await expect(page).toHaveURL(/\/me\/calculations$/);
@@ -115,6 +117,9 @@ test.describe('9.99 side panel of the cabinet', () => {
     await page.goto('/me');
     const menu = await header.openMenu();
     await expect(menu.getByRole('group', { name: 'Кабінет' })).toBeVisible();
+    const profile = menu.getByRole('link').filter({ has: page.getByTestId('avatar') });
+    await expect(profile.getByTestId('avatar')).toBeInViewport();
+    await expect(profile).toHaveAttribute('href', '/me/profile');
     await expect(menu.getByRole('group', { name: 'Інформація' })).toBeVisible();
     await expect(menu.getByRole('link', { name: /^Сповіщення\s*3$/ })).toBeVisible();
     const items = menu.getByRole('group').getByRole('link');

@@ -26,7 +26,7 @@ const navItem = (item: CabinetItem, unread: UnreadCounts) => {
   };
 };
 
-/** The side panel of the cabinet on wide screens; below lg the sheet «Меню» does its job. */
+/** The side panel of the cabinet on wide screens, on the right like the sheet; below lg the sheet «Меню» does its job. */
 export default function CabinetSidebar({ sections, initialCollapsed }: { sections: SiteSections; initialCollapsed: boolean }) {
   const pathname = usePathname();
   const { user, loading, logout } = useAuth();
@@ -43,7 +43,7 @@ export default function CabinetSidebar({ sections, initialCollapsed }: { section
   const name = user ? ownDisplayName(user) : '';
 
   return (
-    <div className="hidden shrink-0 py-8 pl-4 lg:block">
+    <div className="hidden shrink-0 py-8 pr-4 lg:block">
       <div className="sticky top-4">
         <SideNav
           title={ACCOUNT_MENU_LABELS.dashboard}

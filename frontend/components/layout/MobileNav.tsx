@@ -76,6 +76,12 @@ export default function MobileNav({ links, infoLinks, sell, user, accountLinks, 
         </div>
         <nav aria-label="Мобільне меню" className="flex flex-1 flex-col px-2 py-1">
           {/* One column, groups with captions; icons on every item (owner, 2027-01-02, replaces 10.36 item 6). */}
+          {user && (
+            <Link href="/me/profile" onClick={close} className={cn(item, 'min-h-14 px-2')}>
+              <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={44} eager />
+              <span className="min-w-0 truncate">{ownDisplayName(user) || user.email}</span>
+            </Link>
+          )}
           {sell && (
             <Link href="/local/new" onClick={close} className="mx-2 my-2 flex min-h-11 shrink-0 items-center justify-center rounded-full border border-header-foreground/40 px-4 text-sm font-medium hover:bg-header-foreground/10">
               {SELL_LABEL}
@@ -93,10 +99,6 @@ export default function MobileNav({ links, infoLinks, sell, user, accountLinks, 
           {infoLinks.length > 0 && <MenuGroup title="Інформація">{infoLinks.map(navLink)}</MenuGroup>}
           {user && (
             <div className="mt-auto shrink-0 border-t border-header-foreground/10 pt-2 pb-1">
-              <div className="flex items-center gap-3 px-3 py-2">
-                <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={40} />
-                <span className="min-w-0 truncate text-sm">{ownDisplayName(user) || user.email}</span>
-              </div>
               <button type="button" onClick={() => { close(); onLogout(); }} className={item}>
                 <RowContent icon={LogOut} label={ACCOUNT_MENU_LABELS.logout} />
               </button>

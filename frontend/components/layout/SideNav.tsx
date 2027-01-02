@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useId, type ReactElement, type ReactNode } from 'react';
-import { PanelLeftClose, PanelLeftOpen, type LucideIcon } from 'lucide-react';
+import { PanelRightClose, PanelRightOpen, type LucideIcon } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/shadcn/tooltip';
 import CountBadge from '@/components/ui/CountBadge';
 import { cn, ICON_STROKE } from '@/lib/utils';
@@ -48,7 +48,7 @@ function Tip({ label, show, children }: { label: string; show: boolean; children
       {/* The wrapper is the trigger: Radix describes its trigger by the tooltip, and on the link itself the name
           would be read twice. Focus and hover reach the wrapper from inside. */}
       <TooltipTrigger asChild><span className="flex">{children}</span></TooltipTrigger>
-      {show && <TooltipContent side="right">{label}</TooltipContent>}
+      {show && <TooltipContent side="left">{label}</TooltipContent>}
     </Tooltip>
   );
 }
@@ -111,7 +111,7 @@ function Group({ group, currentHref, collapsed }: { group: SideNavGroup; current
  */
 export default function SideNav({ title, icon: TitleIcon, groups, loading = false, currentHref, collapsed, onToggle, footer }: Props) {
   const toggleLabel = collapsed ? 'Розгорнути меню' : 'Згорнути меню';
-  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const ToggleIcon = collapsed ? PanelRightOpen : PanelRightClose;
   return (
     <div data-on-dark data-testid="side-nav"
       className={cn(

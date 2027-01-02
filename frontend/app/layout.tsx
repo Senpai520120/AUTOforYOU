@@ -76,14 +76,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <AnnouncementBar settings={settings} />
           <UnreadCountsPoller sections={sections} />
           <Header sections={sections} />
-          {/* The panel stands beside <main>, not inside: the skip link passes it. */}
+          {/* The panel stands beside <main>, not inside: it is navigation, not the content of the page. */}
           <div className="flex flex-1 w-full max-w-7xl mx-auto">
-            <CabinetSidebar sections={sections} initialCollapsed={sidebarCollapsed} />
             <main id="main" tabIndex={-1} className="flex-1 min-w-0 px-4 py-8 focus:outline-none">
               <FlashMessage />
               <SessionCheckNotice />
               {children}
             </main>
+            <CabinetSidebar sections={sections} initialCollapsed={sidebarCollapsed} />
           </div>
           <Footer />
           <LeadActionBar telegramUrl={telegramBotUrl(settings) || telegramChannelUrl(settings)}
