@@ -256,6 +256,13 @@ textarea[aria-invalid="true"] {
   }
 }
 
+/* The phone menu (MobileNav): nothing moves here, it only keeps the menu mounted while its parts go back. */
+@keyframes phone-menu-leave {
+  to {
+    visibility: visible;
+  }
+}
+
 /* A navigation that answers at once must not flash a spinner. */
 .link-pending {
   animation: link-pending-in 0s linear 150ms both;

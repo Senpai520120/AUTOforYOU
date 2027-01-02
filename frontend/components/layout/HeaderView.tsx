@@ -1,11 +1,12 @@
 'use client';
 import Link from 'next/link';
+import type { ComponentProps } from 'react';
 import { usePathname } from 'next/navigation';
 import { Heart, MessageSquare, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/shadcn/button';
 import AccountPanel from '@/components/layout/AccountPanel';
 import DesktopNav from '@/components/layout/DesktopNav';
-import MobileNav from '@/components/layout/MobileNav';
+import MobileNav, { HEADER_ROW, LOGO_LINK, LogoWords } from '@/components/layout/MobileNav';
 import { accountLinks, mainLinks, moreLinks } from '@/components/layout/nav-links';
 import Avatar from '@/components/ui/Avatar';
 import CountBadge from '@/components/ui/CountBadge';
@@ -15,8 +16,9 @@ import { hasSidebar } from '@/lib/cabinet-menu';
 import { newRequestsCount } from '@/lib/plural';
 import { ACCOUNT_MENU_LABELS, SELL_LABEL } from '@/lib/labels';
 import { isSectionVisible, type SiteSections } from '@/lib/sections';
+import { setSidebarHidden, SIDEBAR_ID, useSidebarHidden } from '@/lib/sidebar-state';
 import type { User } from '@/lib/types';
-import { ICON_STROKE } from '@/lib/utils';
+import { cn, ICON_STROKE } from '@/lib/utils';
 
 export interface HeaderViewProps {
   sections: SiteSections;
@@ -40,9 +42,24 @@ function IconLink({ href, label, icon: Icon, unread = 0 }: { href: string; label
   );
 }
 
+/** The avatar on wide screens: it shows and hides the panel of the cabinet. */
+function PanelButton(props: ComponentProps<typeof Button>) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={ACCOUNT_MENU_LABELS.trigger}
+      title={ACCOUNT_MENU_LABELS.trigger}
+      className="relative hidden lg:inline-flex min-h-11 min-w-11 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
+      {...props}
+    />
+  );
+}
+
 /** Header markup without data fetching, so that Storybook can show every state. */
 export default function HeaderView({ sections, user, identityUnknown = false, unreadMessages, unreadNotifications, feedUnseen = 0, onLogout }: HeaderViewProps) {
   const pathname = usePathname();
+  const sidebarHidden = useSidebarHidden();
   const context = { ...sections, user };
   const navLinks = mainLinks(context);
   const more = moreLinks(context);
@@ -66,11 +83,9 @@ export default function HeaderView({ sections, user, identityUnknown = false, un
 
   return (
     <header data-on-dark className="relative bg-header text-header-foreground">
-      <div data-testid="header-row" className="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-x-3">
-        <Link href="/"
-          className="-mx-2.5 flex items-center gap-2 min-h-11 rounded-full px-2.5 font-medium text-xl shrink-0 transition-colors hover:bg-header-foreground/10">
-          <span className="text-accent">AUTO</span>
-          <span>forYOU</span>
+      <div data-testid="header-row" className={HEADER_ROW}>
+        <Link href="/" className={cn(LOGO_LINK, 'transition-colors hover:bg-header-foreground/10')}>
+          <LogoWords />
         </Link>
 
         <DesktopNav links={navLinks} more={more} />
@@ -92,24 +107,15 @@ export default function HeaderView({ sections, user, identityUnknown = false, un
                 className="inline-flex size-11 shrink-0 items-center justify-center rounded-full lg:hidden">
                 <Avatar name={ownDisplayName(user)} url={user.avatar_url} size={32} eager />
               </Link>
-              {/* Beside the pages of the cabinet the panel is always there, so the avatar only leads to the first of them. */}
+              {/* Beside the pages of the cabinet the panel is there already: the avatar hides and shows it. */}
               {hasSidebar(pathname) ? (
-                <Link href="/me" aria-label="Мій кабінет" title="Мій кабінет"
-                  className="relative hidden size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-header-foreground/10 focus-visible:outline-2 focus-visible:outline-header-foreground lg:inline-flex">
+                <PanelButton aria-expanded={!sidebarHidden} aria-controls={SIDEBAR_ID} onClick={() => setSidebarHidden(!sidebarHidden)}>
                   {avatar}
-                </Link>
+                </PanelButton>
               ) : (
                 <AccountPanel sections={sections} user={user} onLogout={onLogout}
                   unread={{ messages: unreadMessages, notifications: unreadNotifications, feed: feedUnseen }}>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={ACCOUNT_MENU_LABELS.trigger}
-                    title={ACCOUNT_MENU_LABELS.trigger}
-                    className="relative hidden lg:inline-flex min-h-11 min-w-11 text-header-foreground hover:bg-header-foreground/10 hover:text-header-foreground focus-visible:ring-header-foreground"
-                  >
-                    {avatar}
-                  </Button>
+                  <PanelButton>{avatar}</PanelButton>
                 </AccountPanel>
               )}
             </>

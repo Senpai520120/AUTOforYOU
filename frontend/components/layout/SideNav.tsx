@@ -31,8 +31,7 @@ interface Props {
   loading?: boolean;
   currentHref?: string;
   collapsed: boolean;
-  /** Without it there is no button to fold. */
-  onToggle?: () => void;
+  onToggle: () => void;
   footer?: ReactNode;
 }
 
@@ -130,14 +129,12 @@ export default function SideNav({ home, groups, loading = false, currentHref, co
             <span className={collapsed ? 'sr-only' : 'truncate text-base'}>{home.label}</span>
           </Link>
         </Tip>
-        {onToggle && (
-          <Tip label={toggleLabel} show={collapsed}>
-            <button type="button" onClick={onToggle} aria-label={toggleLabel}
-              className="flex size-11 shrink-0 items-center justify-center rounded-full transition-colors motion-reduce:transition-none hover:bg-header-foreground/10 focus-visible:outline-2 focus-visible:outline-header-foreground">
-              <ToggleIcon className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
-            </button>
-          </Tip>
-        )}
+        <Tip label={toggleLabel} show={collapsed}>
+          <button type="button" onClick={onToggle} aria-label={toggleLabel}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full transition-colors motion-reduce:transition-none hover:bg-header-foreground/10 focus-visible:outline-2 focus-visible:outline-header-foreground">
+            <ToggleIcon className="size-5" strokeWidth={ICON_STROKE} aria-hidden="true" />
+          </button>
+        </Tip>
       </div>
       <nav aria-label={home.label} aria-busy={loading || undefined}
         className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2', collapsed ? '[scrollbar-width:none]' : '[scrollbar-color:var(--footer-muted)_transparent] [scrollbar-width:thin]')}>

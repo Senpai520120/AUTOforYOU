@@ -31,13 +31,12 @@ interface Props {
   user: User | null;
   unread: UnreadCounts;
   onLogout: () => void;
-  collapsed?: boolean;
-  /** Without it the panel does not fold. */
-  onToggle?: () => void;
+  collapsed: boolean;
+  onToggle: () => void;
 }
 
 /** The sections of the cabinet as a panel: beside the pages of the cabinet and under the avatar on the others. */
-export default function CabinetNav({ sections, user, unread, onLogout, collapsed = false, onToggle }: Props) {
+export default function CabinetNav({ sections, user, unread, onLogout, collapsed, onToggle }: Props) {
   const pathname = usePathname();
   const groups: SideNavGroup[] = user
     ? cabinetMenu({ ...sections, user }, accountTypesWithProfile(user)).own

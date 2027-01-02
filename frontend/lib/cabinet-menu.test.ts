@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  cabinetIcon, cabinetMenu, currentHref, hasSidebar, isCollapsedCookie, rememberSidebar, SIDEBAR_COOKIE,
+  cabinetIcon, cabinetMenu, currentHref, hasSidebar, isCollapsedCookie, isSidebarCollapsed, rememberSidebar, SIDEBAR_COOKIE,
 } from './cabinet-menu';
 import { sectionFlags, type SectionContext } from './sections';
 import type { AccountType } from './types';
@@ -83,5 +83,11 @@ describe('the remembered state', () => {
     expect(stored()).toBe('collapsed');
     rememberSidebar(false);
     expect(stored()).toBeUndefined();
+  });
+  it('is read back in the browser', () => {
+    rememberSidebar(true);
+    expect(isSidebarCollapsed()).toBe(true);
+    rememberSidebar(false);
+    expect(isSidebarCollapsed()).toBe(false);
   });
 });

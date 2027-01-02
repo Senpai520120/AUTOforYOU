@@ -16,7 +16,7 @@ export class Header {
     this.root = page.getByRole('banner');
     this.loginLink = this.root.getByRole('link', { name: 'Увійти' });
     this.panelButton = this.root.getByRole('button', { name: 'Кабінет' });
-    // On the pages of the cabinet the panel is beside the page, and the avatar is a link.
+    // Below lg the avatar is a link to the cabinet.
     this.accountButton = this.panelButton.or(this.root.getByRole('link', { name: 'Мій кабінет' }));
     this.accountMenu = page.getByTestId('side-nav');
     // includeHidden: the open sheet is modal and hides the rest of the page from the accessibility tree.

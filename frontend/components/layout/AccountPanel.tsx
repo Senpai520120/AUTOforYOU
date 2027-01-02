@@ -5,6 +5,7 @@ import CabinetNav from '@/components/layout/CabinetNav';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/shadcn/popover';
 import { ACCOUNT_MENU_LABELS } from '@/lib/labels';
 import type { SiteSections } from '@/lib/sections';
+import { setSidebarCollapsed, useSidebarCollapsed } from '@/lib/sidebar-state';
 import type { User } from '@/lib/types';
 import type { UnreadCounts } from '@/lib/unread-counts';
 
@@ -27,6 +28,7 @@ export default function AccountPanel({ sections, user, unread, onLogout, childre
   const [openOn, setOpenOn] = useState<string | null>(null);
   if (openOn !== null && openOn !== pathname) setOpenOn(null);
   const [startX, setStartX] = useState(0);
+  const collapsed = useSidebarCollapsed();
   const edge = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -50,7 +52,8 @@ export default function AccountPanel({ sections, user, unread, onLogout, childre
       <PopoverTrigger asChild ref={trigger}>{children}</PopoverTrigger>
       <PopoverContent align="end" avoidCollisions={false} aria-label={ACCOUNT_MENU_LABELS.dashboard} onClick={closeOnLink}
         onOpenAutoFocus={focusFirstLink} className="account-panel max-lg:hidden" style={{ '--start-x': `${startX}px` } as CSSProperties}>
-        <CabinetNav sections={sections} user={user} unread={unread} onLogout={() => { setOpenOn(null); onLogout(); }} />
+        <CabinetNav sections={sections} user={user} unread={unread} onLogout={() => { setOpenOn(null); onLogout(); }}
+          collapsed={collapsed} onToggle={() => setSidebarCollapsed(!collapsed)} />
       </PopoverContent>
     </Popover>
   );

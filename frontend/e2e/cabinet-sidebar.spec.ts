@@ -106,14 +106,38 @@ test.describe('9.99 side panel of the cabinet', () => {
     });
   }
 
-  test('the avatar leads to the cabinet and opens no second menu over the panel', async ({ page, header }) => {
+  test('the avatar hides and shows the panel and opens no second menu', async ({ page, header }) => {
     await page.goto('/me/messages');
     await expect(home(page)).toBeVisible();
-    await header.accountButton.click();
-    await expect(page).toHaveURL(/\/me$/);
-    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(header.accountButton).toHaveAttribute('aria-expanded', 'true');
+    const main = page.getByRole('main');
+    const beside = (await main.boundingBox())!.width;
+
+    await expect(async () => {
+      await header.accountButton.click();
+      await expect(panel(page)).toBeHidden(HYDRATION);
+    }).toPass();
+    await expect(header.accountButton).toHaveAttribute('aria-expanded', 'false');
+    await expect.poll(async () => (await main.boundingBox())!.width).toBeGreaterThan(beside);
+    await expect(page).toHaveURL(/\/me\/messages$/);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(panel(page)).toHaveCount(1);
+
+    await header.accountButton.click();
+    await expect(panel(page)).toBeVisible();
+    await expect(header.accountButton).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('a hidden panel is back after leaving the cabinet', async ({ page, header }) => {
+    await page.goto('/me');
+    await expect(async () => {
+      await header.accountButton.click();
+      await expect(panel(page)).toBeHidden(HYDRATION);
+    }).toPass();
+    // Client-side, so that the state of the tab survives: a reload would bring the panel back anyway.
+    await header.root.getByRole('link', { name: /AUTO\s*forYOU/ }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goBack();
+    await expect(panel(page)).toBeVisible();
   });
 
   test('not on the home page until the avatar is clicked', async ({ page, header }) => {
@@ -191,9 +215,39 @@ test.describe('9.99 the panel under the avatar', () => {
       }).toBe(EDGE_GAP);
       expect(await heading.boundingBox()).toEqual(before);
       await expect(panel(page).getByRole('button', { name: 'Вийти' })).toBeInViewport({ ratio: 1 });
-      await expect(panel(page).getByRole('button', { name: 'Згорнути меню' })).toHaveCount(0);
     });
   }
+
+  test('folds to icons with tooltips, stays open, and the next page keeps the choice', async ({ page, header, context }) => {
+    await page.goto(PAGE);
+    await header.openAccountMenu();
+    const edge = async () => {
+      const box = (await panel(page).boundingBox())!;
+      return Math.round(box.x + box.width);
+    };
+    await expect.poll(width(page)).toBe(PANEL_WIDTH.expanded);
+    // The opening movement is over.
+    await panel(page).evaluate(el => Promise.all(el.parentElement!.getAnimations().map(a => a.finished)));
+    const right = await edge();
+
+    await panel(page).getByRole('button', { name: 'Згорнути меню' }).click();
+    await expect.poll(width(page)).toBe(PANEL_WIDTH.folded);
+    await expect.poll(edge).toBe(right);
+    await expect(header.accountButton).toHaveAttribute('aria-expanded', 'true');
+    const unfold = panel(page).getByRole('button', { name: 'Розгорнути меню' });
+    await expect(unfold).toBeFocused();
+    await sections(page).getByRole('link', { name: 'Мої розрахунки' }).hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Мої розрахунки');
+    expect(await remembered(context)).toBe('collapsed');
+
+    await unfold.click();
+    await expect.poll(width(page)).toBe(PANEL_WIDTH.expanded);
+    await panel(page).getByRole('button', { name: 'Згорнути меню' }).click();
+
+    await sections(page).getByRole('link', { name: 'Мої розрахунки' }).click();
+    await expect(page).toHaveURL(/\/me\/calculations$/);
+    await expect.poll(width(page)).toBe(PANEL_WIDTH.folded);
+  });
 
   test('closes with a second click, a click outside and a link', async ({ page, header }) => {
     await page.goto(PAGE);

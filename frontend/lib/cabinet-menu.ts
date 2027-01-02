@@ -142,6 +142,9 @@ const YEAR_SECONDS = 365 * 24 * 60 * 60;
 
 export const isCollapsedCookie = (value: string | undefined) => value === COLLAPSED;
 
+/** The same preference in the browser. */
+export const isSidebarCollapsed = () => document.cookie.split('; ').includes(`${SIDEBAR_COOKIE}=${COLLAPSED}`);
+
 /** Only the folded panel is remembered: expanded is the default and needs no cookie. */
 export function rememberSidebar(collapsed: boolean) {
   const value = collapsed ? `${COLLAPSED}; max-age=${YEAR_SECONDS}` : '; max-age=0';
