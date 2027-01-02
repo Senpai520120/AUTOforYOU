@@ -248,6 +248,7 @@ by the engine formula, the thresholds of the pension fee — for 2026 and 2027. 
 | Topic | Options | What was chosen |
 |---|---|---|
 | Menu of the cabinet | Only the tiles of `/me` and the avatar menu, or a side panel | A dark panel that folds to icons, tried in the cabinet only; another section gets it by one line in `SIDEBAR_PATHS`. The sheet «Меню» takes the same look and gets icons (replaces "no icons" of 10.36) |
+| A click on the avatar outside the cabinet | The short menu, or the panel of the cabinet | The same panel over the page at the right edge, in one movement from under the avatar; the cabinet itself is unchanged |
 | After saving the profile | Stay with a line under the form, or go to the cabinet | Go to `/me` with the message: the person sees the result, the photo included |
 
 ---

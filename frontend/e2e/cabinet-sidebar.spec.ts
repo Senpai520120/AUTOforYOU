@@ -2,8 +2,9 @@
  * E2E: the side panel of the cabinet (9.99) and the sheet «Меню» in the same look.
  */
 import AxeBuilder from '@axe-core/playwright';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { test, expect, storageStatePath } from './fixtures';
+import { HYDRATION } from './helpers/timeouts';
 
 const PANEL_WIDTH = { expanded: 256, folded: 72 };
 const COOKIE = 'cabinet_sidebar';
@@ -100,7 +101,7 @@ test.describe('9.99 side panel of the cabinet', () => {
     });
   }
 
-  test('not on the home page', async ({ page, header }) => {
+  test('not on the home page until the avatar is clicked', async ({ page, header }) => {
     await page.goto('/');
     await expect(header.accountButton).toBeVisible();
     await expect(panel(page)).toHaveCount(0);
@@ -145,6 +146,97 @@ test.describe('9.99 side panel of the cabinet', () => {
 
     await page.keyboard.press('Escape');
     await expect(header.burger).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+test.describe('9.99 the panel under the avatar', () => {
+  test.use({ storageState: storageStatePath('buyer') });
+  const PAGE = '/calculator';
+  const EDGE_GAP = 8;
+
+  const expectClosed = async (page: Page, button: Locator) => {
+    await expect(panel(page)).toHaveCount(0);
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+  };
+
+  for (const width of [1024, 1280, 1920]) {
+    test(`${width} px: at the right edge, over the page, which does not move`, async ({ page, header }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(PAGE);
+      const heading = page.getByRole('main').getByRole('heading', { level: 1 });
+      await expect(heading).toBeVisible();
+      const before = await heading.boundingBox();
+
+      await header.openAccountMenu();
+      await expect(header.accountButton).toHaveAttribute('aria-expanded', 'true');
+      await expect.poll(async () => {
+        const box = (await panel(page).boundingBox())!;
+        const right = await page.evaluate(() => document.documentElement.clientWidth);
+        return Math.round(right - box.x - box.width);
+      }).toBe(EDGE_GAP);
+      expect(await heading.boundingBox()).toEqual(before);
+      await expect(panel(page).getByRole('button', { name: 'Вийти' })).toBeInViewport({ ratio: 1 });
+      await expect(panel(page).getByRole('button', { name: 'Згорнути меню' })).toHaveCount(0);
+    });
+  }
+
+  test('closes with a second click, a click outside and a link', async ({ page, header }) => {
+    await page.goto(PAGE);
+    await header.openAccountMenu();
+    await header.accountButton.click();
+    await expectClosed(page, header.accountButton);
+
+    await header.openAccountMenu();
+    await page.getByRole('main').getByRole('heading', { level: 1 }).click();
+    await expectClosed(page, header.accountButton);
+
+    await header.openAccountMenu();
+    await expect(sections(page).getByRole('link', { name: 'Калькулятор' })).toHaveAttribute('aria-current', 'page');
+    // The page that is already open: the address stays, the panel must not.
+    await sections(page).getByRole('link', { name: 'Калькулятор' }).click();
+    await expectClosed(page, header.accountButton);
+
+    await header.openAccountMenu();
+    await sections(page).getByRole('link', { name: 'Мої розрахунки' }).click();
+    await expect(page).toHaveURL(/\/me\/calculations$/);
+    // The panel of the cabinet itself, beside the page.
+    await expect(panel(page)).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${PAGE}$`));
+    await expectClosed(page, header.accountButton);
+  });
+
+  test('keyboard: focus goes in, Esc closes and gives it back to the avatar', async ({ page, header }) => {
+    await page.goto(PAGE);
+    await expect(header.accountButton).toBeVisible();
+    await expect(async () => {
+      await header.accountButton.focus();
+      await page.keyboard.press('Enter');
+      await expect(panel(page)).toBeVisible(HYDRATION);
+    }).toPass();
+    await expect(sections(page).getByRole('link', { name: 'Огляд' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expectClosed(page, header.accountButton);
+    await expect(header.accountButton).toBeFocused();
+  });
+
+  for (const [motion, name] of [['reduce', 'none'], ['no-preference', 'account-panel-open']] as const) {
+    test(`motion ${motion}: animation ${name}`, async ({ page, header }) => {
+      await page.emulateMedia({ reducedMotion: motion });
+      await page.goto(PAGE);
+      await expect(await header.openAccountMenu()).toHaveCSS('animation-name', name);
+    });
+  }
+
+  test('axe: no violations', async ({ page, header }) => {
+    await page.goto(PAGE);
+    await header.openAccountMenu();
+    await expect(sections(page).getByRole('link', { name: 'Огляд' })).toBeVisible();
+    // The colours are measured when the movement is over.
+    await panel(page).evaluate(el => Promise.all(el.parentElement!.getAnimations().map(a => a.finished)));
+    const { violations } = await new AxeBuilder({ page }).include('[data-testid="side-nav"]').analyze();
+    expect(violations.map(v => v.id)).toEqual([]);
   });
 });
 

@@ -232,6 +232,30 @@ textarea[aria-invalid="true"] {
   }
 }
 
+/* 9.99: the panel under the avatar grows out of a circle below it, in one movement. Reduced motion: no movement. */
+@media (prefers-reduced-motion: no-preference) {
+  .account-panel[data-state="open"] {
+    animation: account-panel-open 240ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .account-panel[data-state="closed"] {
+    animation: account-panel-close 120ms ease-in;
+  }
+}
+@keyframes account-panel-open {
+  from {
+    clip-path: inset(0 0 calc(100% - 2.75rem) calc(100% - 2.75rem) round 1.5rem);
+    transform: translateX(var(--start-x));
+  }
+  to {
+    clip-path: inset(0 round 1.5rem);
+  }
+}
+@keyframes account-panel-close {
+  to {
+    opacity: 0;
+  }
+}
+
 /* A navigation that answers at once must not flash a spinner. */
 .link-pending {
   animation: link-pending-in 0s linear 150ms both;

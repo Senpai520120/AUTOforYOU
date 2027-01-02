@@ -15,7 +15,8 @@ export class Header {
     this.root = page.getByRole('banner');
     this.loginLink = this.root.getByRole('link', { name: 'Увійти' });
     this.accountButton = this.root.getByRole('button', { name: 'Кабінет' });
-    this.accountMenu = page.getByRole('menu');
+    // A short menu on the pages of the cabinet, the panel of the cabinet on the others.
+    this.accountMenu = page.getByRole('menu').or(page.getByRole('dialog', { name: 'Кабінет' }));
     // includeHidden: the open sheet is modal and hides the rest of the page from the accessibility tree.
     // Anchored: the side panel of the cabinet has «Згорнути меню».
     this.burger = page.getByRole('button', { name: /^Меню/, includeHidden: true });
@@ -40,7 +41,7 @@ export class Header {
   }
 
   async logout(options?: { noWaitAfter?: boolean }): Promise<void> {
-    await this.openAccountMenu();
-    await this.page.getByRole('menuitem', { name: 'Вийти' }).click(options);
+    const menu = await this.openAccountMenu();
+    await menu.getByRole('menuitem', { name: 'Вийти' }).or(menu.getByRole('button', { name: 'Вийти' })).click(options);
   }
 }

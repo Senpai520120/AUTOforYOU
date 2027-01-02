@@ -119,6 +119,7 @@ Manrope (Google Fonts, OFL) via `next/font/google` in `frontend/app/layout.tsx`:
 - Graphite at 90 % with `backdrop-blur` (solid without `backdrop-filter`), a thin light border, `rounded-3xl`; rows are 44 px pills, the current one lighter with a border.
 - Counters on the dark menus are lime (`CountBadge tone="accent"`), in the header red. Folded: a dot, the number stays for screen readers.
 - Folding animates the width for 200 ms, labels fade; `motion-reduce:transition-none`.
+- On the pages without the panel the avatar of the header opens the same list (`CabinetNav`) at the right edge, over the page (`AccountPanel`): it grows out of a circle under the avatar for 240 ms (`clip-path` and `transform`), fades out for 120 ms, no movement with reduced motion.
 - A tooltip (`components/shadcn/tooltip.tsx`) that repeats the name is hung on a wrapper, not on the control: Radix would describe the control by it and it would be read twice.
 
 ## Storybook (11.15)

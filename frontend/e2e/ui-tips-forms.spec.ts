@@ -76,14 +76,13 @@ test.describe('10.36 navigation', () => {
     const menu = await header.openMenu();
     await expect(menu.getByRole('group', { name: 'Кабінет' })).toBeVisible();
     await expect(menu.getByRole('group', { name: 'Інформація' })).toBeVisible();
-    // One column: every item of the groups starts at the same x and nothing carries an icon.
+    // One column: every item of the groups starts at the same x.
     // The sell button stands above the groups with its own margins (13.12).
     const items = menu.getByRole('group').getByRole('link');
     const sell = await menu.locator('a[href="/local/new"]').count();
     await expect(items).toHaveCount((await menu.getByRole('link').count()) - sell);
     const xs = await items.evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().left)));
     expect(new Set(xs).size).toBe(1);
-    await expect(menu.locator('a svg')).toHaveCount(0);
   });
 });
 
