@@ -191,7 +191,6 @@ test.describe('9.99 side panel of the cabinet', () => {
 test.describe('9.99 the panel under the avatar', () => {
   test.use({ storageState: storageStatePath('buyer') });
   const PAGE = '/calculator';
-  const EDGE_GAP = 8;
 
   const expectClosed = async (page: Page, button: Locator) => {
     await expect(panel(page)).toHaveCount(0);
@@ -199,7 +198,7 @@ test.describe('9.99 the panel under the avatar', () => {
   };
 
   for (const width of [1024, 1280, 1920]) {
-    test(`${width} px: at the right edge, over the page, which does not move`, async ({ page, header }) => {
+    test(`${width} px: under the avatar, over the page, which does not move`, async ({ page, header }) => {
       await page.setViewportSize({ width, height: 800 });
       await page.goto(PAGE);
       const heading = page.getByRole('main').getByRole('heading', { level: 1 });
@@ -210,9 +209,9 @@ test.describe('9.99 the panel under the avatar', () => {
       await expect(header.accountButton).toHaveAttribute('aria-expanded', 'true');
       await expect.poll(async () => {
         const box = (await panel(page).boundingBox())!;
-        const right = await page.evaluate(() => document.documentElement.clientWidth);
-        return Math.round(right - box.x - box.width);
-      }).toBe(EDGE_GAP);
+        const avatar = (await header.accountButton.boundingBox())!;
+        return Math.round(avatar.x + avatar.width - box.x - box.width);
+      }).toBe(0);
       expect(await heading.boundingBox()).toEqual(before);
       await expect(panel(page).getByRole('button', { name: 'Вийти' })).toBeInViewport({ ratio: 1 });
     });

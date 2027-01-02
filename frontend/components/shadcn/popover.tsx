@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
 const Popover = PopoverPrimitive.Root
-const PopoverAnchor = PopoverPrimitive.Anchor
 const PopoverTrigger = PopoverPrimitive.Trigger
 
 /** Only the behaviour: the look and the movement belong to what is inside. */
@@ -17,4 +16,4 @@ function PopoverContent({ className, sideOffset = 8, ...props }: React.Component
   )
 }
 
-export { Popover, PopoverAnchor, PopoverTrigger, PopoverContent }
+export { Popover, PopoverTrigger, PopoverContent }
